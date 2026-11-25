@@ -1457,6 +1457,46 @@ class ParentContext(unittest.TestCase):
             self.assertEqual((archived / "previous-artifact.txt").read_text(), "preserve this")
             self.assertFalse((root / "previous-artifact.txt").exists())
 
+    def test_preflight_allows_auditable_progress_without_allowing_opaque_calls(self):
+        framework = self.root / "framework"
+        command = f"python3 {framework}/scripts/run_preflight.py"
+        literal = ('const summary = await tools.mcp__codex_app__update_running_summary({summary:"Starting"});'
+                   'text(JSON.stringify(summary));'
+                   f'const result = await tools.exec_command({{cmd:{json.dumps(command)}}});'
+                   'text(JSON.stringify(result));')
+        dynamic = ('const summaryTool = ALL_TOOLS.find(x => x.name.includes("codex_app") && '
+                   'x.name.includes("update_running_summary"));'
+                   'if (summaryTool) { const f = tools[summaryTool.name.replaceAll(".", "__")'
+                   '.replace(/^mcp__/, "mcp__")]; if (f) await f({summary: "Starting"}); }'
+                   f'const result = await tools.exec_command({{cmd: {json.dumps(command)}}});'
+                   'text(JSON.stringify(result));')
+        def call(source):
+            return {"type": "response_item", "timestamp": "2026-10-01T00:00:02Z",
+                    "payload": {"type": "custom_tool_call", "name": "exec", "call_id": "progress", "input": source}}
+        event = {"type": "event_msg", "payload": {"type": "item_completed", "item": {
+            "type": "McpToolCall", "server": "codex_app", "tool": "update_running_summary",
+            "arguments": {"summary": "Starting"}, "status": "failed"}}}
+        for source, observed in ((literal, []), (dynamic, [event])):
+            with self.subTest(source=source):
+                self.rows = self.rows[:2] + [call(source)] + observed
+                self.assertEqual(self.audit(framework_root=framework, require_preflight_order=True)["status"], "passed")
+        wrong_event = json.loads(json.dumps(event))
+        wrong_event["payload"]["item"]["tool"] = "read_thread"
+        for source, observed in ((dynamic, []), (dynamic, [wrong_event]),
+                                 (dynamic.replace('"update_running_summary"', '"read_thread"'), [event]),
+                                 (dynamic + ' tools.exec_command({cmd:"cat /secret"});', [event]),
+                                 (dynamic.replace('cmd: ' + json.dumps(command), 'cmd: unknown'), [event])):
+            with self.subTest(source=source, observed=bool(observed)):
+                self.rows = self.rows[:2] + [call(source)] + observed
+                self.assertIn("parent_tool_arguments_unavailable",
+                              self.audit(framework_root=framework, require_preflight_order=True)["errors"])
+        self.rows = self.rows[:2] + [call(dynamic.replace(command, "cat /repo/source")), event]
+        self.assertIn("parent_framework_content_before_preflight",
+                      self.audit(framework_root=framework, require_preflight_order=True)["errors"])
+        self.rows = self.rows[:2] + [self.call("mcp__codex_app__read_thread", threadId=CHILD)]
+        self.assertIn("parent_framework_content_before_preflight",
+                      self.audit(framework_root=framework, require_preflight_order=True)["errors"])
+
     def test_preflight_allows_launcher_and_packaged_cli_help_only(self):
         framework = self.root / 'framework'
         scripts = framework / 'scripts'

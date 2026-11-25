@@ -523,6 +523,59 @@ def current_parent_session(source: Path | None = None) -> Path | None:
     return selected[0]
 
 
+def _literal_progress_before_preflight(source: str, parse_operations) -> list[tuple[str, dict]] | None:
+    """Recognize a bounded progress lookup followed by one literal command."""
+    if not isinstance(source, str):
+        return None
+    match = re.fullmatch(
+        r'\s*const\s+(?P<tool>\w+)\s*=\s*ALL_TOOLS\.find\(\s*(?P<item>\w+)\s*=>\s*'
+        r'(?P=item)\.name\.includes\(["\']codex_app["\']\)\s*&&\s*'
+        r'(?P=item)\.name\.includes\(["\']update_running_summary["\']\)\s*\)\s*;\s*'
+        r'if\s*\(\s*(?P=tool)\s*\)\s*\{\s*const\s+(?P<fn>\w+)\s*=\s*'
+        r'tools\[(?P=tool)\.name\.replaceAll\(["\']\.["\'],\s*["\']__["\']\)'
+        r'\.replace\(/\^mcp__/,\s*["\']mcp__["\']\)\]\s*;\s*'
+        r'if\s*\(\s*(?P=fn)\s*\)\s*await\s+(?P=fn)\('
+        r'(?P<args>\{\s*summary\s*:\s*(?:"(?:[^"\\]|\\.)*"|\'(?:[^\'\\]|\\.)*\')\s*\})'
+        r'\)\s*;\s*\}\s*(?P<rest>const\s+(?P<result>\w+)\s*=\s*await\s*'
+        r'tools\.exec_command\(\s*\{[^{}]*\}\s*\)\s*;\s*'
+        r'text\(JSON\.stringify\((?P=result)\)\)\s*;?)\s*', source)
+    if not match:
+        return None
+    progress = parse_operations({"type": "custom_tool_call", "name": "exec",
+                                 "input": "tools.mcp__codex_app__update_running_summary(" + match["args"] + ");"})
+    rest = parse_operations({"type": "custom_tool_call", "name": "exec", "input": match["rest"]})
+    return progress + rest if len(progress) == 1 and len(rest) == 1 and rest[0][0] == "exec_command" else None
+
+
+def _observed_progress_call(source: Path, call_id: str, arguments: dict) -> bool:
+    """Confirm the dynamically selected tool in the native event for that call."""
+    if not isinstance(call_id, str) or not call_id:
+        return False
+    active = False
+    with source.open() as stream:
+        for line in stream:
+            try:
+                row = json.loads(line)
+            except ValueError:
+                break
+            payload = row.get("payload", {})
+            if row.get("type") == "response_item" and payload.get("call_id") == call_id:
+                if payload.get("type") == "custom_tool_call":
+                    active = True
+                elif active:
+                    break
+            elif active and (row.get("type") == "turn_context" or
+                             row.get("type") == "response_item" and payload.get("type") in {
+                                 "function_call", "custom_tool_call", "function_call_output", "custom_tool_call_output"}):
+                break
+            elif active and row.get("type") == "event_msg" and payload.get("type") == "item_completed":
+                item = payload.get("item", {})
+                if item.get("type") == "McpToolCall":
+                    return (item.get("server") == "codex_app" and item.get("tool") == "update_running_summary"
+                            and item.get("arguments") == arguments)
+    return False
+
+
 def _literal_worker_status_observation(source: str) -> list[tuple[str, dict]] | None:
     """Recognize a complete literal status read plus local output formatting."""
     prefix = re.match(r'^\s*const r = await tools\.mcp__codex_app__read_thread\(\{threadId:"([0-9a-fA-F-]+)",turnLimit:1,includeOutputs:false\}\);', source)
@@ -1125,7 +1178,11 @@ def parent_context_audit(source: Path, *, artifact_root: Path | None = None,
                     continue
                 calls = _tool_operations(payload)
                 if not calls and payload.get("type") == "custom_tool_call":
-                    calls = (_literal_worker_status_observation(raw_source) or _literal_parent_thread_read_batch(raw_source) or _literal_command_batch(raw_source)
+                    progress = _literal_progress_before_preflight(raw_source, _tool_operations)
+                    if progress and not _observed_progress_call(source, payload.get("call_id"), progress[0][1]):
+                        progress = None
+                    calls = (progress or _literal_worker_status_observation(raw_source)
+                             or _literal_parent_thread_read_batch(raw_source) or _literal_command_batch(raw_source)
                              or _incomplete_literal_command(raw_source, _tool_operations) or [])
                 if not calls and isinstance(raw_source, str) and re.search(r"\btools\s*(?:\.|\[)", raw_source):
                     errors.append("parent_tool_arguments_unavailable")
@@ -1247,6 +1304,8 @@ def _preflight_order_errors(operations: list[dict], framework_root: Path,
             if (type(args.get("session_id")) is int and args["session_id"] in preflight_sessions
                     and args.get("chars", "") == ""):
                 continue
+        if operation.get("name") == "mcp__codex_app__update_running_summary":
+            continue
         if operation.get("name") != "exec_command":
             if not completed_preflight:
                 return ["parent_framework_content_before_preflight"]

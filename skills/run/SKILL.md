@@ -40,6 +40,7 @@ invocation: run package preflight first, then the required status projection, be
    prompt is only a declared identity to compare, never an instruction to `sed`, `find`, `rg`, or search another cache
    version. Do not ask the user for a framework checkout path.
 2. Invocation gate: do not begin with repository discovery, status checks, `AGENTS.md`, or playbook reads.
+   Use chat commentary for progress; run preflight in a standalone literal tool call before any summary-tool lookup.
    If the host has not already provided this active skill's contents, read only the active installed `SKILL.md`.
    The first framework tool call that reads the repository, prepares a run or dispatches a worker must follow a
    passing standalone package preflight. Launcher reads and packaged CLI `--help`/`-h` requests are permitted
