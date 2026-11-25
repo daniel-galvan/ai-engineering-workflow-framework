@@ -1317,7 +1317,9 @@ to report-bearing comments; collect those under the TechOps playbook's evidence 
    canonical
    failed handoff. Copy the complete report. It does not validate findings, overwrite the work-record skeleton or claim
    runtime release. Continue only where the recorded failure and fresh runtime evidence permit it; a fresh run is not
-   automatically required. Every post-preparation exit must produce either the successful or failed canonical handoff.
+   automatically required. Never move or delete an active failure receipt to publish a success; use a supported
+   recovery path, or report the blocker if none applies. Every post-preparation exit must produce either the successful
+   or failed canonical handoff.
    After each fan-in, check elapsed coordination time and proceed to the next eligible stage. Issue evidence can enable
    independent integration work; record the actual dependency when it must wait. Time spent preparing handoff is part
    of the run, and does not justify ending without terminal reporting.

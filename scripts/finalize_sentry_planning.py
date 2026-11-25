@@ -1020,7 +1020,7 @@ def _finalize_standard_sentry_in_place(
     closure_path.write_text(json.dumps(closure, indent=2) + "\n")
     packet_path.write_text(json.dumps(packet, indent=2) + "\n")
     checked(validate_sentry_artifacts, artifact_root, allow_unreleased=True)
-    finalize(packet_path, closure_path, record_path)
+    finalize(packet_path, closure_path, record_path, register_delivery=False)
 
 
 def _replace_file(path: Path, content: bytes) -> None:
@@ -1065,7 +1065,7 @@ def finalize_standard_sentry(
         "handoff_response.md",
         "handoff_delivery.json",
     )
-    with tempfile.TemporaryDirectory(prefix="workflow-sentry-stage-") as directory:
+    with tempfile.TemporaryDirectory(prefix="workflow-sentry-stage-", dir=artifact_root) as directory:
         stage_root = (Path(directory) / item_root(artifact_root).name).resolve()
         stage_root.mkdir()
         stage_names = set(required_names) | set(output_names) | {

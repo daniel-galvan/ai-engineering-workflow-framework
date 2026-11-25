@@ -1361,6 +1361,7 @@ def finalize(
     framework_revision: str | None = None,
     framework_status: str | None = None,
     context_details: list[dict] | None = None,
+    register_delivery: bool = True,
 ) -> None:
     package_errors = (prepared_package_errors(packet_path.parent, context_details=context_details)
                       if (packet_path.parent / "role_bindings.json").is_file() else [])
@@ -1548,7 +1549,7 @@ def finalize(
             published = True
             review_links(packet_path.parent)
         if result:
-            if not pre_release and not check_only:
+            if not pre_release and not check_only and register_delivery:
                 register_pending_delivery(packet_path, result.split("Workflow-framework validation: passed\n", 1)[1])
             # Keep the validator's canonical success line first on every publication route.
             print(result, end="")

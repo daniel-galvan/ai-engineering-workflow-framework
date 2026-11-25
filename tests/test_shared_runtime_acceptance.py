@@ -687,6 +687,27 @@ class SharedRuntimeAcceptance(unittest.TestCase):
         trace = export_worker_trace(ledger, child, role, observation, run_id=run["run_id"], artifact_root=root)
         return trace, ledger
 
+    def test_fan_in_accepts_completed_idle_turn_but_not_unfinished_turn(self):
+        from scripts.planning_contracts import _worker_runtime_audit_errors
+        with tempfile.TemporaryDirectory() as directory:
+            fixture = self.fixture(directory)
+            run, root, *_ = fixture
+            trace, ledger = self.export(fixture)
+            Path(run["runtime_evidence"]["ledger"]).write_text(json.dumps(ledger))
+            path = root / "trace.json"
+            path.write_text(json.dumps(trace))
+            row = {**trace["status_observation"], "Worker": "current_state_investigator",
+                   "Trace path": str(path)}
+            packet = {"runtime_audits": [row]}
+            errors = _worker_runtime_audit_errors(packet, root / "finalization_packet.json", {row["Worker"]})
+            self.assertEqual(errors, [])
+            row["Latest turn status"] = "inProgress"
+            errors = _worker_runtime_audit_errors(packet, root / "finalization_packet.json", {row["Worker"]})
+            self.assertIn("terminal_observation_latest_turn_not_completed:/root/worker", errors)
+            row["Status source"] = "list_agents"
+            errors = _worker_runtime_audit_errors(packet, root / "finalization_packet.json", {row["Worker"]})
+            self.assertIn("fan_in_requires_completed_status:current_state_investigator", errors)
+
     def test_merger_registers_passed_trace_with_result_atomically(self):
         from scripts.merge_techops_result import merge_result
         with tempfile.TemporaryDirectory() as directory:

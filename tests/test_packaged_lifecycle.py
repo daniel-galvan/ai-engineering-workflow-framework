@@ -371,6 +371,8 @@ class PackagedLifecycle(unittest.TestCase):
                 result = subprocess.run([sys.executable, str(package / "scripts" / script), *map(str, args)],
                                         cwd=package, capture_output=True, text=True, timeout=60)
                 self.assertEqual(result.returncode, expected, result.stdout + result.stderr)
+                if script == "finalize_sentry_planning.py":
+                    self.assertNotIn("workflow-sentry-stage-", result.stderr)
                 return result.stdout
 
             preflight = json.loads(command("run_preflight.py"))
@@ -508,10 +510,20 @@ class PackagedLifecycle(unittest.TestCase):
                     with parent.open("a") as stream:
                         stream.write(json.dumps(event(26, "response_item", type="function_call", name="exec_command",
                             arguments=json.dumps({"cmd": "cat " + str(root / "normalized_evidence.md")}))) + "\n")
-                    command("finalize_sentry_planning.py", "--artifact-root", root,
+                    finalization_args = ("--artifact-root", root,
                         "--evidence-handle", "/root/evidence_topology", "--coordinator-model-effort",
                         "Not exposed / Not exposed", "--framework-revision", preflight["framework_revision"],
                         "--framework-status", "clean", "--repository", "Execution=" + str(repository), *traces)
+                    if shared_layout and not recover and expected_state == "awaiting_input":
+                        trace_path = root / "evidence-topology_trace.json"
+                        original = trace_path.read_bytes()
+                        incomplete = json.loads(original)
+                        incomplete["status_observation"]["Provider status"] = "idle"
+                        trace_path.write_text(json.dumps(incomplete))
+                        failed = command("finalize_sentry_planning.py", *finalization_args, expected=2)
+                        self.assertIn("fan_in_requires_completed_status", failed)
+                        trace_path.write_bytes(original)
+                    command("finalize_sentry_planning.py", *finalization_args)
                     packet = json.loads((root / "finalization_packet.json").read_text())
                     self.assertEqual(packet["identity"]["State"], expected_state)
                     self.assertEqual((root / "implementation_plan.md").exists(), expected_state == "ready_for_implementation")

@@ -1356,7 +1356,8 @@ def _worker_runtime_audit_errors(
         errors.extend(terminal_closure_dispatch_errors(packet_path, observations, audits))
     for row in audits:
         worker = str(row.get("Worker", ""))
-        if row.get("Provider status") != "completed":
+        if (row.get("Provider status") != "completed" and not
+                (row.get("Provider status") == "idle" and row.get("Status source") in {"read_thread", "wait_threads"})):
             errors.append(f"fan_in_requires_completed_status:{worker}")
         trace_path = str(row.get("Trace path", "")).strip()
         if not trace_path:
