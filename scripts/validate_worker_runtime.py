@@ -13,6 +13,11 @@ import tempfile
 from datetime import UTC, datetime
 from pathlib import Path
 
+try:
+    from artifact_layout import item_root
+except ModuleNotFoundError:
+    from scripts.artifact_layout import item_root
+
 
 # Same-name aliases preserve compatibility exports and make that intent explicit to static analyzers.
 try:
@@ -816,11 +821,11 @@ def main() -> int:
                         current = json.loads((recovery_packet_path or current_path).read_text())
                         audit_paths = {(current_path.parent / row["Trace path"]).resolve()
                                        for row in current.get("runtime_audits", []) if row.get("Trace path")}
-                        if any((current_path.parents[2] / path).resolve() in audit_paths
+                        if any((item_root(current_path.parent).parent.parent / path).resolve() in audit_paths
                                for path in assignment.get("input_paths", [])):
                             raise ValueError("documenter_audit_trace_is_coordinator_input_only: use packet audit rows")
                     if args.rejected_trace:
-                        repository = Path(packet["finalization_packet"]).parents[2]
+                        repository = item_root(Path(packet["finalization_packet"]).parent).parent.parent
                         if any((repository / path).resolve() == args.rejected_trace.resolve()
                                for path in assignment.get("input_paths", [])):
                             raise ValueError("rejected_trace_is_guard_input_only")

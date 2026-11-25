@@ -106,8 +106,11 @@ applied. The Coordinator MUST stop a rejected or mismatched worker, allow at
 most one explicit retry, and MUST NOT fan in an unverified worker result.
 
 Active-run artifacts MUST be direct children of the declared durable artifact
-root. Archived `runs/` directories are retention only and MUST NOT be searched
-or used as current-run inputs unless the user explicitly requests continuation
+root. In the opt-in shared layout pilot, the durable artifact root is the
+item's `run/` directory. Item-root review links point to files in that root.
+The pilot stores history in sibling `archive/`. Archived directories
+(`runs/` in the flat layout) are retention only and MUST NOT be searched or
+used as current-run inputs unless the user explicitly requests continuation
 or recovery.
 
 ---

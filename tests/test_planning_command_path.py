@@ -120,13 +120,19 @@ class PlanningCommandPath(unittest.TestCase):
             with self.subTest(playbook=playbook):
                 self.planning_path(playbook, native_continuation=True)
 
+    def test_shared_layout_planning_publishes_after_continue_and_recover(self):
+        self.planning_path("feature_delivery", shared_layout=True, native_continuation=True)
+        continued = self.planning_outcome
+        self.planning_path("feature_delivery", shared_layout=True, planning_recovery=True, start_next_run=True)
+        self.assertEqual(self.planning_outcome, continued)
+
     def planning_path(self, playbook, *, late_parent_violation=False, recover_failed_worker=False,
                       native_continuation=False, continue_to_remediation=False,
                       blocked_runtime_snapshot=False, targeted_runtime_observation=False,
                       recover_unactivated_remediation=False, opaque_delivery=False, recover_interrupted_delivery=False,
                       recover_context_block=False, missing_mapping=False, start_next_run=False,
                       parallel_integration=False, planning_recovery=False, plan_action="create", invalid_parent_batch=False,
-                      rejected_handoff=False, unverified_handoff_dispatch=False):
+                      rejected_handoff=False, unverified_handoff_dispatch=False, shared_layout=False):
         with tempfile.TemporaryDirectory() as directory, ExitStack() as environment:
             package = packaging.PackagedLifecycle().package(directory)
             repository = Path(directory) / "repository"
@@ -211,8 +217,14 @@ class PlanningCommandPath(unittest.TestCase):
                  "Status": "Readable; engineering outline identified; full content deferred"}]}))
             run = json.loads(command("prepare_run.py", "--execution-repository", repository, "--work-item", "DEMO-1",
                 "--playbook", playbook, "--input-manifest", inputs,
-                *parent_option, "--lifecycle", "planning"))
+                *parent_option, "--lifecycle", "planning", *(("--shared-layout",) if shared_layout else ())))
             root, packet_path = Path(run["artifact_root"]), Path(run["finalization_packet"])
+            if shared_layout:
+                item = repository.resolve() / ".thoughts" / "DEMO-1"
+                self.assertEqual(root, item / "run")
+                self.assertEqual(Path(run["archive_root"]), item / "archive")
+                self.assertEqual({path.name for path in item.iterdir()}, {"run", "work_record.md"})
+                self.assertEqual((item / "work_record.md").resolve(), root / "work_record.md")
             if planning_recovery:
                 original_id = run["run_id"]
                 if playbook == "feature_delivery":
@@ -249,6 +261,9 @@ class PlanningCommandPath(unittest.TestCase):
                     "--approval-reference", "Current user requests planning recovery", "--input-manifest", inputs,
                     *parent_option))
                 self.assertNotEqual(run["run_id"], original_id)
+                if shared_layout:
+                    self.assertEqual(Path(run["artifact_root"]), root)
+                    self.assertEqual(Path(run["archived_prior_run"]), item / "archive" / original_id)
                 self.assertEqual((Path(run["archived_prior_run"]) / "finalization_packet.json").read_bytes(),
                                  original_packet)
                 if playbook == "feature_delivery":
@@ -976,6 +991,11 @@ class PlanningCommandPath(unittest.TestCase):
                 terminal = json.loads((root / terminal_name).read_text())
                 saved = finalizer.published_plan_path(terminal)
                 self.assertEqual(saved.read_bytes(), original)
+                if shared_layout:
+                    self.assertEqual((item / "implementation_plan.md").resolve(), plan)
+                    self.assertEqual({path.name for path in item.iterdir()},
+                                     {"archive", "run", "work_record.md", "implementation_plan.md"})
+                    self.assertEqual(saved.parent.parent, item / "archive" / "_published_plans")
                 self.assertEqual((saved.parent / "run_inputs.json").read_bytes(), (root / "run_inputs.json").read_bytes())
                 self.assertIn(str(saved), emitted)
                 if playbook == "feature_delivery":
@@ -1590,9 +1610,10 @@ class PlanningCommandPath(unittest.TestCase):
                 self.assertEqual(composed.encode(), prefix.read_bytes() + canonical + suffix.read_bytes())
                 self.assertEqual(response.read_bytes(), canonical)
                 self.assertEqual(closed_run_id(root), prior_run_id)
+                history_root = Path(run["archive_root"]) if shared_layout else root / "runs"
                 saved = {path.relative_to(root): path.read_bytes() for path in root.rglob("*")
-                         if path.is_file() and not path.is_relative_to(root / "runs")}
-                history = {path: path.read_bytes() for path in (root / "runs").rglob("*") if path.is_file()}
+                         if path.is_file() and not path.is_relative_to(history_root)}
+                history = {path: path.read_bytes() for path in history_root.rglob("*") if path.is_file()}
                 parent.unlink()  # A fresh run must succeed even when the previous chat is unavailable.
                 new_parent = provider / "next-parent.jsonl"
                 append(new_parent, "session_meta", id=str(UUID(int=999)), cwd=str(repository))
@@ -1612,6 +1633,10 @@ class PlanningCommandPath(unittest.TestCase):
                     "--provider-session", new_parent))
                 self.assertNotEqual(fresh["run_id"], prior_run_id)
                 archive = Path(fresh["archived_prior_run"])
+                if shared_layout:
+                    self.assertEqual(Path(fresh["artifact_root"]), root)
+                    self.assertEqual(archive.parent, history_root)
+                    self.assertFalse((item / "implementation_plan.md").is_symlink())
                 for name, content in saved.items():
                     self.assertEqual((archive / name).read_bytes(), content)
                 for path, content in history.items():

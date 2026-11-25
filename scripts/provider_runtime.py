@@ -14,6 +14,11 @@ import tokenize
 from datetime import datetime, timezone
 from pathlib import Path
 
+try:
+    from artifact_layout import item_root
+except ModuleNotFoundError:
+    from scripts.artifact_layout import item_root
+
 UUID = re.compile(r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}")
 PATH_ALIAS_WARNING = ("WARNING: proceeding, even though we could not create PATH aliases: "
                       "Operation not permitted (os error 1)\n")
@@ -204,8 +209,8 @@ def closed_run_id(artifact_root: Path, *, zero_dispatch_only: bool = False) -> s
                               + delivery['presentation_suffix'].encode())
         run_id = packet['identity']['Run ID']
         if (not isinstance(run_id, str) or not re.fullmatch(r'[A-Za-z0-9._-]+', run_id)
-                or not run_id.startswith(artifact_root.name + '-')
-                or packet['work_item']['ID'] != artifact_root.name
+                or not run_id.startswith(item_root(artifact_root).name + '-')
+                or packet['work_item']['ID'] != item_root(artifact_root).name
                 or any(item.get('run_id') != run_id for item in (bindings, delivery))
                 or ledger.get('parent_thread_id') != bindings['parent_context']['parent_thread_id']
                 or not UUID.fullmatch(ledger['parent_thread_id'])
@@ -290,7 +295,7 @@ def closed_run_id(artifact_root: Path, *, zero_dispatch_only: bool = False) -> s
             frozen = snapshot.read_bytes()
             terminal = strict_json_loads(frozen.decode())
             if (hashlib.sha256(frozen).hexdigest() != reference[2]
-                    or terminal['identity']['Run ID'] != run_id or terminal['work_item']['ID'] != artifact_root.name
+                    or terminal['identity']['Run ID'] != run_id or terminal['work_item']['ID'] != item_root(artifact_root).name
                     or terminal['identity']['State'] not in {'awaiting_input', 'blocked', 'ready_for_implementation', 'completed'}
                     or terminal.get('runtime_receipt') != 'runtime_closure.json'
                     or any(terminal.get(field, []) != closure.get(field, [])
@@ -1096,7 +1101,7 @@ def parent_context_audit(source: Path, *, artifact_root: Path | None = None,
                     matched_projection_scope, matched_projection_ids = next(((scope, ids) for scope, ids in ids_to_check
                         if artifact_root is not None and isinstance(raw_source, str)
                         and raw_source.strip() == related_run_status_projection_source(
-                            artifact_root.name, thread, ids)), (None, None))
+                            item_root(artifact_root).name, thread, ids)), (None, None))
                 except (ValueError, KeyError, TypeError):
                     matched_projection_scope, matched_projection_ids = None, None
                 exact_status_projection = matched_projection_ids is not None

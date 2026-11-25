@@ -17,6 +17,11 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 try:
+    from artifact_layout import active_root, archive_root, item_root, review_links
+except ModuleNotFoundError:
+    from scripts.artifact_layout import active_root, archive_root, item_root, review_links
+
+try:
     from run_input_manifest import (
         DEFAULT_PRECEDENCE_RULE as DEFAULT_PRECEDENCE_RULE,
         default_manifest,
@@ -891,7 +896,7 @@ def _recover_candidate_archive(artifact_root: Path, prior: dict, source_checkout
     run_id = candidate["prior_run_id"]
     if not isinstance(run_id, str) or not run_id or Path(run_id).name != run_id:
         raise ValueError("candidate_recovery_prior_archive_invalid")
-    archive = artifact_root / "runs" / run_id
+    archive = archive_root(artifact_root) / run_id
     manifest = json.loads((archive / "archive_manifest.json").read_text())
     if manifest.get("run_id") != run_id:
         raise ValueError("candidate_recovery_prior_archive_invalid")
@@ -900,7 +905,7 @@ def _recover_candidate_archive(artifact_root: Path, prior: dict, source_checkout
         if len(rows) != 1:
             raise ValueError("candidate_recovery_archive_evidence_invalid")
         path = (archive / rows[0]["snapshot"]).resolve()
-        if not path.is_relative_to((artifact_root / "runs").resolve()):
+        if not path.is_relative_to((archive_root(artifact_root)).resolve()):
             raise ValueError("candidate_recovery_archive_evidence_invalid")
         data = path.read_bytes()
         if hashlib.sha256(data).hexdigest() != rows[0]["sha256"]:
@@ -1339,7 +1344,7 @@ def _verified_recovery_planning(artifact_root: Path, prior: dict) -> dict:
         if not isinstance(run_id, str) or not run_id or Path(run_id).name != run_id or run_id in visited:
             raise ValueError("remediation_recovery_prior_archive_invalid")
         visited.add(run_id)
-        archive = (artifact_root / "runs" / run_id).resolve()
+        archive = (archive_root(artifact_root) / run_id).resolve()
         if Path(link["Prior artifacts"]).resolve() != archive:
             raise ValueError("remediation_recovery_prior_archive_invalid")
         manifest = json.loads((archive / "archive_manifest.json").read_text())
@@ -1347,7 +1352,7 @@ def _verified_recovery_planning(artifact_root: Path, prior: dict) -> dict:
         if manifest.get("run_id") != run_id or len(rows) != 1:
             raise ValueError("remediation_recovery_prior_archive_invalid")
         saved = (archive / rows[0]["snapshot"]).resolve()
-        if not saved.is_relative_to((artifact_root / "runs").resolve()):
+        if not saved.is_relative_to((archive_root(artifact_root)).resolve()):
             raise ValueError("remediation_recovery_prior_archive_invalid")
         data = saved.read_bytes()
         if hashlib.sha256(data).hexdigest() != rows[0]["sha256"]:
@@ -1382,7 +1387,7 @@ def _verified_recovery_planning(artifact_root: Path, prior: dict) -> dict:
                     or planning["identity"].get("Workflow outcome") != "completed" or len(plans) != 1):
                 raise ValueError("remediation_recovery_prior_archive_invalid")
             saved_plan = (archive / plans[0]["snapshot"]).resolve()
-            if (not saved_plan.is_relative_to((artifact_root / "runs").resolve())
+            if (not saved_plan.is_relative_to((archive_root(artifact_root)).resolve())
                     or hashlib.sha256(saved_plan.read_bytes()).hexdigest() != plans[0]["sha256"]
                     or plans[0]["sha256"] != reentry["Approved plan SHA256"]):
                 raise ValueError("remediation_recovery_prior_archive_invalid")
@@ -2153,14 +2158,14 @@ def _recover_terminal_accepted_remediation(artifact_root: Path, prior: dict, clo
                 or hashlib.sha256(plan.read_bytes()).hexdigest() != reentry.get("Approved plan SHA256")):
             raise ValueError("remediation_recovery_plan_changed")
         archive = Path(reentry["Prior artifacts"]).resolve()
-        if archive != (artifact_root / "runs" / reentry["Prior run ID"]).resolve():
+        if archive != (archive_root(artifact_root) / reentry["Prior run ID"]).resolve():
             raise ValueError("remediation_recovery_prior_archive_invalid")
         manifest = json.loads((archive / "archive_manifest.json").read_text())
         entries = [row for row in manifest["files"] if row.get("path") == "finalization_packet.json"]
         if manifest.get("run_id") != reentry["Prior run ID"] or len(entries) != 1:
             raise ValueError("remediation_recovery_prior_archive_invalid")
         archived_path = (archive / entries[0]["snapshot"]).resolve()
-        if not archived_path.is_relative_to((artifact_root / "runs").resolve()):
+        if not archived_path.is_relative_to((archive_root(artifact_root)).resolve()):
             raise ValueError("remediation_recovery_prior_archive_invalid")
         archived = archived_path.read_bytes()
         if hashlib.sha256(archived).hexdigest() != entries[0]["sha256"]:
@@ -2237,8 +2242,8 @@ def _recover_failed_remediation(artifact_root: Path, prior: dict, closure: dict,
         and bool(ledger.get("rejected_results", {}).get("implementer")))
     if context_recovery or candidate_recovery or predispatch_candidate or preserved_candidate_recovery or existing_candidate_recovery:
         archive = Path(reentry["Prior artifacts"]).resolve()
-        expected_archive = (artifact_root / "runs" / reentry["Prior run ID"]).resolve()
-        if archive != expected_archive or archive.parent != (artifact_root / "runs").resolve():
+        expected_archive = (archive_root(artifact_root) / reentry["Prior run ID"]).resolve()
+        if archive != expected_archive or archive.parent != (archive_root(artifact_root)).resolve():
             raise ValueError("remediation_recovery_prior_archive_invalid")
         manifest = json.loads((archive / "archive_manifest.json").read_text())
         entries = [row for row in manifest.get("files", []) if row.get("path") == "finalization_packet.json"]
@@ -2537,7 +2542,7 @@ def _reentry_source(
             original_packet = receipt.get("original_packet_snapshot")
             if original_packet:
                 original = Path(original_packet)
-                runs = artifact_root / "runs"
+                runs = archive_root(artifact_root)
                 rejected = runs / "_rejected_packets"
                 history = rejected.resolve()
                 if (runs.is_symlink() or rejected.is_symlink() or original.is_symlink() or original.resolve().parent != history
@@ -2726,7 +2731,7 @@ def resolve_bindings(playbook: str, runtime_agents: Path | None) -> dict[str, ob
 
 def _archive_recovery(artifact_root: Path, run_id: str) -> Path:
     """Snapshot distinct bytes once; publish the run manifest atomically."""
-    runs = artifact_root / "runs"
+    runs = archive_root(artifact_root)
     runs.mkdir(exist_ok=True)
     destination = runs / re.sub(r"[^A-Za-z0-9._-]", "_", run_id)
     controls = {"finalization_packet.json", "work_record.md", "finalization_failure.json", "runtime_closure.json"}
@@ -2816,7 +2821,7 @@ def _archive_existing_run(
                 continue
             if name == "role_bindings.json":
                 candidate = saved.get("run_id")
-                if isinstance(candidate, str) and re.fullmatch(re.escape(artifact_root.name) + r"-[A-Za-z0-9._-]+", candidate):
+                if isinstance(candidate, str) and re.fullmatch(re.escape(item_root(artifact_root).name) + r"-[A-Za-z0-9._-]+", candidate):
                     archive_run_id = candidate
                 continue
             timing = saved.get("timing", {})
@@ -2893,18 +2898,18 @@ def _archive_existing_run(
         run_id = archive_run_id or _table_value(text, "Run ID")
     if not run_id or run_id in {"Unknown", "None"}:
         run_id = datetime.now(UTC).strftime("run-%Y%m%dT%H%M%S%fZ")
-    destination = artifact_root / "runs" / re.sub(r"[^A-Za-z0-9._-]", "_", run_id)
+    destination = archive_root(artifact_root) / re.sub(r"[^A-Za-z0-9._-]", "_", run_id)
     if fresh_start:
         suffix = 2
         while destination.exists():
-            destination = artifact_root / "runs" / (run_id + "." + str(suffix))
+            destination = archive_root(artifact_root) / (run_id + "." + str(suffix))
             suffix += 1
     elif destination.exists():
         raise ValueError("prior_run_archive_exists")
     directories = {path for row in (run_inputs or {}).get("inputs", []) if not is_code_scope(row)
                    for path in local_input_paths(row)
                    if path.is_dir() and path.is_relative_to(artifact_root.resolve())
-                   and not path.is_relative_to((artifact_root / "runs").resolve())}
+                   and not path.is_relative_to((archive_root(artifact_root)).resolve())}
     original_names = {path.name for path in artifact_root.iterdir() if path.name != "runs"}
     moved = []
     destination.mkdir(parents=True)
@@ -2961,6 +2966,7 @@ def prepare_run(
     execution_profile: str | None = None,
     input_data: dict[str, object] | None = None,
     authorize_prior_parent_thread: str | None = None,
+    *, shared_layout: bool = False,
 ) -> dict[str, object]:
     playbook = _playbook_name(playbook)
     try:
@@ -2985,6 +2991,13 @@ def prepare_run(
         raise ValueError("planning_recovery_requires_supported_playbook_continuation")
     if approval_reference and not (remediation_reentry or planning_recovery):
         raise ValueError("approval_reference_requires_reentry_or_recovery")
+    item = resolved_execution_repository / ".thoughts" / work_item
+    artifact_root = active_root(item, shared=shared_layout)
+    if shared_layout and continuation:
+        raise ValueError("shared_layout_can_only_begin_on_fresh_run")
+    if artifact_root != item and (playbook != "feature_delivery" or remediation_reentry
+            or lifecycle not in {None, "planning"} or execution_profile not in {None, "standard"}):
+        raise ValueError("shared_layout_pilot_requires_feature_delivery_standard_planning")
     goal_defaults_used = playbook in PLAYBOOK_DEFAULT_GOALS and (
         (playbook != "techops_issue_remediation" or planning_recovery)
         and workflow_objective is None and requested_outcome is None
@@ -2996,11 +3009,11 @@ def prepare_run(
         if remediation_reentry:
             workflow_objective, requested_outcome = "feature_implementation", "feature_delivery"
         elif continuation and playbook == "feature_delivery":
-            existing = resolved_execution_repository / ".thoughts" / work_item / "finalization_packet.json"
+            existing = artifact_root / "finalization_packet.json"
             if existing.is_file() and json.loads(existing.read_text()).get("identity", {}).get("Lifecycle") == "remediation":
                 workflow_objective, requested_outcome = "feature_implementation", "feature_delivery"
     if playbook == "feature_delivery" and workflow_objective == "feature_implementation" and not remediation_reentry:
-        existing = resolved_execution_repository / ".thoughts" / work_item / "finalization_packet.json"
+        existing = artifact_root / "finalization_packet.json"
         if not continuation or not existing.is_file() or json.loads(existing.read_text())["identity"]["Lifecycle"] != "remediation":
             raise ValueError("feature_implementation_requires_remediation_reentry")
     if (remediation_reentry and playbook == "feature_delivery"
@@ -3028,7 +3041,6 @@ def prepare_run(
     repository_row = _repository_row(source_checkout)
     repository_row["Repository role"] = "Source checkout"
     repository_row["Declared path"] = str(execution_repository.resolve())
-    artifact_root = resolved_execution_repository / ".thoughts" / work_item
     previous_profile = None
     if continuation and (artifact_root / "role_bindings.json").is_file():
         previous_profile = json.loads((artifact_root / "role_bindings.json").read_text()).get("execution_profile")
@@ -3065,7 +3077,7 @@ def prepare_run(
         raise ValueError("lifecycle_conflict:expected=" + resolved_lifecycle + ";received=" + lifecycle
                          + ";remediation requires approved reentry")
     legacy_root = source_checkout / ".thoughts" / work_item
-    if continuation and legacy_root != artifact_root and legacy_root.exists() and not artifact_root.exists():
+    if continuation and legacy_root != item and legacy_root.exists() and not artifact_root.exists():
         raise ValueError("legacy_worktree_artifacts_require_explicit_migration")
     # Validate supplied input and provider bindings before creating, archiving, or
     # overwriting any run artifact. This makes invalid retries transactional.
@@ -3315,7 +3327,7 @@ def prepare_run(
     if ((prior and prior.get("_unverified_reconciliation"))
             or previous_run_bindings.get("recovery_packet_reconciliation_unverified")):
         manifest["recovery_packet_reconciliation_unverified"] = True
-    history = artifact_root / "runs"
+    history = archive_root(artifact_root)
     prior_unreviewed = (bool(previous_run_bindings.get("prior_decisions_unreviewed")) if continuation else
                         bool(archived) or (history.is_dir() and any(
                             not path.name.startswith("_") for path in history.iterdir())))
@@ -3832,12 +3844,15 @@ def prepare_run(
             recovered_closure.write_bytes(closure_bytes)
         closure_path.unlink()
         failure_path.unlink()
+    review_links(artifact_root)
     return {
         "status": "prepared",
         "lifecycle": resolved_lifecycle,
         "execution_profile": resolved_profile,
         "artifact_root": str(artifact_root),
-        "legacy_artifact_root": str(legacy_root) if legacy_root != artifact_root and legacy_root.exists() else None,
+        **({"item_root": str(item), "archive_root": str(archive_root(artifact_root))}
+           if artifact_root != item else {}),
+        "legacy_artifact_root": str(legacy_root) if legacy_root != item and legacy_root.exists() else None,
         "work_record": str(record),
         "finalization_packet": str(packet_path),
         "run_input_manifest": str(run_inputs_path),
@@ -3885,7 +3900,7 @@ def status_projection(execution_repository: Path, work_item: str, provider_sessi
         raise ValueError("provider_session_parent_mismatch")
     parent = header.get("payload", {}).get("id")
     repository, _ = resolve_repository_paths(execution_repository)
-    root = repository / ".thoughts" / work_item
+    root = active_root(repository / ".thoughts" / work_item)
     ids = (scoped_prior_run_status_thread_ids(root, parent, authorize_prior_parent_thread)
            if continuation or authorize_prior_parent_thread is not None else ())
     bindings_path = root / "role_bindings.json"
@@ -3921,6 +3936,8 @@ def main() -> int:
     parser.add_argument("--planning-recovery", action="store_true",
                         help="Preserve a closed planning invocation and start an explicitly authorized recovery")
     parser.add_argument("--archive-stale-run", action="store_true")
+    parser.add_argument("--shared-layout", action="store_true",
+                        help="Opt a fresh Feature Delivery Standard planning item into run/ and archive/")
     parser.add_argument("--status-projection", action="store_true",
                         help="Produce the redacted prior-run status query without changing artifacts")
     parser.add_argument("--authorize-prior-parent-thread",
@@ -3984,6 +4001,7 @@ def main() -> int:
             args.execution_profile,
             input_data,
             args.authorize_prior_parent_thread,
+            shared_layout=args.shared_layout,
         )
     except PermissionError as error:
         root = resolve_repository_paths(args.execution_repository)[0] / ".thoughts" / args.work_item

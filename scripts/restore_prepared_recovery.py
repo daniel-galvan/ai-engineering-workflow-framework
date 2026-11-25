@@ -9,6 +9,11 @@ import tempfile
 from pathlib import Path
 
 try:
+    from artifact_layout import archive_root
+except ModuleNotFoundError:
+    from scripts.artifact_layout import archive_root
+
+try:
     from prepare_run import _archive_recovery
     from provider_runtime import read_runtime_events, validate_prepared_provider_source
 except ModuleNotFoundError:
@@ -34,8 +39,8 @@ def restore(root: Path, current_run: str, prior_run: str, *, check_only: bool = 
         raise ValueError("restore_run_ids_invalid")
     packet = json.loads((root / "finalization_packet.json").read_text())
     bindings = json.loads((root / "role_bindings.json").read_text())
-    archive = root / "runs" / prior_run
-    if (root / "runs").is_symlink() or archive.is_symlink():
+    archive = archive_root(root) / prior_run
+    if (archive_root(root)).is_symlink() or archive.is_symlink():
         raise ValueError("restore_archive_path_invalid")
     identity = packet["identity"]
     if (identity["Run ID"] != current_run or bindings["run_id"] != current_run
@@ -60,7 +65,7 @@ def restore(root: Path, current_run: str, prior_run: str, *, check_only: bool = 
         if (relative.is_absolute() or ".." in relative.parts or relative.parts[:1] == ("runs",)
                 or entry["path"] in contents or target.is_symlink()
                 or not target.resolve().is_relative_to(root)
-                or not snapshot.is_relative_to((root / "runs").resolve())):
+                or not snapshot.is_relative_to((archive_root(root)).resolve())):
             raise ValueError("restore_archive_path_invalid")
         data = snapshot.read_bytes()
         if hashlib.sha256(data).hexdigest() != entry["sha256"]:
@@ -72,7 +77,7 @@ def restore(root: Path, current_run: str, prior_run: str, *, check_only: bool = 
             or previous_bindings["parent_context"]["parent_thread_id"] != parent["parent_thread_id"]):
         raise ValueError("restore_archive_parent_mismatch")
     result = {"status": "verified" if check_only else "restored", "run_id": prior_run,
-              "preserved_recovery": str(root / "runs" / current_run), "verified_files": len(contents)}
+              "preserved_recovery": str(archive_root(root) / current_run), "verified_files": len(contents)}
     if check_only:
         return result
     validate_prepared_provider_source(bindings, source, parent["parent_thread_id"], runtime["run_started_at"])

@@ -16,6 +16,11 @@ from urllib.parse import unquote, urlsplit
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+try:
+    from artifact_layout import archive_root, review_links
+except ModuleNotFoundError:
+    from scripts.artifact_layout import archive_root, review_links
+
 # Same-name aliases preserve compatibility exports and make that intent explicit to static analyzers.
 try:
     from run_input_manifest import load_manifest as load_manifest
@@ -1328,10 +1333,11 @@ def _store_published_plan(root: Path, content: bytes, *, source_root: Path | Non
                 "files": {name: hashlib.sha256(data).hexdigest() for name, data in sorted(files.items())}}
     manifest_bytes = json.dumps(manifest, sort_keys=True, separators=(",", ":")).encode()
     bundle = hashlib.sha256(manifest_bytes).hexdigest() if files else None
-    directory = root / "runs" / "_published_plans" / (bundle or digest)
+    directory = archive_root(root) / "_published_plans" / (bundle or digest)
+    archive_parent = directory.parents[2]
     def retain(target: Path, data: bytes) -> None:
-        relative = target.relative_to(root)
-        if any((root / Path(*relative.parts[:i])).is_symlink() for i in range(1, len(relative.parts) + 1)):
+        relative = target.relative_to(archive_parent)
+        if any((archive_parent / Path(*relative.parts[:i])).is_symlink() for i in range(1, len(relative.parts) + 1)):
             raise ValueError("published_plan_snapshot_invalid")
         target.parent.mkdir(parents=True, exist_ok=True)
         _retain_exact(target, data, "published_plan_snapshot_invalid")
@@ -1540,6 +1546,7 @@ def finalize(
         if not pre_release:
             temporary.replace(record_path)
             published = True
+            review_links(packet_path.parent)
         if result:
             if not pre_release and not check_only:
                 register_pending_delivery(packet_path, result.split("Workflow-framework validation: passed\n", 1)[1])
@@ -2140,7 +2147,7 @@ def _demote_failed_planning_packet(packet_path: Path, status: dict) -> None:
             and identity.get("State") == "ready_for_implementation"):
         return
     original_digest = hashlib.sha256(original).hexdigest()
-    rejected = packet_path.parent / "runs" / "_rejected_packets" / (original_digest + ".json")
+    rejected = archive_root(packet_path.parent) / "_rejected_packets" / (original_digest + ".json")
     if any(path.is_symlink() for path in (rejected.parent.parent, rejected.parent, rejected)):
         raise ValueError("rejected_packet_snapshot_invalid")
     rejected.parent.mkdir(parents=True, exist_ok=True)
@@ -2227,7 +2234,7 @@ def _save_failure_handoff(packet_path: Path, report: str) -> str:
                 finally:
                     temporary.unlink(missing_ok=True)
         digest, bundle = _store_published_plan(packet_path.parent, plan.read_bytes())
-        snapshot = packet_path.parent / "runs" / "_published_plans" / (bundle or digest) / "implementation_plan.md"
+        snapshot = archive_root(packet_path.parent) / "_published_plans" / (bundle or digest) / "implementation_plan.md"
         report = report.replace(str(plan), str(snapshot))
     content = (report.rstrip("\n") + "\n").encode()
     (packet_path.parent / "handoff_failure.md").write_bytes(content)

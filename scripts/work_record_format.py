@@ -8,6 +8,11 @@ import re
 from pathlib import Path
 
 try:
+    from artifact_layout import archive_root
+except ModuleNotFoundError:
+    from scripts.artifact_layout import archive_root
+
+try:
     from workflow_policy import NO_ACTIVE_HANDLES
 except ModuleNotFoundError:
     from scripts.workflow_policy import NO_ACTIVE_HANDLES
@@ -274,8 +279,8 @@ def published_plan_artifacts(packet: dict[str, object]) -> tuple[Path | None, di
     bundle = packet.get("published_plan_bundle_sha256")
     if bundle is not None and (not isinstance(bundle, str) or not re.fullmatch(r"[0-9a-f]{64}", bundle)):
         raise ValueError("published_plan_digest_invalid")
-    directory = root / "runs" / "_published_plans" / (bundle or digest)
-    if any(path.is_symlink() for path in (root / "runs", root / "runs" / "_published_plans", directory)):
+    directory = archive_root(root) / "_published_plans" / (bundle or digest)
+    if any(path.is_symlink() for path in (archive_root(root), archive_root(root) / "_published_plans", directory)):
         raise ValueError("published_plan_snapshot_invalid")
     target = directory / "implementation_plan.md"
     if (target.is_symlink() or not target.is_file()

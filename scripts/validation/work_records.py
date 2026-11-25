@@ -3,6 +3,11 @@
 from __future__ import annotations
 
 from pathlib import Path
+
+try:
+    from artifact_layout import archive_root
+except ModuleNotFoundError:
+    from scripts.artifact_layout import archive_root
 from . import common
 import hashlib
 import json
@@ -137,7 +142,7 @@ def _plan_handoff_linked(plan: Path, handoff_targets: set[Path], root: Path) -> 
         return True
     if not plan.is_file():
         return False
-    published_root = (root / "runs" / "_published_plans").resolve()
+    published_root = (archive_root(root) / "_published_plans").resolve()
     data = plan.read_bytes()
     return any(candidate.name == "implementation_plan.md" and candidate.parent.parent == published_root
                and candidate.is_file() and not candidate.is_symlink() and candidate.read_bytes() == data

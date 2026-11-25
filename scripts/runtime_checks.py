@@ -18,6 +18,11 @@ from datetime import datetime
 from pathlib import Path
 
 try:
+    from artifact_layout import item_root
+except ModuleNotFoundError:
+    from scripts.artifact_layout import item_root
+
+try:
     from workflow_policy import FORBIDDEN_MEMORY_CONTEXT_PATTERNS
 except ModuleNotFoundError:
     from scripts.workflow_policy import FORBIDDEN_MEMORY_CONTEXT_PATTERNS
@@ -32,7 +37,7 @@ TRACE_METADATA_KEYS = {
 }
 FORBIDDEN_CONTEXT_PATTERNS = (
     *FORBIDDEN_MEMORY_CONTEXT_PATTERNS,
-    ("archived_artifact", re.compile(r"(?i)(?:^|[\s/\\\"'])\.thoughts[/\\][^/\\]+[/\\]runs(?:$|[\s/\\\"'])")),
+    ("archived_artifact", re.compile(r"(?i)(?:^|[\s/\\\"'])\.thoughts[/\\][^/\\]+[/\\](?:runs|archive)(?:$|[\s/\\\"'])")),
     ("archived_artifact", re.compile(r"(?i)\.thoughts[/\\][^/\\\s]+(?:[_-]v[0-9]+|[_-]backup|[_-]archive)(?:$|[/\\\s])")),
     ("memory_citation", re.compile(r"(?i)<oai-mem-citation>")),
 )
@@ -58,7 +63,7 @@ def prepared_package_errors(root: Path, *, check_parent_context: bool = True,
             current = json.loads((root / "finalization_packet.json").read_text())
             if current.get("identity", {}).get("Run ID") != manifest["run_id"]:
                 return ["prepared_run_identity_mismatch"]
-            if current.get("work_item", {}).get("ID") != root.name:
+            if current.get("work_item", {}).get("ID") != item_root(root).name:
                 return ["prepared_work_item_mismatch"]
             inputs = manifest.get("run_input_manifest", {})
             if inputs.get("path") and inputs.get("sha256"):
@@ -255,7 +260,7 @@ def activation_message(packet: dict, assignment: dict, *, packet_snapshot_hash: 
     for source in assignment.get("input_paths", []):
         path = Path(source)
         if path.name == "AGENTS.md":
-            path = path if path.is_absolute() else Path(packet["finalization_packet"]).parents[2] / path
+            path = path if path.is_absolute() else item_root(Path(packet["finalization_packet"]).parent).parent.parent / path
             if not path.is_file():
                 raise ValueError("assigned_instruction_file_missing: omit absent optional guidance: " + source)
     if packet_snapshot_hash is not None and (packet.get("agent") != "documenter"
@@ -1804,7 +1809,7 @@ def _pretty_packet_reads(trace: dict, root: Path | None) -> dict[str, dict]:
             if len(targets) != 1:
                 continue
             path = Path(targets[0])
-            path = path if path.is_absolute() else Path(args.get("workdir", root.parent.parent)) / path
+            path = path if path.is_absolute() else Path(args.get("workdir", item_root(root).parent.parent)) / path
             if path.is_symlink() or path.resolve() != root / "finalization_packet.json":
                 continue
             reentry = json.loads(path.read_text()).get("reentry")
@@ -2026,7 +2031,7 @@ def _read_targets(command: str, *, include_json: bool = False) -> list[str]:
 
 def _allowed_instruction_paths(root: Path, assigned: list[str]) -> set[Path]:
     """Allow source-repository instructions, excluding the artifact tree."""
-    repository = root.parent.parent.resolve()
+    repository = item_root(root).parent.parent.resolve()
     artifact_tree = (repository / ".thoughts").resolve()
     directories = {repository}
     for source in assigned:
@@ -2126,7 +2131,7 @@ def _labeled_packet_outputs(trace: dict, root: Path | None) -> dict[str, tuple[s
             if ast.dump(ast.parse(tokens[2])) != ast.dump(ast.parse(expected)):
                 continue
             path = Path(locator)
-            path = path if path.is_absolute() else Path(args.get("workdir", root.parent.parent)) / path
+            path = path if path.is_absolute() else Path(args.get("workdir", item_root(root).parent.parent)) / path
             if path.is_symlink() or path.resolve() != root / "finalization_packet.json":
                 continue
             packet = json.loads(path.read_text())
@@ -2155,7 +2160,7 @@ def _read_output_prefixes(trace: dict, assigned: list[str], root: Path | None) -
             try:
                 tokens = shlex.split(arguments.get("cmd", ""))
                 targets = _read_targets(arguments.get("cmd", ""))
-                cwd = Path(arguments.get("workdir") or root.parent.parent)
+                cwd = Path(arguments.get("workdir") or item_root(root).parent.parent)
                 fields = _python_packet_projection(tokens, root, cwd)
                 if fields is not None:
                     metadata = json.loads((root / "finalization_packet.json").read_text())
@@ -2214,7 +2219,7 @@ def _read_output_prefixes(trace: dict, assigned: list[str], root: Path | None) -
                 if workdir is not None and not isinstance(workdir, (str, Path)):
                     safe = False
                     continue
-                cwd = Path(workdir or root.parent.parent)
+                cwd = Path(workdir or item_root(root).parent.parent)
                 resolved = [Path(target) if Path(target).is_absolute() else cwd / target for target in targets]
                 metadata.extend(path for path in resolved if path.parent.resolve() == root
                                 and path.name in {"role_bindings.json", "finalization_packet.json"})
@@ -2245,7 +2250,7 @@ def _read_output_prefixes(trace: dict, assigned: list[str], root: Path | None) -
                     values = [value for file in metadata for _, value in _trace_strings(json.loads(file.read_text()))
                               if (value.startswith(("/", ".thoughts/"))
                                   and (any(pattern.search(value) for _, pattern in FORBIDDEN_CONTEXT_PATTERNS)
-                                       or any("/runs/" in ref for ref in THOUGHT_PATH.findall(value))))]
+                                       or any(any(part in ref for part in ("/runs/", "/archive/")) for ref in THOUGHT_PATH.findall(value))))]
                     metadata_references[row["call_id"]] = values
                 except (OSError, ValueError, TypeError):
                     pass
@@ -2318,7 +2323,7 @@ def _metadata_batch_references(trace: dict, root: Path | None) -> dict[tuple[str
                 block = blocks[index + 1]
                 command = arguments.get("cmd", "")
                 tokens = shlex.split(command)
-                cwd = Path(arguments.get("workdir") or root.parent.parent)
+                cwd = Path(arguments.get("workdir") or item_root(root).parent.parent)
                 target = Path(tokens[1]) if len(tokens) == 2 else Path("")
                 target = target if target.is_absolute() else cwd / target
                 if (name != "exec_command" or len(tokens) != 2 or tokens[0] != "cat"
@@ -2338,7 +2343,7 @@ def _metadata_batch_references(trace: dict, root: Path | None) -> dict[tuple[str
                 values = [value for _, value in _trace_strings(json.loads(content))
                           if value.startswith(("/", ".thoughts/"))
                           and (any(pattern.search(value) for _, pattern in FORBIDDEN_CONTEXT_PATTERNS)
-                               or any("/runs/" in ref for ref in THOUGHT_PATH.findall(value)))]
+                               or any(any(part in ref for part in ("/runs/", "/archive/")) for ref in THOUGHT_PATH.findall(value)))]
                 result[(row["call_id"], index + 1)] = values
             except (OSError, ValueError, TypeError, IndexError):
                 continue
@@ -2477,7 +2482,7 @@ def _instruction_contents(trace: dict, root: Path | None, assigned: list[str]) -
             if not content:
                 continue
             dispatch_path = (root / name).resolve()
-            for call_id, segments in _verified_dispatch_segments(trace, dispatch_path, content, root.parent.parent).items():
+            for call_id, segments in _verified_dispatch_segments(trace, dispatch_path, content, item_root(root).parent.parent).items():
                 contents.setdefault(call_id, {}).setdefault("dispatch", []).extend(segments)
             for row in trace.get("tool_trace", []):
                 if not isinstance(row, dict):
@@ -2492,7 +2497,7 @@ def _instruction_contents(trace: dict, root: Path | None, assigned: list[str]) -
                     chunk = _chunked_dispatch_read(command)
                     if chunk:
                         targets.append(chunk[0])
-                    cwd = Path(arguments.get("workdir") or root.parent.parent)
+                    cwd = Path(arguments.get("workdir") or item_root(root).parent.parent)
                     if any((Path(target) if Path(target).is_absolute() else cwd / target).resolve() == dispatch_path
                            for target in targets):
                         record_paired_output(row, _dispatch_read_output(command, content), "dispatch")
@@ -2503,7 +2508,7 @@ def _instruction_contents(trace: dict, root: Path | None, assigned: list[str]) -
             if name != "exec_command":
                 continue
             operation = {"tool": name, "arguments": arguments}
-            cwd = Path(arguments.get("workdir") or root.parent.parent)
+            cwd = Path(arguments.get("workdir") or item_root(root).parent.parent)
             for target in _ancestor_instruction_reads(operation, root, input_paths=assigned):
                 path = Path(target)
                 path = path if path.is_absolute() else cwd / path
@@ -2716,7 +2721,7 @@ def _ancestor_instruction_reads(row: dict, root: Path, *, include_probes: bool =
                     break
                 if (not selected and statement[0] == "test" and statement[-1].endswith("AGENTS.md")):
                     target = Path(statement[-1])
-                    target = target if target.is_absolute() else Path(arguments.get("workdir") or root.parent.parent) / target
+                    target = target if target.is_absolute() else Path(arguments.get("workdir") or item_root(root).parent.parent) / target
                     try:
                         if target.name == "AGENTS.md" and target.resolve() in allowed:
                             targets.append(statement[-1])
@@ -2724,7 +2729,7 @@ def _ancestor_instruction_reads(row: dict, root: Path, *, include_probes: bool =
                         pass
                 targets.extend(selected)
                 index += 1
-        cwd = Path(arguments.get("workdir") or root.parent.parent)
+        cwd = Path(arguments.get("workdir") or item_root(root).parent.parent)
         for target in targets:
             if any(char in target for char in "$`*"):
                 continue
@@ -2883,7 +2888,7 @@ def _without_prose_root_punctuation(text: str, row: dict, root: Path, superseded
     if (str(root) + "." not in text and ".thoughts/" not in text
             and not any(pattern.search(text) for _, pattern in FORBIDDEN_CONTEXT_PATTERNS)):
         return text
-    punctuation = re.compile(r"(" + re.escape(str(root)) + "|" + re.escape(".thoughts/" + root.name)
+    punctuation = re.compile(r"(" + re.escape(str(root)) + "|" + re.escape(".thoughts/" + item_root(root).name)
                              + r")\.(?=\s|$)")
     for tool, arguments in _tool_operations(row):
         command = arguments.get("cmd") if tool == "exec_command" else None
@@ -3151,7 +3156,7 @@ def context_trace_errors(trace: dict[str, object], *, details: list[dict] | None
                     path = Path(target)
                     working_directory = arguments.get("workdir")
                     cwd = Path(working_directory) if isinstance(working_directory, (str, Path)) and working_directory else (
-                        root.parent.parent if root else Path.cwd())
+                        item_root(root).parent.parent if root else Path.cwd())
                     resolved = str((path if path.is_absolute() else cwd / path).resolve())
                 except (OSError, RuntimeError, ValueError):
                     errors.append("context_read_target_invalid")
@@ -3167,14 +3172,14 @@ def context_trace_errors(trace: dict[str, object], *, details: list[dict] | None
                 if root:
                     for reference in THOUGHT_PATH.findall(resolved):
                         relative = reference.split(".thoughts/", 1)[1]
-                        if (relative.split("/", 1)[0] != root.name or "/runs/" in relative
+                        if (relative.split("/", 1)[0] != item_root(root).name or "/runs/" in relative or relative.split("/", 2)[1:2] == ["archive"]
                                 or Path(resolved).name == "AGENTS.md"):
                             errors.append("forbidden_context_reference:archived_artifact")
                             if details is not None:
                                 details.append({"error": errors[-1], "trace_path": ["tool_trace", str(index), "arguments", "cmd"],
                                                 "reference": reference})
     listing_reads = {}
-    listings = _listing_outputs(trace, read_prefixes=listing_reads, cwd=root.parent.parent if root else None)
+    listings = _listing_outputs(trace, read_prefixes=listing_reads, cwd=item_root(root).parent.parent if root else None)
     source_outputs, metadata_references = (_read_output_prefixes(trace, assigned + snapshots, root)
                                            if dispatch_content else (set(), {}))
     metadata_blocks = _metadata_batch_references(trace, root) if dispatch_content else {}
@@ -3296,12 +3301,12 @@ def context_trace_errors(trace: dict[str, object], *, details: list[dict] | None
             if output:
                 # Directory headings are labels; do not reinterpret the colon as a different work-item ID.
                 candidate = re.sub(r"(?m)^(" + re.escape(str(root)) + "|" +
-                                   re.escape(".thoughts/" + root.name) + r"):$", r"\1", candidate)
+                                   re.escape(".thoughts/" + item_root(root).name) + r"):$", r"\1", candidate)
             for reference in THOUGHT_PATH.findall(candidate):
                 relative = reference.split(".thoughts/", 1)[1]
-                if output and relative == root.name + ".":
-                    relative = root.name  # A sentence-ending period in output is not a different work-item ID.
-                if relative.split("/", 1)[0] != root.name or "/runs/" in relative:
+                if output and relative == item_root(root).name + ".":
+                    relative = item_root(root).name  # A sentence-ending period in output is not a different work-item ID.
+                if relative.split("/", 1)[0] != item_root(root).name or "/runs/" in relative or relative.split("/", 2)[1:2] == ["archive"]:
                     errors.append("forbidden_context_reference:archived_artifact")
                     if details is not None:
                         detail = {"error": errors[-1], "trace_path": list(path), "reference": reference}
