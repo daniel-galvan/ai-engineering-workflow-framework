@@ -1,6 +1,6 @@
 {
   "name": "ai-engineering-workflows",
-  "version": "0.5.36+codex.20261125055804",
+  "version": "0.5.36+codex.20261125062948",
   "description": "AI Engineering Workflow Framework for Codex",
   "author": {
     "name": "Daniel Galvan"
@@ -16,6 +16,6 @@
       "Read",
       "Write"
     ],
-    "defaultPrompt": "Start the appropriate AI Engineering Workflow for the following work item."
+    "defaultPrompt": "Use $ai-engineering-workflows:run to start the appropriate workflow for the following work item."
   }
 }

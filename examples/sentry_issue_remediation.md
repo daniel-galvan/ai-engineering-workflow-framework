@@ -26,6 +26,7 @@ regression test, and validation plan.
 
 Open a Codex chat from the product repository and select the installed routing skill. A fresh run defaults to
 Standard Planning. Add the primary code scope only if it helps identify the affected component.
+Select `ai-engineering-workflows:run` in Codex; a plugin mention alone does not invoke the launcher.
 
 ```text
 Use $ai-engineering-workflows:run. Run the Sentry Issue Remediation playbook.

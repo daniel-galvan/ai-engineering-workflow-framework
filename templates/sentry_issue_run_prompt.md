@@ -12,6 +12,7 @@ depends_on:
 
 Invoke the installed `$ai-engineering-workflows:run` skill from the product repository. For a new investigation
 using live Sentry, supply the issue details and include the primary code scope only if you know it.
+Select the `ai-engineering-workflows:run` skill in Codex; mentioning the plugin alone does not invoke it.
 
 ```text
 Use $ai-engineering-workflows:run. Run the Sentry Issue Remediation playbook.
