@@ -17,6 +17,11 @@ from io import StringIO
 from pathlib import Path
 
 try:
+    from artifact_layout import item_root, review_links
+except ModuleNotFoundError:
+    from scripts.artifact_layout import item_root, review_links
+
+try:
     from finalize_work_record import finalize, register_pending_delivery, _store_published_plan
     from normalize_fix_design_result import normalize_artifact_root
     from work_record_format import render_compact, snapshot_bytes, snapshot_name
@@ -1061,7 +1066,7 @@ def finalize_standard_sentry(
         "handoff_delivery.json",
     )
     with tempfile.TemporaryDirectory(prefix="workflow-sentry-stage-") as directory:
-        stage_root = (Path(directory) / artifact_root.name).resolve()
+        stage_root = (Path(directory) / item_root(artifact_root).name).resolve()
         stage_root.mkdir()
         stage_names = set(required_names) | set(output_names) | {
             "normalized_evidence_contract.md",
@@ -1076,7 +1081,7 @@ def finalize_standard_sentry(
             normalize_artifact_root(stage_root)
             _finalize_standard_sentry_in_place(
                 stage_root,
-                execution_repository=artifact_root.parent.parent,
+                execution_repository=item_root(artifact_root).parent.parent,
                 evidence_handle=evidence_handle,
                 coordinator_model_effort=coordinator_model_effort,
                 framework_revision=framework_revision,
@@ -1121,6 +1126,7 @@ def finalize_standard_sentry(
             name: (artifact_root / name).read_bytes() if (artifact_root / name).is_file() else None
             for name in output_names
         }
+        review_links(artifact_root, check_only=True)
         try:
             for name, content in candidates.items():
                 if content is None:
@@ -1134,6 +1140,7 @@ def finalize_standard_sentry(
             validation = record_validation_output(artifact_root / "work_record.md")
             register_pending_delivery(artifact_root / "finalization_packet.json",
                                       validation.split("Workflow-framework validation: passed\n", 1)[1])
+            review_links(artifact_root)
         except Exception:
             for name, content in originals.items():
                 target = artifact_root / name

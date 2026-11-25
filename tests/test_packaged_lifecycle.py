@@ -358,6 +358,12 @@ class PackagedLifecycle(unittest.TestCase):
                     self.assertEqual(json.loads((root / "handoff_delivery.json").read_text())["status"], "verified")
 
     def test_sentry_shipped_commands_publish_plan_blocker_and_complete_remediation(self):
+        self.sentry_shipped_commands(shared_layout=False)
+
+    def test_sentry_shared_layout_publish_plan_blocker_and_complete_remediation(self):
+        self.sentry_shipped_commands(shared_layout=True)
+
+    def sentry_shipped_commands(self, *, shared_layout):
         with tempfile.TemporaryDirectory() as directory:
             package = self.package(directory)
 
@@ -401,7 +407,7 @@ class PackagedLifecycle(unittest.TestCase):
                     self.assertEqual(native_preflight["parent_context"]["provider_session"], str(parent.resolve()))
                     run = json.loads(command("prepare_run.py", "--execution-repository", repository,
                         "--work-item", "ITEM-1", "--playbook", "sentry_issue_remediation",
-                        "--input-manifest", inputs))
+                        "--input-manifest", inputs, *(["--shared-layout"] if shared_layout else [])))
                     root = Path(run["artifact_root"])
                     fixture = json.loads((package / "tests/fixtures" / name).read_text())
                     fix = fixture[result_key]
@@ -509,6 +515,12 @@ class PackagedLifecycle(unittest.TestCase):
                     packet = json.loads((root / "finalization_packet.json").read_text())
                     self.assertEqual(packet["identity"]["State"], expected_state)
                     self.assertEqual((root / "implementation_plan.md").exists(), expected_state == "ready_for_implementation")
+                    if shared_layout:
+                        self.assertEqual((root.parent / "work_record.md").read_bytes(),
+                                         (root / "work_record.md").read_bytes())
+                        if expected_state == "ready_for_implementation":
+                            self.assertEqual((root.parent / "implementation_plan.md").read_bytes(),
+                                             (root / "implementation_plan.md").read_bytes())
                     response = root / "handoff_response.md"
                     emitted = command("finalize_work_record.py", "--packet", root / "finalization_packet.json",
                                       "--publish-response", response)
@@ -529,8 +541,9 @@ class PackagedLifecycle(unittest.TestCase):
                             "--input-manifest", inputs, "--continuation", "--remediation-reentry",
                             "--approval-reference", "Synthetic explicit approval"))
                         self.assertEqual(remediation["lifecycle"], "remediation")
+                        archive = root.parent / "archive" if shared_layout else root / "runs"
                         self.assertEqual(remediation["archived_prior_run"],
-                                         str(root / "runs" / packet["identity"]["Run ID"]))
+                                         str(archive / packet["identity"]["Run ID"]))
                         self.assertEqual((root / "implementation_plan.md").read_bytes(), plan_before)
                         self.assertEqual(
                             json.loads(Path(remediation["finalization_packet"]).read_text())["actions"], planning_actions)

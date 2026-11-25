@@ -34,7 +34,8 @@ def review_links(root: Path, *, check_only: bool = False) -> None:
     item = item_root(root)
     if item == root:
         return
-    for name in ("work_record.md", "implementation_plan.md", "clarification_brief.md"):
+    for name in ("work_record.md", "implementation_plan.md", "clarification_brief.md", "spike_report.md",
+                 "code_review.md", "validation_report.md"):
         link = item / name
         target = Path("run") / name
         if link.is_symlink():

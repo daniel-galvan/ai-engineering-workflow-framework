@@ -89,8 +89,13 @@ class RuntimeLifecycleContract(unittest.TestCase):
         if playbook == 'technical_spike':
             args.extend(['--primary-question', 'What behavior does this controlled source implement?',
                          '--started-at', self.started_at])
+        root = self.main / '.thoughts' / item
+        if getattr(self, 'shared_layout', False):
+            root = root / 'run'
+            if not continuation and not (root / 'role_bindings.json').exists():
+                args.append('--shared-layout')
         if continuation:
-            args.extend(['--continuation', '--input-manifest', self.main / '.thoughts' / item / 'run_inputs.json'])
+            args.extend(['--continuation', '--input-manifest', root / 'run_inputs.json'])
             stdin = None
         else:
             args.extend(['--input-json', '-'])
@@ -229,6 +234,13 @@ class RuntimeLifecycleContract(unittest.TestCase):
                         self.assertFalse((self.worktree / '.thoughts').exists())
 
     def test_start_end_recover_and_start_again_across_playbooks_and_profiles(self):
+        self.lifecycle_across_playbooks(shared_layout=False)
+
+    def test_shared_start_end_recover_and_start_again_across_playbooks_and_profiles(self):
+        self.lifecycle_across_playbooks(shared_layout=True)
+
+    def lifecycle_across_playbooks(self, *, shared_layout):
+        self.shared_layout = shared_layout
         with tempfile.TemporaryDirectory() as directory:
             inputs = self.workspace(directory)
             for index, (playbook, objective) in enumerate(PLAYBOOKS):
@@ -247,7 +259,10 @@ class RuntimeLifecycleContract(unittest.TestCase):
                                 'Status': 'Registered'})
                         run = self.prepare(playbook, item, profile, supplied, objective=objective)
                         self.assertEqual(run['source_checkout'], str(self.worktree))
-                        self.assertEqual(Path(run['artifact_root']), self.main / '.thoughts' / item)
+                        expected_root = self.main / '.thoughts' / item
+                        if shared_layout:
+                            expected_root /= 'run'
+                        self.assertEqual(Path(run['artifact_root']), expected_root)
                         self.assertIn('runtime_evidence', run)
                         self.end_failure(run)
                         artifact_root = Path(run['artifact_root'])
@@ -270,6 +285,8 @@ class RuntimeLifecycleContract(unittest.TestCase):
                         fresh = self.prepare(playbook, item, profile, supplied, objective=objective)
                         self.assertNotEqual(fresh['run_id'], original_id)
                         archive = Path(fresh['archived_prior_run'])
+                        expected_archive = (artifact_root.parent / 'archive' if shared_layout else artifact_root / 'runs')
+                        self.assertEqual(archive, expected_archive / original_id)
                         for name, content in previous.items():
                             self.assertEqual((archive / name).read_bytes(), content)
                         self.assertNotIn('recovery', json.loads(Path(fresh['finalization_packet']).read_text()))

@@ -147,12 +147,12 @@ invocation: run package preflight first, then the required status projection, be
    `sandbox_permissions: "require_escalated"` and a path-specific justification. This applies only to a local artifact
    permission denial; it never bypasses a connector or source-access restriction. Keep both returned roots unchanged.
    If scoped approval is unavailable or rejected, report the exact restriction and stop; do not relocate artifacts.
-   When the user explicitly requests the shared layout pilot, pass `--shared-layout` on the first fresh Feature
-   Delivery Standard planning run for a new item. Substitute the returned `artifact_root` for the flat item path
-   in the commands below and in worker assignments.
+   When the user explicitly requests the shared layout, pass `--shared-layout` on the first fresh run for a new
+   item. Substitute the returned `artifact_root` for the flat item path
+   in the commands below, playbook instructions, and worker assignments.
    Preparation and publication expose review links at the item root and keep history in the returned `archive_root`.
    Continue and planning recovery select the existing layout automatically. Never move the files or use the root
-   review links as worker output paths. The pilot does not migrate flat items or support remediation.
+   review links as worker output paths. The shared layout does not migrate flat items.
    All run-created files, including temporary command output, diagnostic files, and recovery files, must stay inside
    the returned artifact root. Never redirect them to `/tmp`, a repository root, or another directory. Before the
    artifact root is prepared, use tool output or this chat's context only; do not create temporary files. Include this

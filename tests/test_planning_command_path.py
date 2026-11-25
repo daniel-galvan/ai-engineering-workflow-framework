@@ -126,6 +126,17 @@ class PlanningCommandPath(unittest.TestCase):
         self.planning_path("feature_delivery", shared_layout=True, planning_recovery=True, start_next_run=True)
         self.assertEqual(self.planning_outcome, continued)
 
+    def test_shared_layout_techops_continue_and_recover(self):
+        self.planning_path("techops_issue_remediation", shared_layout=True, native_continuation=True)
+        continued = self.planning_outcome
+        self.planning_path("techops_issue_remediation", shared_layout=True, planning_recovery=True)
+        self.assertEqual(self.planning_outcome, continued)
+
+    def test_shared_layout_remediation(self):
+        for playbook in ("feature_delivery", "techops_issue_remediation"):
+            with self.subTest(playbook=playbook):
+                self.planning_path(playbook, shared_layout=True, continue_to_remediation=True)
+
     def planning_path(self, playbook, *, late_parent_violation=False, recover_failed_worker=False,
                       native_continuation=False, continue_to_remediation=False,
                       blocked_runtime_snapshot=False, targeted_runtime_observation=False,

@@ -17,9 +17,9 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 try:
-    from artifact_layout import archive_root, review_links
+    from artifact_layout import archive_root, item_root, review_links
 except ModuleNotFoundError:
-    from scripts.artifact_layout import archive_root, review_links
+    from scripts.artifact_layout import archive_root, item_root, review_links
 
 # Same-name aliases preserve compatibility exports and make that intent explicit to static analyzers.
 try:
@@ -1577,7 +1577,7 @@ def prepare_analytical_failure(
     stage = ANALYTICAL_FAILURE_STAGES[failure_stage]
     packet = json.loads(packet_path.read_text())
     artifact_root = packet_path.parent
-    execution_repository = artifact_root.parent.parent
+    execution_repository = item_root(artifact_root).parent.parent
     manifest_path = artifact_root / "role_bindings.json"
     manifest = json.loads(manifest_path.read_text())
     if not closure_path.is_file():

@@ -2238,7 +2238,7 @@ def _recover_failed_remediation(artifact_root: Path, prior: dict, closure: dict,
         and failure["errors"][0].startswith("parent_context_nonconformant:")
         and json.loads((artifact_root / "role_bindings.json").read_text()).get("recovered_candidate", {}).get("source_already_present") is True)
     existing_candidate_recovery = (source_checkout is not None and bool(handles)
-        and source_checkout.resolve() == artifact_root.resolve().parent.parent
+        and source_checkout.resolve() == item_root(artifact_root.resolve()).parent.parent
         and bool(ledger.get("rejected_results", {}).get("implementer")))
     if context_recovery or candidate_recovery or predispatch_candidate or preserved_candidate_recovery or existing_candidate_recovery:
         archive = Path(reentry["Prior artifacts"]).resolve()
@@ -2296,7 +2296,7 @@ def _recover_failed_remediation(artifact_root: Path, prior: dict, closure: dict,
     if existing_candidate_recovery:
         return _verify_rejected_delivery_candidate(artifact_root, prior, failure, ledger,
                                                    source_checkout=source_checkout, source_already_present=True)
-    if repository.resolve() != artifact_root.resolve().parent.parent:
+    if repository.resolve() != item_root(artifact_root.resolve()).parent.parent:
         raise ValueError("remediation_recovery_repository_mismatch")
     if candidate_recovery:
         if source_checkout.resolve() == repository.resolve():
@@ -2995,9 +2995,6 @@ def prepare_run(
     artifact_root = active_root(item, shared=shared_layout)
     if shared_layout and continuation:
         raise ValueError("shared_layout_can_only_begin_on_fresh_run")
-    if artifact_root != item and (playbook != "feature_delivery" or remediation_reentry
-            or lifecycle not in {None, "planning"} or execution_profile not in {None, "standard"}):
-        raise ValueError("shared_layout_pilot_requires_feature_delivery_standard_planning")
     goal_defaults_used = playbook in PLAYBOOK_DEFAULT_GOALS and (
         (playbook != "techops_issue_remediation" or planning_recovery)
         and workflow_objective is None and requested_outcome is None
@@ -3937,7 +3934,7 @@ def main() -> int:
                         help="Preserve a closed planning invocation and start an explicitly authorized recovery")
     parser.add_argument("--archive-stale-run", action="store_true")
     parser.add_argument("--shared-layout", action="store_true",
-                        help="Opt a fresh Feature Delivery Standard planning item into run/ and archive/")
+                        help="Opt a fresh item into run/ and archive/")
     parser.add_argument("--status-projection", action="store_true",
                         help="Produce the redacted prior-run status query without changing artifacts")
     parser.add_argument("--authorize-prior-parent-thread",
