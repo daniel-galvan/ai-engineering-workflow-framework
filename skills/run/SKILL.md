@@ -428,8 +428,8 @@ to report-bearing comments; collect those under the TechOps playbook's evidence 
    every call site. Do not build path arrays, use `.map`, loops, helper functions, or computed/interpolated tool
    arguments; the parent audit statically checks each literal call and blocks dynamic arguments with
    `parent_tool_arguments_unavailable`.
-   Use chat commentary for progress. Do not discover or invoke a progress or summary tool from inside
-   `functions.exec`, and never select a tool by a computed name. Keep operational calls explicit.
+   Use chat commentary for progress. If a higher-priority instruction requires a progress tool, call it explicitly
+   and separately from operational commands. Never select a tool by a computed name; keep operational calls explicit.
    Missing or ambiguous native records block preparation. `--provider-session <path>` asserts the resolved path;
    an older fragment cannot override it. Preparation repeats the parent audit before changing artifacts.
    Same-chat continuation retains current-run control metadata automatically, without analytical imports.

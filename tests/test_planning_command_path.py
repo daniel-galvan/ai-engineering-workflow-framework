@@ -137,13 +137,22 @@ class PlanningCommandPath(unittest.TestCase):
             with self.subTest(playbook=playbook):
                 self.planning_path(playbook, shared_layout=True, continue_to_remediation=True)
 
+    def test_observed_progress_allows_fresh_and_recovered_planning(self):
+        for playbook in ("feature_delivery", "techops_issue_remediation"):
+            with self.subTest(playbook=playbook):
+                self.planning_path(playbook, observed_progress=True)
+                fresh = self.planning_outcome
+                self.planning_path(playbook, observed_progress=True, planning_recovery=True)
+                self.assertEqual(self.planning_outcome, fresh)
+
     def planning_path(self, playbook, *, late_parent_violation=False, recover_failed_worker=False,
                       native_continuation=False, continue_to_remediation=False,
                       blocked_runtime_snapshot=False, targeted_runtime_observation=False,
                       recover_unactivated_remediation=False, opaque_delivery=False, recover_interrupted_delivery=False,
                       recover_context_block=False, missing_mapping=False, start_next_run=False,
                       parallel_integration=False, planning_recovery=False, plan_action="create", invalid_parent_batch=False,
-                      rejected_handoff=False, unverified_handoff_dispatch=False, shared_layout=False):
+                      rejected_handoff=False, unverified_handoff_dispatch=False, shared_layout=False,
+                      observed_progress=False):
         with tempfile.TemporaryDirectory() as directory, ExitStack() as environment:
             package = packaging.PackagedLifecycle().package(directory)
             repository = Path(directory) / "repository"
@@ -254,8 +263,16 @@ class PlanningCommandPath(unittest.TestCase):
                     prior["claims"].append({"Claim ID": "CL-IA-001", "Claim": "Change the existing subtraction to addition.",
                         "Evidence refs": "E-IA-001", "Confidence": "High", "Uncertainty": "None", "Status": "Supported"})
                     packet_path.write_text(json.dumps(prior))
-                command("finalize_work_record.py", "--packet", packet_path, "--workflow-failure",
-                        "controlled_pre_dispatch_failure", expected=2)
+                failure_reason = ("Final publication blocked: parent_context_nonconformant:parent_tool_arguments_unavailable"
+                                  if observed_progress else "controlled_pre_dispatch_failure")
+                failure_args = ("--packet", packet_path, "--workflow-failure", failure_reason)
+                if observed_progress:
+                    failure_args += ("--provider-session", parent, "--parent-thread-id", parent_id)
+                    append(parent, "response_item", type="function_call", name="exec_command",
+                           arguments=json.dumps({"cmd": shlex.join([sys.executable,
+                               str(package / "scripts/finalize_work_record.py"), *map(str, failure_args)]),
+                               "workdir": str(repository)}))
+                command("finalize_work_record.py", *failure_args, expected=2)
                 response = root / "handoff_response.md"
                 self.assertEqual(command("finalize_work_record.py", "--packet", packet_path,
                                          "--publish-response", response).encode(), response.read_bytes())
@@ -990,6 +1007,23 @@ class PlanningCommandPath(unittest.TestCase):
                 self.assertEqual(snapshot.read_bytes(), blocked)
                 finalize = ("--packet", packet_path, "--closure", closure, *finalize[4:])
             command("finalize_work_record.py", *finalize)
+            if observed_progress:
+                append(parent, "turn_context", turn_id=turn_id)
+                read = "cat " + str(root / "work_record.md")
+                code = ('const matches = ALL_TOOLS.filter(x => x.name.includes("update_running_summary"));'
+                        'const choice = matches[0]; const progress = tools[choice.name.replaceAll(".", "__")];'
+                        'text(await progress({labels:["Working", "Checked"]}));'
+                        'const result = await tools.exec_command({cmd:' + json.dumps(read) +
+                        ',workdir:' + json.dumps(str(repository)) + '}); text(result.output);')
+                append(parent, "response_item", type="custom_tool_call", name="exec", call_id="progress", input=code)
+                append(parent, "event_msg", type="item_completed", item={"type": "McpToolCall",
+                       "server": "codex_app", "tool": "update_running_summary", "status": "completed",
+                       "arguments": {"labels": ["Working", "Checked"]}})
+                append(parent, "event_msg", type="item_completed", item={"type": "CommandExecution",
+                       "command": ["/bin/bash", "-lc", read], "cwd": repository.as_uri(),
+                       "status": "completed", "exit_code": 0})
+                append(parent, "response_item", type="custom_tool_call_output", call_id="progress",
+                       output=[{"type": "input_text", "text": "Script completed\n"}])
             response = root / "handoff_response.md"
             emitted = command("finalize_work_record.py", "--packet", packet_path, "--publish-response", response)
             self.assertEqual(emitted.encode(), response.read_bytes())

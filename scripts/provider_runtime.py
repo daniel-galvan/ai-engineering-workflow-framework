@@ -9,6 +9,7 @@ import json
 import os
 import re
 import shlex
+import shutil
 import sys
 import tokenize
 from datetime import datetime, timezone
@@ -523,57 +524,138 @@ def current_parent_session(source: Path | None = None) -> Path | None:
     return selected[0]
 
 
-def _literal_progress_before_preflight(source: str, parse_operations) -> list[tuple[str, dict]] | None:
-    """Recognize a bounded progress lookup followed by one literal command."""
-    if not isinstance(source, str):
-        return None
-    match = re.fullmatch(
-        r'\s*const\s+(?P<tool>\w+)\s*=\s*ALL_TOOLS\.find\(\s*(?P<item>\w+)\s*=>\s*'
-        r'(?P=item)\.name\.includes\(["\']codex_app["\']\)\s*&&\s*'
-        r'(?P=item)\.name\.includes\(["\']update_running_summary["\']\)\s*\)\s*;\s*'
-        r'if\s*\(\s*(?P=tool)\s*\)\s*\{\s*const\s+(?P<fn>\w+)\s*=\s*'
-        r'tools\[(?P=tool)\.name\.replaceAll\(["\']\.["\'],\s*["\']__["\']\)'
-        r'\.replace\(/\^mcp__/,\s*["\']mcp__["\']\)\]\s*;\s*'
-        r'if\s*\(\s*(?P=fn)\s*\)\s*await\s+(?P=fn)\('
-        r'(?P<args>\{\s*summary\s*:\s*(?:"(?:[^"\\]|\\.)*"|\'(?:[^\'\\]|\\.)*\')\s*\})'
-        r'\)\s*;\s*\}\s*(?P<rest>const\s+(?P<result>\w+)\s*=\s*await\s*'
-        r'tools\.exec_command\(\s*\{[^{}]*\}\s*\)\s*;\s*'
-        r'text\(JSON\.stringify\((?P=result)\)\)\s*;?)\s*', source)
-    if not match:
-        return None
-    progress = parse_operations({"type": "custom_tool_call", "name": "exec",
-                                 "input": "tools.mcp__codex_app__update_running_summary(" + match["args"] + ");"})
-    rest = parse_operations({"type": "custom_tool_call", "name": "exec", "input": match["rest"]})
-    return progress + rest if len(progress) == 1 and len(rest) == 1 and rest[0][0] == "exec_command" else None
+def _observed_progress_operations(source: Path, payload: dict, parse_operations,
+                                  preflight_root: Path | None) -> list[tuple[str, dict]] | None:
+    """Audit progress lookup against native events and literal commands."""
+    from urllib.parse import unquote, urlsplit
 
-
-def _observed_progress_call(source: Path, call_id: str, arguments: dict) -> bool:
-    """Confirm the dynamically selected tool in the native event for that call."""
-    if not isinstance(call_id, str) or not call_id:
-        return False
-    active = False
+    shells = {"/bin/bash", "/bin/sh", "/bin/zsh", "/usr/bin/bash", "/usr/bin/sh", "/usr/bin/zsh",
+              "/usr/local/bin/bash", "/opt/homebrew/bin/bash"}
+    code, call_id = payload.get("input"), payload.get("call_id")
+    if (not isinstance(code, str) or "update_running_summary" not in code
+            or not isinstance(call_id, str) or not call_id):
+        return None
+    match = re.search(r'\bconst\s+(?P<alias>[A-Za-z_]\w*)\s*=\s*tools\s*\[(?P<selector>[^]\n;{}]+)\]', code)
+    if not match or len(re.findall(r'\btools\s*\[', code)) != 1:
+        return None
+    quoted = r'''(?:"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')'''
+    pattern = (rf"\s*(?:[A-Za-z_]\w*(?:\.name)?|{quoted})"
+               rf"(?:\.(?:replace|replaceAll)\(\s*(?:{quoted}|/(?:[^/\\\n]|\\.)+/[a-z]*)\s*,\s*{quoted}\s*\))*\s*")
+    if not re.fullmatch(pattern, match["selector"]):
+        return None
+    alias = re.escape(match["alias"])
+    remainder = code[:match.start()] + code[match.end():]
+    remainder, count = re.subn(r'\bawait\s+' + alias + r'\s*\(', 'await (', remainder)
+    remainder = re.sub(r'\bif\s*\(\s*' + alias + r'\s*\)', 'if (true)', remainder)
+    if count != 1 or re.search(r'\b' + alias + r'\b', remainder):
+        return None
+    sanitized = code[:match.start()] + 'const ' + match["alias"] + ' = null' + code[match.end():]
+    try:
+        prohibited = {"eval", "Function", "globalThis", "this", "constructor", "prototype", "__proto__",
+                      "Reflect", "Proxy", "setTimeout", "setInterval", "queueMicrotask", "yield_control"}
+        tokens = list(tokenize.generate_tokens(io.StringIO(sanitized).readline))
+        if any(token.type == tokenize.NAME and token.string in prohibited for token in tokens):
+            return None
+        if any(left.type == tokenize.ERRORTOKEN and left.string == "\\" and right.type == tokenize.NAME
+               and right.string.startswith("u") for left, right in zip(tokens, tokens[1:])):
+            return None
+        meaningful = [token for token in tokens if token.type not in {
+            tokenize.NL, tokenize.NEWLINE, tokenize.INDENT, tokenize.DEDENT, tokenize.ENDMARKER}]
+        for index, token in enumerate(meaningful):
+            if token.string != "[" or index == 0:
+                continue
+            previous = meaningful[index - 1]
+            if previous.type in {tokenize.NAME, tokenize.STRING, tokenize.NUMBER} or previous.string in {"]", ")"}:
+                if (index + 2 >= len(meaningful) or meaningful[index + 1].type != tokenize.NUMBER
+                        or not meaningful[index + 1].string.isdigit() or meaningful[index + 2].string != "]"):
+                    return None
+    except (tokenize.TokenError, IndentationError):
+        return None
+    literal = parse_operations({**payload, "input": sanitized})
+    if any(name != "exec_command" for name, _ in literal):
+        return None
+    if not literal and any(token.type == tokenize.NAME and token.string == "tools" for token in tokens):
+        return None
+    pending, observed, started, complete = list(literal), [], False, False
     with source.open() as stream:
         for line in stream:
             try:
                 row = json.loads(line)
             except ValueError:
                 break
-            payload = row.get("payload", {})
-            if row.get("type") == "response_item" and payload.get("call_id") == call_id:
-                if payload.get("type") == "custom_tool_call":
-                    active = True
-                elif active:
+            current = row.get("payload", {})
+            if row.get("type") == "response_item" and current.get("call_id") == call_id:
+                if current.get("type") == "custom_tool_call":
+                    if started:
+                        return None
+                    started = True
+                    continue
+                if started and current.get("type") == "custom_tool_call_output":
+                    blocks = current.get("output")
+                    complete = (isinstance(blocks, list) and bool(blocks) and isinstance(blocks[0], dict)
+                                and str(blocks[0].get("text", "")).startswith("Script completed\n"))
+                    if not complete:
+                        return None
                     break
-            elif active and (row.get("type") == "turn_context" or
-                             row.get("type") == "response_item" and payload.get("type") in {
-                                 "function_call", "custom_tool_call", "function_call_output", "custom_tool_call_output"}):
-                break
-            elif active and row.get("type") == "event_msg" and payload.get("type") == "item_completed":
-                item = payload.get("item", {})
-                if item.get("type") == "McpToolCall":
-                    return (item.get("server") == "codex_app" and item.get("tool") == "update_running_summary"
-                            and item.get("arguments") == arguments)
-    return False
+            if not started:
+                continue
+            if row.get("type") == "turn_context" or (row.get("type") == "response_item"
+                    and current.get("type") in {"function_call", "custom_tool_call", "function_call_output",
+                                                "custom_tool_call_output"}):
+                return None
+            if row.get("type") != "event_msg" or current.get("type") != "item_completed":
+                continue
+            item = current.get("item", {})
+            if item.get("type") == "McpToolCall":
+                if (item.get("server") != "codex_app" or item.get("tool") != "update_running_summary"
+                        or not isinstance(item.get("arguments"), dict)
+                        or any(name == "mcp__codex_app__update_running_summary" for name, _ in observed)):
+                    return None
+                observed.append(("mcp__codex_app__update_running_summary", item["arguments"]))
+            elif item.get("type") == "CommandExecution":
+                shell = item.get("command")
+                cwd = item.get("cwd", "")
+                if (not isinstance(shell, list) or len(shell) != 3
+                        or shell[0] not in shells or shell[1] not in {"-c", "-lc"}):
+                    return None
+                if isinstance(cwd, str) and cwd.startswith("file://"):
+                    parsed = urlsplit(cwd)
+                    if parsed.netloc not in {"", "localhost"}:
+                        return None
+                    cwd = unquote(parsed.path)
+                candidates = [(name, args) for name, args in pending if args.get("cmd") == shell[-1]
+                              and ("workdir" not in args or args["workdir"] == cwd)
+                              and ("shell" not in args or args["shell"] == shell[0])]
+                if len(candidates) != 1 or not isinstance(cwd, str) or not cwd.startswith("/"):
+                    return None
+                name, args = candidates[0]
+                pending.remove(candidates[0])
+                observed.append((name, {**args, "workdir": cwd}))
+            elif item.get("type") != "SubAgentActivity":
+                return None
+    if sum(name == "mcp__codex_app__update_running_summary" for name, _ in observed) != 1:
+        return None
+    if not complete:
+        if preflight_root is None or len(pending) != 1:
+            return None
+        name, arguments = pending[0]
+        command = arguments.get("cmd", "")
+        try:
+            argv = shlex.split(command)
+            expected = (preflight_root / "scripts" / "run_preflight.py").resolve()
+            if (not isinstance(command, str) or any(char in command for char in "\n\r;&|<>$`")
+                    or len(argv) < 2 or not re.fullmatch(r"python(?:3(?:\.\d+)*)?", Path(argv[0]).name)
+                    or not shutil.which(argv[0])
+                    or Path(shutil.which(argv[0])).resolve() != Path(sys.executable).resolve()
+                    or Path(argv[1]).resolve() != expected or Path(sys.argv[0]).resolve() != expected
+                    or argv[2:] != sys.argv[1:]
+                    or ("shell" in arguments and arguments["shell"] not in shells)
+                    or ("workdir" in arguments and Path(arguments["workdir"]).resolve() != Path.cwd().resolve())):
+                return None
+        except (OSError, TypeError, ValueError):
+            return None
+        return observed + [(name, arguments)]
+    return observed if not pending else None
 
 
 def _literal_worker_status_observation(source: str) -> list[tuple[str, dict]] | None:
@@ -995,7 +1077,7 @@ def _redact_workflow_failure(command: str, source: Path, thread: str, runtime_ev
             return command
         values = dict(zip(args[2::2], args[3::2]))
         if (set(values) != {"--workflow-failure", "--packet", "--provider-session", "--parent-thread-id"}
-                or not re.fullmatch(r"[A-Za-z0-9_:.-]+", values["--workflow-failure"])
+                or not re.fullmatch(r"[A-Za-z0-9_:., /-]+", values["--workflow-failure"])
                 or Path(values["--packet"]).resolve() != artifact_root.resolve() / "finalization_packet.json"
                 or Path(values["--provider-session"]).resolve() != source.resolve()
                 or values["--parent-thread-id"] != thread):
@@ -1079,6 +1161,8 @@ def parent_context_audit(source: Path, *, artifact_root: Path | None = None,
             if row.get("type") == "turn_context":
                 if expected_turn_id and turn == expected_turn_id and payload.get("turn_id") != expected_turn_id:
                     break
+                if turn and payload.get("turn_id") == turn:
+                    continue
                 turn = payload.get("turn_id")
                 operations, sequenced_operations, children, errors = [], [], set(known_children), []
                 details = []
@@ -1178,10 +1262,9 @@ def parent_context_audit(source: Path, *, artifact_root: Path | None = None,
                     continue
                 calls = _tool_operations(payload)
                 if not calls and payload.get("type") == "custom_tool_call":
-                    progress = _literal_progress_before_preflight(raw_source, _tool_operations)
-                    if progress and not _observed_progress_call(source, payload.get("call_id"), progress[0][1]):
-                        progress = None
-                    calls = (progress or _literal_worker_status_observation(raw_source)
+                    calls = (_observed_progress_operations(source, payload, _tool_operations,
+                                                           framework_root if require_preflight_order else None)
+                             or _literal_worker_status_observation(raw_source)
                              or _literal_parent_thread_read_batch(raw_source) or _literal_command_batch(raw_source)
                              or _incomplete_literal_command(raw_source, _tool_operations) or [])
                 if not calls and isinstance(raw_source, str) and re.search(r"\btools\s*(?:\.|\[)", raw_source):

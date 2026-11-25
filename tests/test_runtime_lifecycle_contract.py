@@ -22,6 +22,26 @@ PLAYBOOKS = (('feature_delivery', None), ('feature_delivery', 'specification_ass
 
 
 class RuntimeLifecycleContract(unittest.TestCase):
+    def test_packaged_preflight_accepts_native_observed_progress_in_same_call(self):
+        with tempfile.TemporaryDirectory() as directory:
+            self.workspace(directory)
+            self.new_turn(new_chat=True)
+            arguments = [sys.executable, str(self.package / 'scripts/run_preflight.py'),
+                         '--declared-plugin-path', str(self.package / 'skills/run/SKILL.md')]
+            command = shlex.join(arguments)
+            source = ('const choice = ALL_TOOLS.find(x => x.name.includes("update_running_summary"));'
+                      'const progress = tools[choice.name]; await progress({labels:["Starting"]});'
+                      'const result = await tools.exec_command({cmd:' + json.dumps(command) +
+                      ',workdir:' + json.dumps(str(self.worktree)) + '}); text(result.output);')
+            self.append('response_item', type='custom_tool_call', name='exec', call_id='startup', input=source)
+            self.append('event_msg', type='item_completed', item={'type': 'McpToolCall', 'server': 'codex_app',
+                        'tool': 'update_running_summary', 'status': 'completed', 'arguments': {'labels': ['Starting']}})
+            env = {**os.environ, 'CODEX_THREAD_ID': self.parent, 'CODEX_SESSION_ID': '',
+                   'CODEX_HOME': str(self.sessions.parent)}
+            result = subprocess.run(arguments, cwd=self.worktree, env=env, capture_output=True, text=True, timeout=30)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertEqual(json.loads(result.stdout)['status'], 'passed')
+
     def test_published_worker_runs_allow_the_next_fresh_run_without_old_chat_access(self):
         for playbook in ("feature_delivery", "techops_issue_remediation"):
             for remediation in (False, True):

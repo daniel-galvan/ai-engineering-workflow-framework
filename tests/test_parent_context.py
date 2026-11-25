@@ -744,12 +744,20 @@ class ParentContext(unittest.TestCase):
                                      runtime_evidence=runtime)["errors"])
             finalizer = script.with_name("finalize_work_record.py")
             failure = shlex.join(["python3", str(finalizer), "--workflow-failure",
-                "parent_context_nonconformant:forbidden_context_reference:session_log",
+                "Final publication blocked: parent_context_nonconformant:parent_tool_arguments_unavailable",
                 "--packet", str(artifact_root / "finalization_packet.json"),
                 "--provider-session", str(self.source), "--parent-thread-id", PARENT])
-            self.rows[-1] = self.call("exec_command", cmd=failure, workdir=str(self.root))
-            self.assertEqual(self.audit(artifact_root=artifact_root, related_run_thread_ids=(),
-                                        runtime_evidence=runtime)["status"], "passed")
+            for reason in ("Final publication blocked: parent_context_nonconformant:parent_tool_arguments_unavailable",
+                           "parent_context_nonconformant:forbidden_context_reference:session_log"):
+                current = failure.replace("Final publication blocked: parent_context_nonconformant:parent_tool_arguments_unavailable", reason)
+                self.rows[-1] = self.call("exec_command", cmd=current, workdir=str(self.root))
+                self.assertEqual(self.audit(artifact_root=artifact_root, related_run_thread_ids=(),
+                                            runtime_evidence=runtime)["status"], "passed")
+            unsafe = failure.replace("Final publication blocked", "Final publication $(read secret)")
+            self.rows[-1] = self.call("exec_command", cmd=unsafe, workdir=str(self.root))
+            self.assertIn("forbidden_context_reference:session_log",
+                          self.audit(artifact_root=artifact_root, related_run_thread_ids=(),
+                                     runtime_evidence=runtime)["errors"])
             self.rows[-1] = self.call("exec_command", cmd=failure.replace(str(self.source), str(prior_session)),
                                       workdir=str(self.root))
             self.assertIn("forbidden_context_reference:session_log",
@@ -1487,6 +1495,85 @@ class ParentContext(unittest.TestCase):
         self.rows.append(call)
         self.assertIn("forbidden_context_reference:session_log", self.audit()["errors"])
 
+    def test_same_turn_compaction_retains_context_evidence(self):
+        self.rows.extend([self.call("exec_command", cmd="cat /Users/example/.codex/sessions/old.jsonl"),
+                          {"type": "turn_context", "timestamp": "2026-10-01T00:00:03Z",
+                           "payload": {"turn_id": TURN}}])
+        self.assertIn("forbidden_context_reference:session_log", self.audit(expected_turn_id=TURN)["errors"])
+        self.rows.append({"type": "turn_context", "timestamp": "2026-10-01T00:00:04Z", "payload": {"turn_id": CHILD}})
+        self.assertEqual(self.audit(expected_turn_id=CHILD)["status"], "passed")
+
+    def test_native_progress_and_literal_commands_remain_auditable(self):
+        command = "cat /repo/current.md"
+        source = ('const matches = ALL_TOOLS.filter(x => x.name.includes("update_running_summary"));'
+                  'const choice = matches[0]; if (choice) { const f = tools[choice.name.replaceAll(".", "__")];'
+                  'text(await f({labels:["Working", "Checked"]})); }'
+                  'const r = await tools.exec_command({cmd:' + json.dumps(command) + ',workdir:"/repo"});'
+                  'text(r.output);')
+        call = {"type": "response_item", "timestamp": "2026-10-01T00:00:02Z", "payload": {
+            "type": "custom_tool_call", "name": "exec", "call_id": "progress", "input": source}}
+        progress = {"type": "event_msg", "payload": {"type": "item_completed", "item": {
+            "type": "McpToolCall", "server": "codex_app", "tool": "update_running_summary",
+            "arguments": {"labels": ["Working", "Checked"]}, "status": "completed"}}}
+        execution = {"type": "event_msg", "payload": {"type": "item_completed", "item": {
+            "type": "CommandExecution", "command": ["/bin/bash", "-lc", command], "cwd": "file:///repo",
+            "status": "completed", "exit_code": 0}}}
+        output = {"type": "response_item", "payload": {"type": "custom_tool_call_output", "call_id": "progress",
+            "output": [{"type": "input_text", "text": "Script completed\n"}]}}
+        self.rows.extend([call, progress, execution, output])
+        self.assertEqual(self.audit()["status"], "passed")
+        execution["payload"]["item"]["command"][0] = "/usr/bin/bash"
+        self.assertEqual(self.audit()["status"], "passed")
+        execution["payload"]["item"]["command"][0] = "/bin/bash"
+        background = {"type": "event_msg", "payload": {"type": "item_completed", "item": {
+            "type": "SubAgentActivity", "kind": "completed", "agent_thread_id": CHILD}}}
+        self.rows.insert(-1, background)
+        self.assertEqual(self.audit()["status"], "passed")
+        self.rows.remove(background)
+        alternate = ('const choice = ALL_TOOLS.find(x => x.name.includes("update_running_summary"));'
+                     'const notify = tools[choice.name]; await notify({labels:["Checking"]});'
+                     'const r = await tools.exec_command({cmd:' + json.dumps(command) + ',workdir:"/repo"});')
+        call["payload"]["input"] = alternate
+        self.assertEqual(self.audit()["status"], "passed")
+        named = alternate.replace('const notify = tools[choice.name];',
+                                  'const toolName = choice.name; const notify = tools[toolName];')
+        call["payload"]["input"] = named
+        self.assertEqual(self.audit()["status"], "passed")
+        direct = alternate.replace('tools[choice.name]', 'tools["mcp__codex_app__update_running_summary"]')
+        call["payload"]["input"] = direct
+        self.assertEqual(self.audit()["status"], "passed")
+        pure_progress = ('const choice = ALL_TOOLS.find(x => x.name.includes("update_running_summary"));'
+                         'const notify = tools[choice.name]; await notify({labels:["Checking"]});')
+        call["payload"]["input"] = pure_progress
+        self.rows = self.rows[:3] + [progress, output]
+        self.assertEqual(self.audit()["status"], "passed")
+        call["payload"]["input"] = source
+        self.rows = self.rows[:3] + [execution, output]
+        self.assertIn("parent_tool_arguments_unavailable", self.audit()["errors"])
+        self.rows = self.rows[:3] + [progress, execution, output]
+        progress["payload"]["item"]["tool"] = "read_thread"
+        self.assertIn("parent_tool_arguments_unavailable", self.audit()["errors"])
+        progress["payload"]["item"]["tool"] = "update_running_summary"
+        execution["payload"]["item"]["command"][0] = "/tmp/unknown-shell"
+        self.assertIn("parent_tool_arguments_unavailable", self.audit()["errors"])
+        execution["payload"]["item"]["command"][0] = "/bin/bash"
+        call["payload"]["input"] = source.replace(command, "cat /Users/example/.codex/sessions/old.jsonl")
+        execution["payload"]["item"]["command"][-1] = "cat /Users/example/.codex/sessions/old.jsonl"
+        self.assertIn("forbidden_context_reference:session_log", self.audit()["errors"])
+        execution["payload"]["item"]["command"][-1] = command
+        call["payload"]["input"] = source + ' await f({labels:["Second"]});'
+        self.assertIn("parent_tool_arguments_unavailable", self.audit()["errors"])
+        call["payload"]["input"] = source.replace('choice.name.replaceAll(".", "__")',
+                                                    'choice.name.replaceAll(tools.exec_command, "__")')
+        self.assertIn("parent_tool_arguments_unavailable", self.audit()["errors"])
+        for suffix in (' const x = []["filter"]["con" + "structor"];',
+                       ' const x = globalThis;', ' setTimeout(() => {}, 1);',
+                       ' tools.exec_command({cmd:"cat /secret"});',
+                       ' const other = tools; await other.exec_command({cmd:"cat /secret"});',
+                       ' await \\u0074ools.exec_command({cmd:"cat /secret"});'):
+            call["payload"]["input"] = source + suffix
+            self.assertIn("parent_tool_arguments_unavailable", self.audit()["errors"])
+
     def test_preflight_allows_auditable_progress_without_allowing_opaque_calls(self):
         framework = self.root / "framework"
         command = f"python3 {framework}/scripts/run_preflight.py"
@@ -1507,7 +1594,7 @@ class ParentContext(unittest.TestCase):
             "type": "McpToolCall", "server": "codex_app", "tool": "update_running_summary",
             "arguments": {"summary": "Starting"}, "status": "failed"}}}
         for source, observed in ((literal, []), (dynamic, [event])):
-            with self.subTest(source=source):
+            with self.subTest(source=source), patch.object(sys, "argv", [str(framework / "scripts/run_preflight.py")]):
                 self.rows = self.rows[:2] + [call(source)] + observed
                 self.assertEqual(self.audit(framework_root=framework, require_preflight_order=True)["status"], "passed")
         wrong_event = json.loads(json.dumps(event))
@@ -1515,13 +1602,27 @@ class ParentContext(unittest.TestCase):
         for source, observed in ((dynamic, []), (dynamic, [wrong_event]),
                                  (dynamic.replace('"update_running_summary"', '"read_thread"'), [event]),
                                  (dynamic + ' tools.exec_command({cmd:"cat /secret"});', [event]),
-                                 (dynamic.replace('cmd: ' + json.dumps(command), 'cmd: unknown'), [event])):
-            with self.subTest(source=source, observed=bool(observed)):
+                                 (dynamic.replace('cmd: ' + json.dumps(command), 'cmd: unknown'), [event]),
+                                 (dynamic.replace(command, command.replace('python3 ', '/tmp/python3 ')), [event]),
+                                 (dynamic.replace('cmd: ' + json.dumps(command),
+                                                  'shell:"/tmp/unknown-shell",cmd: ' + json.dumps(command)), [event])):
+            with self.subTest(source=source, observed=bool(observed)), \
+                    patch.object(sys, "argv", [str(framework / "scripts/run_preflight.py")]):
                 self.rows = self.rows[:2] + [call(source)] + observed
                 self.assertIn("parent_tool_arguments_unavailable",
                               self.audit(framework_root=framework, require_preflight_order=True)["errors"])
+        failed = {"type": "response_item", "payload": {"type": "custom_tool_call_output", "call_id": "progress",
+                  "output": [{"type": "input_text", "text": "Script failed\n"}]}}
+        self.rows = self.rows[:2] + [call(dynamic), event, failed]
+        with patch.object(sys, "argv", [str(framework / "scripts/run_preflight.py")]):
+            self.assertIn("parent_tool_arguments_unavailable",
+                          self.audit(framework_root=framework, require_preflight_order=True)["errors"])
+        self.rows = self.rows[:2] + [call(dynamic), event]
+        with patch.object(sys, "argv", [str(framework / "scripts/run_preflight.py"), "--different"]):
+            self.assertIn("parent_tool_arguments_unavailable",
+                          self.audit(framework_root=framework, require_preflight_order=True)["errors"])
         self.rows = self.rows[:2] + [call(dynamic.replace(command, "cat /repo/source")), event]
-        self.assertIn("parent_framework_content_before_preflight",
+        self.assertIn("parent_tool_arguments_unavailable",
                       self.audit(framework_root=framework, require_preflight_order=True)["errors"])
         self.rows = self.rows[:2] + [self.call("mcp__codex_app__read_thread", threadId=CHILD)]
         self.assertIn("parent_framework_content_before_preflight",
