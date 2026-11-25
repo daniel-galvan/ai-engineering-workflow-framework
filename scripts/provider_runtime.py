@@ -1245,6 +1245,26 @@ def parent_context_audit(source: Path, *, artifact_root: Path | None = None,
             raise ValueError("provider_current_turn_unavailable")
         if expected_turn_id and turn != expected_turn_id:
             raise ValueError("provider_bound_turn_unavailable")
+    # A provider-confirmed startup failure cannot have read any context.
+    attempted = {}
+    for operation in sequenced_operations:
+        command = operation.get("arguments", {}).get("cmd") if operation.get("name") == "exec_command" else None
+        if isinstance(command, str):
+            attempted[command] = attempted.get(command, 0) + 1
+    unstarted = {command for command, count in attempted.items()
+                 if len(command_observations.get(command, [])) == count
+                 and all(item.get("source") == "unified_exec_startup" and item.get("status") == "failed"
+                         and item.get("exit_code") == -1 and "process_id" not in item
+                         and str(item.get("aggregated_output", "")).startswith("Failed to create unified exec process:")
+                         for item in command_observations.get(command, []))}
+    if unstarted:
+        for operation in operations:
+            if operation.get("name") == "exec_command" and operation.get("arguments", {}).get("cmd") in unstarted:
+                operation.clear()
+                operation["type"] = "operation_boundary"
+        sequenced_operations = [operation for operation in sequenced_operations
+                                if not (operation.get("name") == "exec_command"
+                                        and operation.get("arguments", {}).get("cmd") in unstarted)]
     if require_preflight_order and framework_root is not None:
         errors.extend(_preflight_order_errors(sequenced_operations, framework_root, command_observations))
     command_counts = {}

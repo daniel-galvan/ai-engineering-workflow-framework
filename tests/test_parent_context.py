@@ -1457,6 +1457,36 @@ class ParentContext(unittest.TestCase):
             self.assertEqual((archived / "previous-artifact.txt").read_text(), "preserve this")
             self.assertFalse((root / "previous-artifact.txt").exists())
 
+    def test_unstarted_command_does_not_count_as_a_context_read(self):
+        command = "cat /Users/example/.codex/sessions/previous.jsonl"
+        call = self.call("exec_command", cmd=command, workdir="/missing")
+        native = {"type": "event_msg", "timestamp": "2026-10-01T00:00:03Z", "payload": {
+            "type": "item_completed", "item": {"type": "CommandExecution", "source": "unified_exec_startup",
+                "command": ["/usr/local/bin/bash", "-lc", command], "status": "failed", "exit_code": -1,
+                "aggregated_output": "Failed to create unified exec process: No such file or directory (os error 2)"}}}
+        self.rows.extend([call, native])
+        self.assertEqual(self.audit()["status"], "passed")
+        self.assertEqual(self.audit(artifact_root=self.root / ".thoughts" / "ITEM-1",
+                                    related_run_thread_ids=())["status"], "passed")
+        framework = self.root / "framework"
+        self.rows.append(self.call("exec_command", cmd=f"python3 {framework}/scripts/run_preflight.py"))
+        self.assertEqual(self.audit(framework_root=framework, require_preflight_order=True)["status"], "passed")
+        self.rows.pop()
+        for field, value in (("source", "other"), ("exit_code", 1), ("process_id", "123"),
+                             ("command", ["bash", "-lc", "different command"]),
+                             ("status", "completed"), ("aggregated_output", "execution failed")):
+            with self.subTest(field=field):
+                item = native["payload"]["item"]
+                old = item.get(field)
+                item[field] = value
+                self.assertIn("forbidden_context_reference:session_log", self.audit()["errors"])
+                if old is None:
+                    item.pop(field)
+                else:
+                    item[field] = old
+        self.rows.append(call)
+        self.assertIn("forbidden_context_reference:session_log", self.audit()["errors"])
+
     def test_preflight_allows_auditable_progress_without_allowing_opaque_calls(self):
         framework = self.root / "framework"
         command = f"python3 {framework}/scripts/run_preflight.py"
