@@ -10,19 +10,60 @@ depends_on:
 
 # Sentry Issue Remediation Run Prompt
 
-These fields define run-specific plugin inputs. Invoke `$ai-engineering-workflows:run` with the relevant fields and
-context. The shared contract and selected playbook own execution behavior. Preserve supplied context and place explicit
-decisions in the authoritative confirmed-input section.
-Populate the prompt only from the current user request, references explicitly named for this run, and facts retrieved
-from those references. `MEMORY.md` may be read as background guidance only. Current user instructions and current-run
-evidence take precedence.
-Memory alone MUST NOT establish a task finding or justify an implementation decision. Verify task-specific memory claims
-against currently authorized sources. References in memory do not authorize opening previous chats, sessions, or runs.
-Use only this chat and current-run artifacts, and verified worker chats created by this run. Do not include or rely on
-unrelated chats, sessions, or other memory files unless the current user explicitly identifies and authorizes
-the exact source. Verify material
-current-state
-claims against current evidence. Do not open unassigned `.thoughts` run archives. Use `None` for unused optional fields.
+Invoke the installed `$ai-engineering-workflows:run` skill from the product repository. For a new investigation
+using live Sentry, supply the issue details and include the primary code scope only if you know it.
+
+```text
+Use $ai-engineering-workflows:run. Run the Sentry Issue Remediation playbook.
+
+Work item: <STABLE-WORK-ITEM-ID-OR-URL>
+Sentry issue: <FULL-SENTRY-ISSUE-URL>
+Playbook: playbooks/sentry_issue_remediation.md
+```
+
+## Defaults and optional inputs
+
+Omit anything that does not apply. The Coordinator resolves defaults, classifies inputs, and verifies access.
+
+| Field | When to supply it |
+| --- | --- |
+| Work item | Required. Supply the issue key or URL used to identify this work. |
+| Sentry issue | For live evidence, use the full URL or give the stable Sentry issue ID and organization slug. A work-item key alone does not identify a live Sentry issue. |
+| Evidence source | Omit for an ordinary live-only run with a Sentry issue URL. Use `mixed` to combine live evidence with supplied occurrence artifacts, or `supplied_occurrence` for an explicitly offline run with a supplied occurrence. |
+| Execution profile | Defaults to `standard`. Specify `deep` when you want the deeper analysis. |
+| Lifecycle | A new run defaults to `planning`. Request `remediation` only when reentering with an approved implementation plan and its approval reference. |
+| Execution repository | Defaults to the task's product repository. Give its absolute path when the task starts elsewhere. |
+| Primary and additional code scopes | Optional absolute component or repository paths. Include the intended ref when it matters. Reference-only scopes can be marked as such. |
+| Supporting artifacts and context | Optional paths or URLs for payloads, logs, screenshots, or other evidence. Include relevant symptoms, expected behavior, known boundaries, and confirmed decisions or constraints when available. |
+| Provider/runtime configuration | Omit to use bundled definitions. Supply a verified path only when using an optional execution-repository runtime view. |
+| Continuation | Omit for a fresh run. To continue or recover, give the previous record or handoff and what changed or needs recovery. |
+
+For extra context, add only the lines you need:
+
+```text
+Primary code scope: <ABSOLUTE-COMPONENT-PATH>
+Supporting artifact: <PATH-OR-URL>
+
+Confirmed user decisions and constraints (authoritative; do not reopen):
+- <DECISION-OR-CONSTRAINT>
+
+Additional supplied context (preserve and classify):
+- <SYMPTOM-EXPECTED-BEHAVIOR-OR-REPRODUCTION-CLUE>
+```
+
+For an evaluation only, include the following fields to pin a comparable build:
+
+```text
+Framework revision (required for evaluation runs): <FULL-GIT-COMMIT>
+Framework worktree status: clean
+```
+
+## Coordinator reference
+
+The launcher and selected playbook own execution. Users do not paste this reference into the prompt.
+Use only this chat and current-run artifacts, and verified worker chats created by this run. Read other sources only
+when this run authorizes them. Background memory cannot establish a task finding. Verify material current-state
+claims against current evidence and do not open unassigned `.thoughts` run archives.
 
 Run-input rules:
 
@@ -53,40 +94,13 @@ Run-input rules:
   the event-origin repository just because it is the primary or execution repository.
 - Populate the full framework Git commit and require a clean framework worktree for comparable evaluation runs.
 
-```text
-Run the Sentry Issue Remediation playbook.
-
-Work item: <STABLE-WORK-ITEM-ID-OR-URL>
-Evidence source: <live_sentry|supplied_occurrence|mixed>
-Sentry issue: <SENTRY-ISSUE-ID-OR-URL-OR-NOT-PROVIDED>
-Playbook: <PATH-TO>/ai-engineering-workflow-framework/playbooks/sentry_issue_remediation.md
-Framework revision (required for evaluation runs): <FULL-GIT-COMMIT>
-Framework worktree status: clean
-Execution profile: standard
-Lifecycle: planning
-The selected execution profile is mandatory; do not silently downgrade it.
-
-Execution repository (optional; omit when running from the main checkout root):
-<ABSOLUTE-PATH-OR-OMIT>
-
-Primary code scope (optional; when known):
-<PROJECT-PATH-OR-UNKNOWN>
-
 If the session runs in a managed worktree, use that worktree for source operations and keep durable
 `.thoughts/<WORK-ITEM-ID>/` artifacts under the execution repository root resolved by the shared contract.
 
-Provider/runtime configuration (optional execution-repository runtime view; use `Not provided` when absent):
-<PATH-TO-EXECUTION-REPOSITORY-PROVIDER-CONFIGURATION-OR-Not-provided>
+## Runtime bootstrap
 
-Continuation (omit this entire section for a new investigation):
-- Run type: Planning follow-up / Interrupted profile recovery / Remediation re-entry
-- Previous work record, plan, or handoff: <ABSOLUTE-PATH-OR-REFERENCE>
-- New evidence, decision, constraint, or recovery reason: <DESCRIPTION>
-- Approval reference: <REQUIRED-FOR-REMEDIATION-OR-NONE>
-
-Runtime bootstrap:
-- Compare this populated prompt with the canonical template. Record `prompt_conformance` and stop with
-  `run_prompt_nonconformant` when a required field is missing or altered.
+- For a versioned evaluation, compare the populated prompt with this template. Record `prompt_conformance` and
+  stop with `run_prompt_nonconformant` when a required field is missing or altered.
 - Use the launcher and prepared worker contracts as the compact runtime surface for every profile and lifecycle.
   Read the selected playbook identity, defaults and active-stage instructions. Load specific contract, integration or
   provider sections only when needed; read missing ranges if output is truncated. Do not bulk-load reference documents;
@@ -94,7 +108,8 @@ Runtime bootstrap:
 - The shared contract and selected playbook own lifecycle, worker activation, recovery, fan-in, and handoff behavior.
 - Preserve all supplied context. Current explicit user decisions and constraints are authoritative and must not be
   reopened or overridden by historical conclusions.
-- The requested profile and lifecycle are mandatory. Planning is read-only; remediation requires explicit approval and
+- Honor the requested profile and lifecycle, or use the defaults above. Planning is read-only. Remediation requires
+  explicit approval and
   a passed Delivery Activation Barrier before edits.
 - The Coordinator must activate the required workers without substituting for them and report actual worker outcomes,
   fan-in, and runtime closure. Never claim successful execution when the required graph is incomplete.
@@ -105,18 +120,13 @@ Runtime bootstrap:
   `plugin_revision_mismatch`; do not discover or switch to another installed plugin package.
 - The execution-repository `.codex/agents/` path is an optional runtime view. When it is absent, resolve each named
   provider agent definition from the bundled framework/plugin or selected work-graph binding.
-- After preflight, run packaged `scripts/prepare_run.py` once to archive a prior terminal run, initialize the current
-  record, write `role_bindings.json`, and pass `--input-manifest <path>` for the current-run input manifest, which is
-  persisted as `run_inputs.json`. Use `apply_patch` to create the temporary manifest when no input file already exists.
-  Stop with
-  `run_input_manifest_required` before worker activation when the preparation result reports a generated minimum rather
-  than an explicit manifest. Pass each manifest definition's exact configured model and effort explicitly.
-  Capture current turn start before inspecting provider-visible tasks. If a new `Start` returns
-  `existing_run_not_terminal`, exclude the task created for the current invocation: a task created at or after the
-  captured current turn start is the current run and cannot be an active related run. Only a task that predates the
-  current turn and is independently active can block startup. Then inspect prior task and worker-handle state. When the
-  prior task is idle and no active writer remains, rerun once with `--archive-stale-run`; preserve the old files under
-  `runs/stale-<timestamp>/`. If activity remains or cannot be verified, stop with `run_already_active`.
+- After preflight, follow the launcher's status check and preparation steps. The Coordinator creates the explicit
+  current-run input manifest. Preparation archives prior attempts as applicable and persists `run_inputs.json`.
+  If preparation reports a generated-minimum manifest, stop with `run_input_manifest_required` before activating
+  workers. Pass each prepared role's exact configured model and effort explicitly.
+  Capture the current turn start before checking activity. A task created at or after the
+  captured current turn start is the current run.
+  If an earlier run still has an active writer, stop with `run_already_active`.
   Immediately inspect each provider activation's applied model, effort, and fresh-context metadata against the manifest
   when the runtime exposes those values. The native dispatch record must prove the exact explicit launch arguments;
   if applied telemetry is unavailable, record `Not exposed; ...` with that binding and do not claim it was observed as
@@ -140,8 +150,9 @@ Runtime bootstrap:
 - Before preparation or worker activation, the Coordinator applies the Sentry source-access gate: read the exact
   supplied issue and latest event, or stop with `required_source_unavailable`, zero workers, and no artifact root.
   Supplied logs do not waive required live access or silently change the run to `supplied_occurrence`. An offline
-  investigation requires the user's explicit selection. After the gate, the evidence worker exclusively owns raw Sentry queries
-  and initial repository topology; it reuses the successful gate observations and selected route. A direct issue
+  investigation requires the user's explicit selection. After the gate, the
+  evidence worker exclusively owns raw Sentry queries and initial repository topology. It reuses the successful gate
+  observations and selected route. A direct issue
   lookup requires a stable issue identifier and organization slug (or a URL carrying both). When only a work-item
   key is present, record `supplied_occurrence` and do not call the issue endpoint with a missing organization.
   If required access later fails, stop analysis and downstream activation and close active workers.
@@ -185,8 +196,8 @@ Runtime bootstrap:
 - Require normalized evidence to contain the playbook's canonical Contract Delta table with its Markdown separator,
   exact five boundary rows, and evidence references. Accept any Markdown heading level for `Contract Delta`.
 - Select `live_sentry` only from an explicit Sentry issue URL or separately identified Sentry issue ID with an
-  organization slug. `mixed` adds supplied current-run occurrence/artifacts after that direct resolution. A Sentry-shaped
-  work-item key is not an issue ID unless the prompt labels it as one. Without an explicit identity, use
+  organization slug. `mixed` adds supplied current-run occurrence/artifacts after that direct resolution. A
+  Sentry-shaped work-item key is not an issue ID unless the prompt labels it as one. Without an explicit identity, use
   `supplied_occurrence`, do not perform organization/project/issue discovery, and record `Sentry issue: not supplied`
   plus `Sentry identity: unresolved (no stable Sentry issue identifier was supplied; a work-item key is not treated
   as one)`.
@@ -287,33 +298,11 @@ unless
   only when it exists; an Evidence Topology runtime failure before artifact creation omits that argument. The final
   response must be copied from that finalized record.
 
-Additional code scopes (optional; include only when the issue or evidence requires them):
-- Path: <PROJECT-OR-REPOSITORY-PATH-OR-NONE>
-  Why it is relevant: <REASON-OR-OMIT>
-  Intended ref: <USER-SELECTED-BRANCH-REVISION-OR-UNKNOWN>
+When the user supplies repository or project paths, preserve their `Intended ref:` when stated. Register supporting
+artifacts with their purpose and preserve any known topology, reporter context, and explicit decisions. Treat suspected
+causes and ownership as hints until verified.
 
-Supporting artifacts (optional; payloads, logs, screenshots, guides, or other non-code materials):
-- Path or URL: <SUPPORTING-ARTIFACT-OR-NONE>
-  Intended use: <REASON-OR-OMIT>
-
-Confirmed user decisions and constraints (authoritative; do not reopen):
-- <NONE-OR-DECISION-OR-CONSTRAINT>
-
-Initial topology hypothesis:
-- Event-origin repository: <REPOSITORY-OR-UNKNOWN>
-- Candidate fault repository: <REPOSITORY-OR-UNKNOWN>
-- Candidate fault component: <COMPONENT-OR-UNKNOWN>
-- Downstream or return path: <PATH-OR-UNKNOWN>
-
-Reporter context and investigation hints (optional; unverified until reconciled):
-- Observed symptom: <SYMPTOM-OR-NONE>
-- Expected behavior: <EXPECTED-BEHAVIOR-OR-UNKNOWN>
-- Suspected flow, owner, file, or component: <HINT-OR-NONE>
-- Reproduction clues or known edge cases: <HINT-OR-NONE>
-- Known exclusions or related links: <HINT-OR-NONE>
-
-Additional supplied context (preserve and classify):
-- <NONE-OR-DESCRIPTION-OR-REFERENCE>
+## Integration and handoff
 
 Integration:
 - Use the playbook's configured Sentry MCP integration.
@@ -325,7 +314,6 @@ Additional run-specific constraints or approvals:
 - For `remediation`: execute only the approved implementation plan after the
   explicit approval gate and required-worker fan-in; do not update external
   systems without separate approval.
-- <NONE-OR-ENTER-CONSTRAINT>
 
 Follow the selected playbook and its required dependencies.
 
@@ -338,4 +326,3 @@ explicitly declares an evaluation or benchmark run. Reserve `plan_only` for a ru
 plan; otherwise use `partially_solved` for useful incomplete diagnosis. Preserve distinct `Workflow outcome` and
 `Engineering outcome` fields. Use the exact ordered labels and canonical enum spellings from the contract, including
 `State`, `Workflow outcome`, `Engineering outcome`, and `Implementation plan`. Copy artifact paths exactly.
-```

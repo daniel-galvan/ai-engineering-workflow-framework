@@ -153,34 +153,17 @@ NONE
 #### Sentry Issue Remediation
 
 ```text
-Use $ai-engineering-workflows:run.
+Use $ai-engineering-workflows:run. Run the Sentry Issue Remediation playbook.
 
-Execution repository (main checkout for durable .thoughts artifacts):
-/absolute/path/to/execution-repository
-
-Provider/runtime configuration (optional runtime view; use `Not provided` when absent):
-/absolute/path/to/execution-repository/.codex/agents/
-
-Primary code repository:
-/absolute/path/to/primary-code-repository
-
-Work item:
-SENTRY-ISSUE-123 (https://sentry.example.com/issues/SENTRY-ISSUE-123)
-
-Evidence source: live_sentry
-Sentry issue: https://sentry.example.com/issues/SENTRY-ISSUE-123
-
+Work item: MAIL-API-42
+Sentry issue: https://example-org.sentry.io/issues/1234567890/
 Playbook: playbooks/sentry_issue_remediation.md
-Execution profile: standard
-Lifecycle: planning
-
-Additional repositories or assets:
-- /absolute/path/to/additional-repository-or-NONE
-
-Optional supporting artifacts:
-- /absolute/path/to/payload.json-or-NONE
-- /absolute/path/to/screenshot-or-NONE
 ```
+
+A new run defaults to Standard Planning in the current product repository. Add the primary code scope, additional
+repositories, or supporting artifacts only when they apply.
+The [Sentry run prompt](templates/sentry_issue_run_prompt.md) lists optional inputs.
+The [Sentry example](examples/sentry_issue_remediation.md) includes an offline run.
 
 ## Codex agent setup
 

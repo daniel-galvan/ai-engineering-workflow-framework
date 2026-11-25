@@ -47,10 +47,14 @@ def validate_run_prompt_basics() -> None:
             "Use only this chat and current-run artifacts",
             "verified worker chats created by this run",
             "`.thoughts`",
-            "Use `None` for unused optional fields",
         ):
             if phrase not in text:
                 fail(f"{path.relative_to(ROOT)} is missing explicit prompt-input admission: {phrase}")
+        if not any(phrase in text for phrase in (
+            "Omit anything that does not apply.",
+            "Use `None` for unused optional fields",
+        )):
+            fail(f"{path.relative_to(ROOT)} is missing guidance for unused optional fields")
         bootstrap_phrases = (
             "Current explicit user decisions and constraints are authoritative",
             "Delivery Activation Barrier",
@@ -230,7 +234,7 @@ def validate_sentry_prompt_and_isolation() -> None:
         "fix_design_result.json",
         "immutable finalized packet",
         "Work item: <STABLE-WORK-ITEM-ID-OR-URL>",
-        "Sentry issue: <SENTRY-ISSUE-ID-OR-URL-OR-NOT-PROVIDED>",
+        "Sentry issue: <FULL-SENTRY-ISSUE-URL>",
         ".thoughts/<WORK-ITEM-ID>/",
         "skill or plugin enable/disable directive",
         "Pass Fix Design `UPSTREAM-001`",

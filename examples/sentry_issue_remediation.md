@@ -22,43 +22,33 @@ Sentry reports a production error in one repository, but the fault may exist in 
 component. The workflow records the Sentry event, release mapping or gap, repository topology, code path, proposed fix,
 regression test, and validation plan.
 
-## Example Inputs
-
-| Item | Example |
-| --- | --- |
-| Work item | `<STABLE-WORK-ITEM-ID-OR-URL>` |
-| Evidence source | `live_sentry`, `supplied_occurrence`, or `mixed` |
-| Sentry issue | `<SENTRY-ISSUE-ID-OR-URL-OR-NOT-PROVIDED>` |
-| Execution repository | Main checkout root, using the monorepo root when applicable; omitted from the ordinary prompt |
-| Primary code scope | Project/component to investigate first, when known |
-| Additional code scopes | Other project or repository paths only when evidence requires them, with the reason |
-| Event-origin repository | `<REPORTING-REPOSITORY>` |
-| Candidate fault repository | `<REPOSITORY-OR-UNKNOWN>` |
-| Candidate component | `<COMPONENT-OR-UNKNOWN>` |
-| Downstream or return path | `<PATH-OR-UNKNOWN>` |
-| Confirmed decisions and constraints | Source-of-truth rules, scope, or non-goals; authoritative |
-| Supporting artifacts | Payload JSON, logs, screenshots, traces, or reproduction fixtures |
-
 ## Plugin Invocation
 
-Start the Codex task from the main checkout root, using the monorepo root when applicable, and invoke the installed
-plugin. Supply known code scope and any separate supporting artifacts; the launcher loads the canonical input schema
-and provider definitions. Durable records belong in the resolved main checkout, while source operations use the active
-equivalent worktree.
-
-For a normal first investigation, use:
+Open a Codex chat from the product repository and select the installed routing skill. A fresh run defaults to
+Standard Planning. Add the primary code scope only if it helps identify the affected component.
 
 ```text
-Use $ai-engineering-workflows:run.
+Use $ai-engineering-workflows:run. Run the Sentry Issue Remediation playbook.
+
+Work item: MAIL-API-42
+Sentry issue: https://example-org.sentry.io/issues/1234567890/
 Playbook: playbooks/sentry_issue_remediation.md
-Work item: <STABLE-WORK-ITEM-ID-OR-URL>
-Evidence source: live_sentry
-Sentry issue: <SENTRY-ISSUE-ID-OR-URL>
-Execution profile: standard
-Lifecycle: planning
-Primary code scope: <PROJECT-OR-COMPONENT-PATH-OR-UNKNOWN>
-Supporting artifacts: <PAYLOAD-LOG-OR-SCREENSHOT-PATHS-OR-NONE>
+Primary code scope: /absolute/path/to/mail-api
 ```
+
+If you want an offline investigation, state that choice and provide the occurrence evidence:
+
+```text
+Use $ai-engineering-workflows:run. Run the Sentry Issue Remediation playbook.
+
+Work item: MAIL-API-42
+Playbook: playbooks/sentry_issue_remediation.md
+Evidence source: supplied_occurrence
+Supporting artifact: /absolute/path/to/occurrence.json
+```
+
+See the [run prompt template](../templates/sentry_issue_run_prompt.md) for optional code scopes, supplied evidence,
+known boundaries, and continuation or evaluation details.
 
 Use `deep` when ownership, causality, repository boundaries, concurrency, security, data impact, or deployment
 responsibility remains uncertain.
@@ -80,8 +70,9 @@ Recover or create:
 
 Create `implementation_plan.md` under the same execution repository only after all required planning workers complete
 and the workflow reaches `ready_for_implementation`. The evidence worker owns raw Sentry queries and publishes
-normalized evidence. The Solution Architect designs the fix. The Documenter persists `fix_design_result.json` plus the
-selected implementation plan or Clarification Brief and links them from the work record.
+normalized evidence. Fix Design writes `fix_design_result.json`. For Standard Planning, the packaged finalizer
+publishes the selected implementation plan or Clarification Brief and links it from the work record. Deep planning
+uses the Documenter.
 
 ## Planning Follow-up and Remediation Re-entry
 
