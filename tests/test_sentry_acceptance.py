@@ -184,6 +184,67 @@ class V7SentryAcceptance(unittest.TestCase):
         self.assertEqual(inputs["inputs"][0]["Observed releases"], ["a" * 40])
         self.assertEqual(inputs["inputs"][2]["Observed releases"], ["c" * 40])
 
+    def test_batched_source_results_are_attributed_independently(self):
+        source, inputs = self.sources()
+        second = copy.deepcopy(inputs["inputs"][0])
+        second.update({"Input ID": "IN-3", "Source or path": "https://example.sentry.io/issues/456/"})
+        inputs["inputs"].append(second)
+        first_url = inputs["inputs"][0]["Source or path"]
+        second_url = second["Source or path"]
+        first_args, second_args = {"url": first_url}, {"url": second_url}
+        call = 'const r = await Promise.allSettled([' + ','.join(
+            'tools.mcp__sentry__get_sentry_resource(' + json.dumps(arg) + ')' for arg in
+            (first_args, first_args, second_args)) + ']); text(JSON.stringify(r));'
+        def event(args, result):
+            return {"type": "event_msg", "payload": {"type": "item_completed", "item": {
+                "type": "McpToolCall", "server": "sentry", "tool": "get_sentry_resource",
+                "arguments": args, "status": "failed" if result.get("isError") else "completed", "result": result}}}
+        failed = {"isError": True, "content": [{"text": "Unavailable"}]}
+        good_a = {"structuredContent": {"tags": [{"key": "release", "value": "service@" + "a" * 40}]}}
+        good_b = {"content": [{"text": "**release**: " + "c" * 40}]}
+        rows = [{"type": "session_meta", "payload": {"id": PARENT}},
+                {"type": "response_item", "payload": {"type": "custom_tool_call", "call_id": "source", "input": call}},
+                event(first_args, failed), event(first_args, good_a), event(second_args, good_b),
+                {"type": "response_item", "payload": {"type": "custom_tool_call_output", "call_id": "source",
+                 "output": json.dumps([failed, good_a, good_b])}}]
+        source.write_text("\n".join(map(json.dumps, rows)))
+        retain_source_releases(inputs, source)
+        self.assertEqual(inputs["inputs"][0]["Observed releases"], ["service@" + "a" * 40])
+        self.assertEqual(inputs["inputs"][2]["Observed releases"], ["c" * 40])
+        path = self.root / "inputs.json"
+        path.write_text(json.dumps(inputs))
+        turn = {"type": "turn_context", "payload": {"turn_id": shared.CHILD}}
+        source.write_text("\n".join(map(json.dumps, [rows[0], turn, *rows[1:]])))
+        run = prepare_run.prepare_run(self.root, "CASE-1", "sentry_issue_remediation", None, False,
+                                      input_manifest=path, provider_session=source)
+        saved = json.loads(Path(run["run_input_manifest"]["path"]).read_text())
+        self.assertEqual(saved["inputs"][0]["Observed releases"], ["service@" + "a" * 40])
+        self.assertEqual(saved["inputs"][2]["Observed releases"], ["c" * 40])
+        source.write_text("\n".join(map(json.dumps, (rows[0], rows[1], rows[-1]))))
+        with self.assertRaisesRegex(ValueError, "sentry_source_observation_unavailable"):
+            retain_source_releases(inputs, source)
+        missing = rows[:4] + rows[5:]
+        source.write_text("\n".join(map(json.dumps, missing)))
+        with self.assertRaisesRegex(ValueError, "sentry_source_observation_unavailable:IN-3"):
+            retain_source_releases(inputs, source)
+        rows[3] = event(first_args, failed)
+        source.write_text("\n".join(map(json.dumps, rows)))
+        with self.assertRaisesRegex(ValueError, "sentry_source_observation_failed"):
+            retain_source_releases(inputs, source)
+
+    def test_successful_retry_is_accepted_after_a_failed_source_call(self):
+        source, inputs = self.sources()
+        rows = [json.loads(line) for line in source.read_text().splitlines()]
+        retry_call = copy.deepcopy(rows[-2])
+        retry_call["payload"]["call_id"] = "retry"
+        retry_output = copy.deepcopy(rows[-1])
+        retry_output["payload"]["call_id"] = "retry"
+        rows[-1]["payload"]["output"] = json.dumps({"isError": True})
+        rows.extend([retry_call, retry_output])
+        source.write_text("\n".join(map(json.dumps, rows)))
+        retain_source_releases(inputs, source)
+        self.assertEqual(inputs["inputs"][0]["Observed releases"], ["a" * 40])
+
     def test_discovery_and_failed_source_calls_do_not_count_as_observations(self):
         source, inputs = self.sources()
         original = source.read_text()

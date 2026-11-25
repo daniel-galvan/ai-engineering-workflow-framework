@@ -33,6 +33,8 @@ def _provider_text(value: object):
     if isinstance(value, dict):
         if value.get("isError") is True:
             raise ValueError("sentry_source_observation_failed")
+        if value.get("key") == "release" and isinstance(value.get("value"), str):
+            yield "release: " + value["value"]
         for key, item in value.items():
             if key == "release" and isinstance(item, str):
                 yield "release: " + item
@@ -54,6 +56,25 @@ def _provider_text(value: object):
                 yield value
 
 
+def _source_issue_ids(value: object) -> set[str]:
+    """Extract issue identities from literal provider arguments."""
+    identities = set()
+    if isinstance(value, dict):
+        for key, item in value.items():
+            if key in {"id", "issueId", "resourceId", "url", "issueUrl", "resourceUrl"} and isinstance(item, (str, int)):
+                text = str(item)
+                if re.fullmatch(r"\d+", text):
+                    identities.add(text)
+                match = re.search(r"/issues/(\d+)(?:[/?#]|$)", text)
+                if match:
+                    identities.add(match[1])
+            identities.update(_source_issue_ids(item))
+    elif isinstance(value, list):
+        for item in value:
+            identities.update(_source_issue_ids(item))
+    return identities
+
+
 def retain_source_releases(manifest: dict, provider_session: Path | None) -> None:
     """Carry observed releases into the hashed input manifest before worker summarization."""
     live = [row for row in manifest["inputs"] if re.search(r"https://[^/]*sentry\.io/issues/\d+", str(row["Source or path"]))
@@ -62,8 +83,13 @@ def retain_source_releases(manifest: dict, provider_session: Path | None) -> Non
         raise ValueError("sentry_source_observation_requires_provider_session")
     releases = {row["Input ID"]: set() for row in live}
     if live:
+        try:
+            from runtime_checks import _tool_operations
+        except ModuleNotFoundError:
+            from scripts.runtime_checks import _tool_operations
         calls = {}
-        observed_inputs = set()
+        observed_inputs, failed_inputs, native_calls, isolated_calls = set(), set(), set(), set()
+        pending, active = [], None
         with provider_session.open() as stream:
             header = json.loads(next(stream))
             if header.get("type") != "session_meta":
@@ -76,22 +102,74 @@ def retain_source_releases(manifest: dict, provider_session: Path | None) -> Non
                     releases = {row["Input ID"]: set() for row in live}
                     calls.clear()
                     observed_inputs.clear()
+                    failed_inputs.clear()
+                    native_calls.clear()
+                    isolated_calls.clear()
+                    pending, active = [], None
                 source_name = str(payload.get("namespace", "") + payload.get("name", "")).lower()
                 source_read = (payload.get("type") == "function_call" and "sentry" in source_name
                     and any(name in source_name for name in ("get_sentry_resource", "execute_sentry_tool"))) or (
                     payload.get("type") == "custom_tool_call" and re.search(
                         r"tools\.mcp__sentry__(?:get_sentry_resource|execute_sentry_tool)\(", code))
                 if source_read:
-                    selected = [row["Input ID"] for row in live if re.search(
-                        r"(?<!\d)" + re.search(r"/issues/(\d+)", row["Source or path"])[1] + r"(?!\d)", code)]
-                    calls[payload.get("call_id")] = selected or ([live[0]["Input ID"]] if len(live) == 1 else [])
+                    active = payload.get("call_id")
+                    operations = _tool_operations(payload)
+                    pending = [(name.rsplit("__", 1)[-1], args) for name, args in operations
+                               if ("sentry" in name or "sentry" in str(payload.get("namespace") or ""))
+                               and name.rsplit("__", 1)[-1] in {"get_sentry_resource", "execute_sentry_tool"}]
+                    if len(operations) == 1 and len(pending) == 1:
+                        isolated_calls.add(active)
+                    identities = set().union(*(_source_issue_ids(args) for _, args in pending))
+                    calls[active] = [row["Input ID"] for row in live
+                                     if re.search(r"/issues/(\d+)", row["Source or path"])[1] in identities]
+                elif payload.get("type") in {"function_call", "custom_tool_call"}:
+                    active, pending = None, []
+                if event.get("type") == "event_msg" and payload.get("type") == "item_completed" and active in calls:
+                    item = payload.get("item", {})
+                    if item.get("type") == "McpToolCall" and item.get("server") == "sentry":
+                        native_calls.add(active)
+                        operation = (item.get("tool"), item.get("arguments"))
+                        if operation in pending:
+                            pending.remove(operation)
+                            identities = _source_issue_ids(item.get("arguments", {}))
+                            selected = [row["Input ID"] for row in live
+                                        if len(identities) == 1
+                                        and re.search(r"/issues/(\d+)", row["Source or path"])[1] in identities]
+                            try:
+                                if (item.get("status") != "completed" or not isinstance(item.get("result"), dict)
+                                        or not item["result"]):
+                                    raise ValueError("sentry_source_observation_failed")
+                                texts = list(_provider_text(item.get("result")))
+                            except ValueError:
+                                failed_inputs.update(selected)
+                            else:
+                                observed_inputs.update(selected)
+                                for text in texts:
+                                    for input_id in selected:
+                                        releases[input_id].update(re.findall(r"(?im)\brelease\**:\s*([A-Za-z0-9._+/@-]{1,120})", text))
                 if payload.get("type") in {"function_call_output", "custom_tool_call_output"} and payload.get("call_id") in calls:
-                    observed_inputs.update(calls[payload["call_id"]])
-                    for text in _provider_text(payload.get("output")):
-                        for input_id in calls[payload["call_id"]]:
-                            releases[input_id].update(re.findall(r"(?im)\brelease\**:\s*([A-Za-z0-9._+/-]{1,120})", text))
+                    call_id = payload["call_id"]
+                    if (call_id not in native_calls and call_id in isolated_calls and active == call_id
+                            and len(calls[call_id]) == 1 and len(_source_issue_ids(pending[0][1])) == 1):
+                        try:
+                            if payload.get("isError") is True:
+                                raise ValueError("sentry_source_observation_failed")
+                            texts = list(_provider_text(payload.get("output")))
+                            if not texts:
+                                raise ValueError("sentry_source_observation_failed")
+                        except ValueError:
+                            failed_inputs.update(calls[call_id])
+                        else:
+                            observed_inputs.update(calls[call_id])
+                            for text in texts:
+                                for input_id in calls[call_id]:
+                                    releases[input_id].update(re.findall(r"(?im)\brelease\**:\s*([A-Za-z0-9._+/@-]{1,120})", text))
+                    if active == call_id:
+                        active, pending = None, []
         for row in live:
             if row["Input ID"] not in observed_inputs:
+                if row["Input ID"] in failed_inputs:
+                    raise ValueError("sentry_source_observation_failed")
                 raise ValueError("sentry_source_observation_unavailable:" + row["Input ID"])
             row["Observed releases"] = sorted(releases[row["Input ID"]])
             row["Release observation"] = ("Provider source read" if row["Observed releases"]
