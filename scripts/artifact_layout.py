@@ -1,5 +1,7 @@
 """Locations for the flat layout and the opt-in shared layout pilot."""
 
+import json
+import re
 from pathlib import Path
 
 
@@ -29,13 +31,53 @@ def active_root(item: Path, *, shared: bool = False) -> Path:
     return run
 
 
-def review_links(root: Path, *, check_only: bool = False) -> None:
+def review_links(root: Path, *, check_only: bool = False, artifacts: tuple[str, ...] = ()) -> None:
     """Expose existing review documents without duplicating their working copies."""
     item = item_root(root)
     if item == root:
         return
-    for name in ("work_record.md", "implementation_plan.md", "clarification_brief.md", "spike_report.md",
-                 "code_review.md", "validation_report.md"):
+    names = {"work_record.md", "implementation_plan.md", "clarification_brief.md", "spike_report.md",
+             "code_review.md", "validation_report.md", "asset_manifest.json"}
+    packet = root / "finalization_packet.json"
+    if packet.is_file():
+        try:
+            recorded = json.loads(packet.read_text()).get("handoff", {}).get("artifacts", [])
+            if isinstance(recorded, list):
+                artifacts = (*artifacts, *recorded)
+        except (OSError, ValueError, TypeError, AttributeError):
+            pass
+    for value in artifacts:
+        if not isinstance(value, str):
+            continue
+        match = re.fullmatch(r"\[[^]]+\]\(<?([^)>]+)>?\)", value.strip())
+        path = Path(match.group(1) if match else value)
+        path = path if path.is_absolute() else root / path
+        if path.parent == item:
+            path = root / path.name
+        if (path.parent == root and path.name not in {"finalization_packet.json", "role_bindings.json", "runs"}
+                and not path.is_symlink()):
+            names.add(path.name)
+    for name in tuple(names):
+        source = root / name
+        if name == "work_record.md" or source.suffix != ".md" or source.is_symlink() or not source.is_file():
+            continue
+        try:
+            links = re.findall(r"\]\(\s*<?([^>\s)#?]+)", source.read_text())
+        except (OSError, UnicodeError):
+            continue
+        for link in links:
+            target = Path(link)
+            if (target.name != link or target.name in {"run_inputs.json", "runtime_closure.json",
+                                                       "role_bindings.json", "finalization_packet.json"}):
+                continue
+            if (root / target).is_file() and not (root / target).is_symlink():
+                names.add(target.name)
+    if item.is_dir() and not check_only:
+        for path in item.iterdir():
+            if (path.name in {"handoff_failure.md", "run_inputs.json", "runtime_closure.json"} and path.name not in names
+                    and path.is_symlink() and path.readlink() == Path("run") / path.name):
+                path.unlink()
+    for name in sorted(names):
         link = item / name
         target = Path("run") / name
         if link.is_symlink():

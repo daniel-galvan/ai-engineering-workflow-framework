@@ -8,9 +8,9 @@ import re
 from pathlib import Path
 
 try:
-    from artifact_layout import archive_root
+    from artifact_layout import archive_root, item_root
 except ModuleNotFoundError:
-    from scripts.artifact_layout import archive_root
+    from scripts.artifact_layout import archive_root, item_root
 
 try:
     from workflow_policy import NO_ACTIVE_HANDLES
@@ -63,7 +63,8 @@ def _explanation_text(item: object) -> str:
     return f"{explanation} ({suffix})" if suffix else explanation
 
 
-def _artifact_link(item: object, artifact_root: object, companions: dict[Path, Path] | None = None) -> str:
+def _artifact_link(item: object, artifact_root: object, companions: dict[Path, Path] | None = None,
+                   *, active: bool = False) -> str:
     value = str(item).strip()
     if value.startswith("[") and "](" in value and value.endswith(")"):
         label, target = value.split("](", 1)
@@ -78,7 +79,9 @@ def _artifact_link(item: object, artifact_root: object, companions: dict[Path, P
         path = Path(str(artifact_root)) / path
     # Use the recorded logical path before following any later run's symlinks.
     companion = companions.get(path) if companions else None
-    destination = str(companion or path.resolve())
+    root = Path(str(artifact_root))
+    destination = str(item_root(root) / path.name if active and path.parent == root
+                      else companion or path.resolve())
     if label is None:
         label = f"[{path.name}"
     return f"{label}](<{destination}>)" if " " in destination else f"{label}]({destination})"
@@ -259,8 +262,12 @@ def render_compact(packet: dict[str, object]) -> str:
             section = _section(title, f"Manifest: [asset_manifest.json](asset_manifest.json)\n\nAsset gate: {status}.")
         result.append(section.strip())
     name = snapshot_name(packet)
+    receipt_link = (str(Path(str(packet["finalization"]["Durable artifact root"])) / name)
+                    if packet.get("handoff_root_paths") else name)
+    if " " in receipt_link:
+        receipt_link = f"<{receipt_link}>"
     result.insert(1, _section("Workflow Receipts", (
-        f"Operational details: [Workflow state snapshot]({name}).\n\n"
+        f"Operational details: [Workflow state snapshot]({receipt_link}).\n\n"
         "This normalized finalization-packet snapshot preserves run identity, provider configuration, worker ledgers,\n"
         "synchronization, finalization, and runtime observations. Linked source receipts remain required.\n\n"
         f"<!-- workflow-state: {name} -->"
@@ -320,9 +327,18 @@ def render_handoff(packet: dict[str, object]) -> str:
     handoff = packet["handoff"]
     root = Path(str(packet["finalization"]["Durable artifact root"])).resolve()
     published, companions = published_plan_artifacts(packet)
+    active = packet.get("handoff_root_paths") is True
     plan = str(handoff["implementation_plan"])
     reference = re.fullmatch(r"((?:/.*?/)?implementation_plan\.md)(\s.*)?", plan)
-    if reference:
+    if active and reference:
+        plan = _artifact_link(reference[1], root, active=True) + (reference[2] or "")
+    elif active:
+        markdown = re.fullmatch(r"(\[[^\]]+\])\(<?([^)>]+)>?\)", plan)
+        if markdown:
+            plan = _artifact_link(plan, root, active=True)
+        else:
+            plan = plan.replace(str(root / "implementation_plan.md"), str(item_root(root) / "implementation_plan.md"))
+    elif reference:
         original = Path(reference[1])
         original = (original if original.is_absolute() else root / original).resolve()
         plan = _artifact_link(str(published) if published and original == root / "implementation_plan.md"
@@ -369,10 +385,12 @@ def render_handoff(packet: dict[str, object]) -> str:
         "The requested engineering outcome remains unresolved."
         if packet["identity"]["Workflow outcome"] == "blocked" else "No additional risk recorded in this handoff.")
     artifact_links = {}
-    for item in handoff["artifacts"]:
-        link = _artifact_link(item, root, companions)
+    recorded = ([str(root / "work_record.md")]
+                if active and (packet.get("runtime_receipt") or (root / "work_record.md").is_file()) else [])
+    for item in recorded + handoff["artifacts"]:
+        link = _artifact_link(item, root, None if active else companions, active=active)
         destination = link.rsplit("](", 1)[1][:-1].strip("<>")
-        if published and Path(destination) == root / "implementation_plan.md":
+        if not active and published and Path(destination) == root / "implementation_plan.md":
             link = _artifact_link(str(published), root)
             destination = str(published)
         artifact_links.setdefault(destination, link)

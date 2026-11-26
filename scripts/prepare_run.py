@@ -2744,11 +2744,29 @@ def _archive_handoff_view(directory: Path, destination: Path, artifact_root: Pat
         report_text = report.read_text()
     except UnicodeError:
         return
+    try:
+        record = (directory / "work_record.md").read_text()
+        match = re.search(r"workflow-state: (finalization_snapshot\.([0-9a-f]{64})\.json)", record)
+        data = (directory / match[1]).read_bytes() if match else b""
+        if match and hashlib.sha256(data).hexdigest() == match[2]:
+            try:
+                from work_record_format import published_plan_artifacts
+            except ModuleNotFoundError:
+                from scripts.work_record_format import published_plan_artifacts
+            plan, companions = published_plan_artifacts(json.loads(data))
+            if plan:
+                files = {**files, "implementation_plan.md": plan,
+                         **{str(path.relative_to(artifact_root)): saved for path, saved in companions.items()}}
+    except (OSError, ValueError, TypeError, KeyError, UnicodeError):
+        pass
     def rebase(match: re.Match) -> str:
         target = match.group(1).strip("<>")
         path = Path(target)
         if not path.is_absolute():
             return match.group(0)
+        item = item_root(artifact_root)
+        if item != artifact_root and path.parent == item and path.is_symlink() and path.readlink() == Path("run") / path.name:
+            path = artifact_root / path.name
         path = path.resolve()
         if not path.is_relative_to(artifact_root):
             return match.group(0)
@@ -2756,8 +2774,11 @@ def _archive_handoff_view(directory: Path, destination: Path, artifact_root: Pat
         archived = files.get(relative, destination / relative)
         value = str(archived)
         return "](" + ("<" + value + ">" if " " in value else value) + ")"
-    content = ("> Historical navigation view. The original handoff is preserved unchanged.\n\n"
-               + re.sub(r"\]\((<[^>]+>|[^)]+)\)", rebase, report_text))
+    content = re.sub(r"\]\((<[^>]+>|[^)]+)\)", rebase, report_text)
+    archived_plan = files.get("implementation_plan.md", destination / "implementation_plan.md")
+    for active in (artifact_root / "implementation_plan.md", item_root(artifact_root) / "implementation_plan.md"):
+        content = re.sub(re.escape(str(active)) + r"(?![\w./-])", lambda _: str(archived_plan), content)
+    content = "> Historical navigation view. The original handoff is preserved unchanged.\n\n" + content
     view = directory / "handoff_history.md"
     suffix = 2
     while view.exists():

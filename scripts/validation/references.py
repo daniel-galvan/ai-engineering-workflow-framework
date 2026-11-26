@@ -90,6 +90,14 @@ def _artifact_path(value: str, record_path: Path) -> Path | None:
         value = value.split("](", 1)[1][:-1]
     value = value.strip("<>")
     candidate = Path(value)
+    root = record_path.parent.resolve()
+    # Candidate records are validated before their public links are published.
+    if (record_path.name != "work_record.md" and candidate.is_absolute() and root.name == "run"
+            and root.parent.parent.name == ".thoughts"
+            and candidate.parent.resolve() == root.parent and not candidate.exists() and not candidate.is_symlink()):
+        active = root / candidate.name
+        if active.is_file() and not active.is_symlink():
+            return active.resolve()
     return candidate.resolve() if candidate.is_absolute() else (record_path.parent / candidate).resolve()
 
 

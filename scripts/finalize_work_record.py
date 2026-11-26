@@ -1497,6 +1497,8 @@ def finalize(
     if packet_ready:
         try:
             packet["runtime_receipt"] = str(closure_path.resolve().relative_to(record_path.parent.resolve()))
+            packet["handoff_root_paths"] = True
+            review_links(packet_path.parent, check_only=True)
             if not pre_release and not errors:
                 _snapshot_published_plan(packet, record_path.parent.resolve())
             rendered = render_compact(packet)
@@ -2032,14 +2034,15 @@ def failure_handoff(packet_path: Path, reason: str) -> str:
                     saved_paths.append(str(saved))
             except (OSError, ValueError):
                 pass
-    for item in dict.fromkeys(items("artifacts") + saved_paths + [str(packet_path)]):
+    for item in dict.fromkeys(items("artifacts") + saved_paths):
         try:
-            artifacts.append(_artifact_link(item, root))
+            link = _artifact_link(item, root)
+            name = Path(link.rsplit("](", 1)[-1].rstrip(")").strip("<>")).name
+            if name in {"finalization_packet.json", "role_bindings.json", "run_inputs.json", "runtime_closure.json"}:
+                continue
+            artifacts.append(link)
         except (OSError, ValueError):
             established.append("Unrenderable recorded artifact reference: " + repr(item))
-    receipt = root / FINALIZATION_STATUS_FILENAME
-    if receipt.is_file():
-        artifacts.append(str(receipt))
     artifacts.append(str(root / "handoff_failure.md"))
     explanations = []
     recorded = handoff.get("best_current_explanations", [])
@@ -2055,6 +2058,7 @@ def failure_handoff(packet_path: Path, reason: str) -> str:
                            ("Plugin package / version", "Framework commit / status", "Playbook / version")
                            if identity.get(key)) or "Not available"
     provisional = {
+        "handoff_root_paths": True,
         "identity": {"State": "blocked", "Engineering state": "unknown", "Workflow outcome": "blocked",
                      "Engineering outcome": "blocked"},
         "runtime_closure": [], "finalization": {"Durable artifact root": str(root)},
@@ -2235,10 +2239,10 @@ def _save_failure_handoff(packet_path: Path, report: str) -> str:
                 finally:
                     temporary.unlink(missing_ok=True)
         digest, bundle = _store_published_plan(packet_path.parent, plan.read_bytes())
-        snapshot = archive_root(packet_path.parent) / "_published_plans" / (bundle or digest) / "implementation_plan.md"
-        report = report.replace(str(plan), str(snapshot))
+        report = report.replace(str(plan), str(item_root(packet_path.parent) / "implementation_plan.md"))
     content = (report.rstrip("\n") + "\n").encode()
     (packet_path.parent / "handoff_failure.md").write_bytes(content)
+    review_links(packet_path.parent, artifacts=tuple(re.findall(r"\]\(([^)]+)\)", report)))
     if status.get("status") == "failed":
         _demote_failed_planning_packet(packet_path, status)
         _bind_failed_planning_packet(packet_path, status)
@@ -2281,6 +2285,8 @@ def verify_recovery_record(packet_path: Path, record: Path, packet: dict, closur
     _reconcile_runtime_state(derived, closure["runtime_closure"])
     # Finalization time is presentation metadata; all engineering fields must derive from the passed packet.
     derived["runtime_receipt"] = "runtime_closure.json"
+    if snapshot.get("handoff_root_paths") is True:
+        derived["handoff_root_paths"] = True
     if "published_plan_sha256" in snapshot:
         derived["published_plan_sha256"] = snapshot["published_plan_sha256"]
         if "published_plan_bundle_sha256" in snapshot:

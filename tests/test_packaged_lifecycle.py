@@ -584,6 +584,12 @@ class PackagedLifecycle(unittest.TestCase):
                     emitted = command("finalize_work_record.py", "--packet", root / "finalization_packet.json",
                                       "--publish-response", response)
                     self.assertEqual(emitted.encode(), response.read_bytes())
+                    visible = root.parent if shared_layout else root
+                    for name in ("work_record.md", "normalized_evidence.md", "fix_design_result.json",
+                                 "implementation_plan.md" if expected_state == "ready_for_implementation" else "clarification_brief.md"):
+                        self.assertIn(f"]({visible / name})", emitted)
+                        self.assertTrue((visible / name).is_file())
+                    self.assertNotIn("_published_plans", emitted)
                     self.assertEqual(json.loads((root / "handoff_delivery.json").read_text())["status"], "verified")
                     if recover:
                         self.assertEqual(rejected.read_bytes(), rejected_bytes)

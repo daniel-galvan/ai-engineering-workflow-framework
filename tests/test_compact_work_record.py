@@ -13,6 +13,36 @@ from scripts import finalize_work_record as finalizer
 
 
 class CompactWorkRecord(unittest.TestCase):
+    def test_shared_layout_exposes_declared_results_without_removing_other_links(self):
+        from scripts.artifact_layout import review_links
+        with tempfile.TemporaryDirectory() as directory:
+            item = Path(directory) / ".thoughts" / "ITEM-1"
+            root = item / "run"
+            root.mkdir(parents=True)
+            (root / "summary.md").write_text("[Details](details.md)")
+            (root / "details.md").write_text("Current result")
+            (root / "finalization_packet.json").write_text(json.dumps({
+                "handoff": {"artifacts": ["summary.md"]}}))
+            unrelated = item / "unrelated.md"
+            unrelated.symlink_to(Path("run") / "unrelated.md")
+            review_links(root)
+            self.assertEqual((item / "details.md").read_text(), "Current result")
+            self.assertTrue(unrelated.is_symlink())
+
+    def test_candidate_can_validate_unpublished_link_but_terminal_record_requires_link(self):
+        from scripts.validation.references import _artifact_path
+        with tempfile.TemporaryDirectory() as directory:
+            item = Path(directory) / ".thoughts" / "ITEM-1"
+            root = item / "run"
+            root.mkdir(parents=True)
+            plan = root / "implementation_plan.md"
+            plan.write_text("Plan")
+            visible = item / plan.name
+            self.assertEqual(_artifact_path(str(visible), root / "candidate.md"), plan.resolve())
+            self.assertEqual(_artifact_path(str(visible), root / "work_record.md"), visible.resolve())
+            visible.symlink_to(Path("run") / "missing.md")
+            self.assertNotEqual(_artifact_path(str(visible), root / "candidate.md"), plan.resolve())
+
     def test_handoff_discloses_unreviewed_assets(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

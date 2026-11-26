@@ -1147,6 +1147,7 @@ def finalize_standard_sentry(
                     (artifact_root / name).unlink(missing_ok=True)
                 else:
                     _replace_file(artifact_root / name, content)
+            review_links(artifact_root)
             package_errors = prepared_package_errors(artifact_root)
             if package_errors:
                 raise ValueError(";".join(package_errors))
@@ -1162,6 +1163,7 @@ def finalize_standard_sentry(
                     target.unlink(missing_ok=True)
                 else:
                     _replace_file(target, content)
+            review_links(artifact_root)
             raise
         print(validation, end="")
 

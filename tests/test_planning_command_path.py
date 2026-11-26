@@ -976,7 +976,10 @@ class PlanningCommandPath(unittest.TestCase):
                 command("worker_runtime_evidence.py", *collector, "--worker-session", child,
                         "--agent", "documenter", "--trace", trace)
                 command("worker_runtime_evidence.py", *collector, "--pending-closure", pending_closure)
+            before_review_links = {path.name for path in item.iterdir()} if shared_layout else None
             command("finalize_work_record.py", *finalize, "--check-packet")
+            if shared_layout:
+                self.assertEqual({path.name for path in item.iterdir()}, before_review_links)
             command("finalize_work_record.py", *finalize, "--pre-release")
             targeted_planning_closure = playbook == "feature_delivery" and plan_action == "create_draft"
             if playbook == "feature_delivery" and not targeted_planning_closure:
@@ -1060,18 +1063,24 @@ class PlanningCommandPath(unittest.TestCase):
                 if shared_layout:
                     self.assertEqual((item / "implementation_plan.md").resolve(), plan)
                     self.assertEqual({path.name for path in item.iterdir()},
-                                     {"archive", "run", "work_record.md", "implementation_plan.md"})
+                                     {"archive", "run", "work_record.md", "implementation_plan.md"}
+                                     | ({"asset_manifest.json"} if playbook == "feature_delivery" else set()))
                     self.assertEqual(saved.parent.parent, item / "archive" / "_published_plans")
+                    if playbook == "feature_delivery":
+                        self.assertTrue((item / "asset_manifest.json").is_file())
+                    receipt_link = re.search(r"\[Workflow state snapshot\]\(([^)]+)\)", record_text)[1]
+                    self.assertTrue(Path(receipt_link).is_file())
                 self.assertEqual((saved.parent / "run_inputs.json").read_bytes(), (root / "run_inputs.json").read_bytes())
-                self.assertIn(str(saved), emitted)
+                self.assertIn(str((item if shared_layout else root) / "implementation_plan.md"), emitted)
+                self.assertIn(str((item if shared_layout else root) / "work_record.md"), emitted)
+                self.assertNotIn(str(saved), emitted)
                 if playbook == "feature_delivery":
                     companions = ["asset_manifest.json"]
                     if plan_action == "create_draft":
                         companions.append("clarification_brief.md")
                     for name in companions:
                         self.assertEqual((saved.parent / name).read_bytes(), (root / name).read_bytes())
-                        self.assertIn(f"]({saved.parent / name})", emitted)
-                        self.assertNotIn(f"]({root / name})", emitted)
+                        self.assertIn(f"]({(item if shared_layout else root) / name})", emitted)
                 raw_packet = json.loads(packet_path.read_text())
                 finalizer.verify_recovery_record(packet_path, root / "work_record.md", raw_packet, receipt, package)
                 plan.write_bytes(b"A later run's plan\n")

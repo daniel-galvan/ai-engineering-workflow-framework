@@ -13,6 +13,33 @@ from scripts import finalize_work_record as finalizer
 
 
 class FreshStartArchival(unittest.TestCase):
+    def test_historical_handoff_uses_published_plan_when_active_plan_changed(self):
+        for shared in (False, True):
+            with self.subTest(shared=shared), tempfile.TemporaryDirectory() as directory:
+                item = (Path(directory) / '.thoughts' / 'ITEM-77').resolve()
+                root = item / 'run' if shared else item
+                root.mkdir(parents=True)
+                plan = root / 'implementation_plan.md'
+                plan.write_text('Published plan')
+                digest, bundle = finalizer._store_published_plan(root, plan.read_bytes())
+                packet = {'finalization': {'Durable artifact root': str(root)}, 'published_plan_sha256': digest}
+                if bundle:
+                    packet['published_plan_bundle_sha256'] = bundle
+                snapshot = finalizer.snapshot_name(packet)
+                (root / snapshot).write_bytes(finalizer.snapshot_bytes(packet))
+                (root / 'work_record.md').write_text('<!-- workflow-state: ' + snapshot + ' -->')
+                (root / 'role_bindings.json').write_text(json.dumps({'run_id': 'ITEM-77-prior'}))
+                visible = item / plan.name
+                if shared:
+                    visible.symlink_to(Path('run') / plan.name)
+                (root / 'handoff_response.md').write_text(f'Plan: {visible}\n[Plan]({visible})\n')
+                plan.write_text('Later edit')
+                archive = Path(_archive_existing_run(root, False, fresh_start=True))
+                view = (archive / 'handoff_history.md').read_text()
+                target = view.split('[Plan](', 1)[1].split(')', 1)[0]
+                self.assertEqual(Path(target).read_text(), 'Published plan')
+                self.assertIn('Plan: ' + target, view)
+
     def test_archive_handoff_view_links_to_preserved_evidence(self):
         for recover, shared in ((False, False), (False, True), (True, False), (True, True)):
             with self.subTest(recover=recover, shared=shared), tempfile.TemporaryDirectory() as directory:
@@ -22,7 +49,10 @@ class FreshStartArchival(unittest.TestCase):
                 root.mkdir(parents=True)
                 (root / 'role_bindings.json').write_text(json.dumps({'run_id': 'ITEM-77-prior'}))
                 (root / 'evidence.md').write_text('Old evidence')
-                original = f'[Evidence]({root / "evidence.md"})\n'
+                visible = root.parent / 'evidence.md' if shared else root / 'evidence.md'
+                if shared:
+                    visible.symlink_to(Path('run') / 'evidence.md')
+                original = f'[Evidence]({visible})\n'
                 (root / 'handoff_response.md').write_text(original)
                 archive = (_archive_recovery(root, 'ITEM-77-prior') if recover else
                            Path(_archive_existing_run(root, False, fresh_start=True)))

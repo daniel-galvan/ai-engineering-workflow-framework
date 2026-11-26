@@ -78,6 +78,9 @@ supplied-occurrence investigation may proceed without live access, with the inac
 - Existing tests and reproduction steps
 - Reporter context and investigation hints, clearly labeled as unverified input
 
+Treat a Sentry short ID as a Sentry identifier. Read Jira only when a Jira issue is explicitly supplied or a relevant
+relationship is established; do not infer a Jira issue solely from an identifier's format.
+
 The workflow derives the repository and deployed revision from Sentry issue, event, release, tag, deployment, and local
 repository evidence. A release name is not treated as an exact commit until it is reconciled with repository history,
 but a release-to-checkout mismatch or an unavailable Sentry release lookup is normally a traceability caveat, not a

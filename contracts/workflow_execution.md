@@ -1391,10 +1391,10 @@ Existing worktree artifacts MUST NOT be silently moved or reused; continuation r
 explicit migration limitation.
 
 For a successful or failed terminal handoff, the finalizer retains an exact content-addressed plan copy under
-`runs/_published_plans/<SHA256>/implementation_plan.md` and links that copy. Existing local files referenced by relative
-inline and reference Markdown links inside the run root are retained beside it; their content and the plan are checked
-when the handoff is rendered or recovered. External, missing, symlinked, and outside-run targets are not copied. The
-active plan remains the
+the layout's history directory and presents the active plan at the work-item root. Existing local files referenced by
+relative inline and reference Markdown links inside the run root are retained beside it; their content and the plan
+are checked when the handoff is rendered or recovered. External, missing, symlinked, and outside-run targets are not
+copied. The active plan remains the
 working and approval input. Retained copies are historical evidence, not current-run inputs unless explicitly
 authorized.
 

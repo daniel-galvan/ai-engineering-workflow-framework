@@ -728,6 +728,8 @@ to report-bearing comments; collect those under the TechOps playbook's evidence 
    `prepare_run.py`; when unavailable, stop with `worker_runtime_unavailable` without creating user-owned tasks.
    For TechOps and Feature Delivery planning, the Coordinator runs the prepared
    `scripts/stage_documenter_packet.py` transition after analytical fan-in and before Documenter activation.
+   Before staging, put the verified current work-item title in the packet when available; keep its source in the input
+   or accepted evidence. Do not infer a title from an identifier or overwrite a preserved verified title.
    For TechOps planning: After issue-evidence is accepted, assess the conditional integration trigger immediately
    using that accepted evidence. When it establishes an independent repository, service, deployment, ownership, or
    contract seam, activate both independent workers before waiting for either: `failure-path` and
@@ -887,6 +889,8 @@ to report-bearing comments; collect those under the TechOps playbook's evidence 
    inventory or targeted read. It also accepts `--observation <collector-closure-json>` for a prepared collector
    receipt. If collection returns `status_projections`, execute each complete source through
    `functions.exec` without modification, then rerun the same collector; do not reformat the returned status metadata.
+   If it reports `terminal_provider_inventory_required` without projections, refresh `list_agents` or the documented
+   targeted worker status first; do not repeat the same collection against unchanged observations.
    Do not construct or normalize an observation with a custom script, computed tool arguments, or hand-written
    timestamps. The collector and exporter establish the last dispatch and fresh terminal status from provider evidence.
    Optional `Binding evidence` must be a JSON object containing provider-observed role or path metadata.

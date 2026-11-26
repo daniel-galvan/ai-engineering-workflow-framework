@@ -28,7 +28,7 @@ Omit anything that does not apply. The Coordinator resolves defaults, classifies
 
 | Field | When to supply it |
 | --- | --- |
-| Work item | Required. Supply the issue key or URL used to identify this work. |
+| Work item | Required. Supply the issue key or URL used to identify this work. A Sentry short ID does not by itself identify a Jira issue. |
 | Sentry issue | For live evidence, use the full URL or give the stable Sentry issue ID and organization slug. A work-item key alone does not identify a live Sentry issue. |
 | Evidence source | Omit for an ordinary live-only run with a Sentry issue URL. Use `mixed` to combine live evidence with supplied occurrence artifacts, or `supplied_occurrence` for an explicitly offline run with a supplied occurrence. |
 | Execution profile | Defaults to `standard`. Specify `deep` when you want the deeper analysis. |

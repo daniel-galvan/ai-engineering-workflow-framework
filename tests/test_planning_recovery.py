@@ -471,7 +471,9 @@ class PlanningRecovery(unittest.TestCase):
         self.assertIn("Unvalidated draft", plan.read_text())
         self.assertNotIn("Ready for implementation", plan.read_text())
         self.assertEqual(self.packet_path.read_bytes(), before)
-        self.assertIn(status["published_plan_sha256"], report)
+        self.assertIn(str(plan), report)
+        draft = self.artifacts / "runs" / "_published_plans" / status["published_plan_sha256"] / "implementation_plan.md"
+        self.assertEqual(draft.read_bytes(), plan.read_bytes())
 
     def test_failed_plan_draft_and_original_survive_planning_recovery(self):
         self.close_prior()
