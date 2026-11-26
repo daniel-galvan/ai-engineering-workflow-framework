@@ -28,7 +28,7 @@ SCHEMA_VERSION = 1
 ASSET_MANIFEST_FILENAME = "asset_manifest.json"
 ASSET_MANIFEST_STATUSES = {"passed", "awaiting_input"}
 SOURCE_KINDS = {"jira_issue_attachments", "directory", "file", "url", "other"}
-SOURCE_STATUSES = {"complete", "empty", "unavailable", "permission_denied", "partial", "conflict"}
+SOURCE_STATUSES = {"complete", "empty", "not_selected", "unavailable", "permission_denied", "partial", "conflict"}
 REQUIREDNESS = {"required", "supporting"}
 ASSET_AVAILABILITY = {"available", "unavailable", "permission_denied", "redacted", "not_found"}
 REVIEW_METHODS = {
@@ -303,7 +303,7 @@ def validate_asset_manifest(
                     remote_status = remote.get("status")
                     remote_method = remote.get("method")
                     remote_locators = remote.get("locators")
-                    if remote_status not in SOURCE_STATUSES:
+                    if remote_status not in SOURCE_STATUSES - {"not_selected"}:
                         errors.append(f"asset source {source_id} remote link inventory has invalid status")
                     if remote_status not in {"complete", "empty"} and source["limitation"].lower().rstrip(".") in {
                         "none", "no limitation",
@@ -450,8 +450,21 @@ def validate_asset_manifest(
         row = expected_rows.get(source["input_id"], {})
         if not isinstance(row, dict) or not is_code_scope(row):
             errors.extend(_check_source_files(source, assets_by_id, local_input_paths(row) if isinstance(row, dict) else []))
+    jira_sources = [source for source in sources if source["kind"] == "jira_issue_attachments"]
+    for source in sources:
+        if source["discovery_status"] != "not_selected":
+            continue
+        jira = jira_sources[0] if len(jira_sources) == 1 else None
+        raw_jira = next((raw for raw in raw_sources if isinstance(raw, dict) and jira
+                         and raw.get("source_id") == jira["source_id"]), {})
+        remote = raw_jira.get("remote_link_inventory", {})
+        locators = remote.get("locators", []) if isinstance(remote, dict) else []
+        if not isinstance(locators, list):
+            locators = []
+        if (source["kind"] != "url" or source["requiredness"] != "supporting" or source["asset_ids"]
+                or not jira or source["input_id"] != jira["input_id"] or source["locator"] not in locators):
+            errors.append(f"asset source {source['source_id']} not_selected requires an inventoried optional link with no assets")
     if require_jira_source:
-        jira_sources = [source for source in sources if source["kind"] == "jira_issue_attachments"]
         if len(jira_sources) != 1:
             errors.append("Feature Delivery requires exactly one Jira attachment source")
         elif declared_input_ids and jira_sources[0]["input_id"] not in jira_inputs:
@@ -484,7 +497,7 @@ def validate_asset_manifest(
                 and not set(asset["evidence_refs"]) & claim_evidence):
             errors.append(f"material asset {asset['asset_id']} is not linked from a claim")
 
-    unresolved_sources = [source["source_id"] for source in sources if source["discovery_status"] not in {"complete", "empty"}]
+    unresolved_sources = [source["source_id"] for source in sources if source["discovery_status"] not in {"complete", "empty", "not_selected"}]
     if require_jira_source:
         for raw in raw_sources:
             if isinstance(raw, dict) and raw.get("kind") == "jira_issue_attachments":

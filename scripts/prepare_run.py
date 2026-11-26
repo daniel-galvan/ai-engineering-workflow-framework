@@ -3846,6 +3846,8 @@ def prepare_run(
             "Set its locator to the exact declared work-item input path or Source or path, not a description; "
             "record selected related issues in the discovery method. A discovered remote link may have its own URL "
             "source using the Jira input ID when the exact locator is in its remote-link inventory. "
+            "For an optional discovered link not selected, use a supporting URL source with discovery_status "
+            "not_selected, no asset_ids, and the reason in limitation. Do not claim its content was reviewed. "
             "For video use an available viewer or ffmpeg to extract and inspect frames; record coverage. If an "
             "available asset cannot be reviewed, use not_reviewed and awaiting_input, record its limitation, "
             "and complete the context result when its other checks are complete. "

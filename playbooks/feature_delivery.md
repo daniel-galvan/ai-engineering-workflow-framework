@@ -93,15 +93,18 @@ for each selected issue. Record the remote-link collection as `empty`,
 Use exactly one `jira_issue_attachments` source tied to the supplied work-item input; aggregate
 the selected issues' attachment and remote-link inventories in that source. Every discovered remote link
 needs a supporting source and disposition even when non-material. A remote-link source may use the same input ID as
-the Jira source when its locator is recorded in that source's remote-link inventory. Also identify relevant links
-embedded in the issue description or selected comments; the separate remote-link collection does not cover them.
-Inventory links needed to
+the Jira source when its locator is recorded in that source's remote-link inventory. For a discovered optional link
+that is not selected, record a supporting URL source with `discovery_status: not_selected`, an empty `asset_ids` list,
+and the reason in `limitation`; this does not claim that the linked content was reviewed. Required or explicitly
+supplied assets still need the normal inventory and review. Also identify relevant links embedded in the issue
+description or selected comments; the separate remote-link collection does not cover them. Inventory links needed to
 answer the question; record optional links as not selected with a reason instead of making them required assets.
 Do not follow incidental or unrelated links. Inventory each supporting artifact explicitly declared
 as an asset source in the prompt or `run_inputs.json`. Classify source-code roots as `code scope`; do not enter them in
 `asset_manifest.json` or inventory them recursively. A declared supporting directory is inventoried recursively,
 including hidden entries and symlinks; an empty filtered search is not a complete inventory. Each source must record
-`complete`, `empty`, `unavailable`, `permission_denied`, `partial`, or `conflict` explicitly.
+`complete`, `empty`, `unavailable`, `permission_denied`, `partial`, or `conflict` explicitly; the discovered optional
+URL case above may instead use `not_selected`.
 
 References explicitly supplied for code, tests, builds, infrastructure or repository work are `engineering guidance`
 under the shared input contract. Register and snapshot them without requiring early asset review. Read only relevant
@@ -111,12 +114,12 @@ requirements, specifications and acceptance evidence retain the complete asset i
 Feature Delivery requires an explicit current-run `run_inputs.json`; a generated-minimum manifest cannot establish the
 complete set of additional asset sources and therefore cannot reach planning readiness.
 
-Every available supporting asset must receive an individual manifest row, a source locator, an observation, a review
-method, a review status, a relevance classification, a disposition, and evidence references. Images, screenshots,
-diagrams, and other visual assets require visual inspection or rendered reading; metadata alone is not review. Material
-assets must reach `feature-design` (or `planning-review` in `deep`), influence evidence and claims, and appear in the
-selected terminal artifact. A Jira description mentioning screenshots does not prove that attachments were retrieved
-or reviewed.
+Every selected available supporting asset must receive an individual manifest row, a source locator, an observation,
+a review method, a review status, a relevance classification, a disposition, and evidence references. Images,
+screenshots, diagrams, and other visual assets require visual inspection or rendered reading; metadata alone is not
+review. Material assets must reach `feature-design` (or `planning-review` in `deep`), influence evidence and claims,
+and appear in the selected terminal artifact. A Jira description mentioning screenshots does not prove that attachments
+were retrieved or reviewed.
 
 The pre-fanout command checks source inventory and asset review, not future design or claim links. If an available
 asset cannot be reviewed, record `not_reviewed`, its limitation and `awaiting_input`, then continue independent

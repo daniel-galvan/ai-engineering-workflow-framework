@@ -40,12 +40,13 @@ class PlanningCommandPath(unittest.TestCase):
         self.assertEqual(self.planning_outcome, fresh)
 
     def test_feature_ready_plan_through_actual_shipped_commands(self):
-        commands = self.planning_path("feature_delivery", parallel_integration=True, invalid_parent_batch=True)
+        commands = self.planning_path("feature_delivery", parallel_integration=True, invalid_parent_batch=True,
+                                      optional_discovered_link=True)
         self.assertFalse(any(str(arg).startswith(("--recover", "--planning-recovery"))
                              for _, arguments in commands for arg in arguments))
         fresh = self.planning_outcome
         commands = self.planning_path("feature_delivery", parallel_integration=True, planning_recovery=True,
-                                      invalid_parent_batch=True)
+                                      invalid_parent_batch=True, optional_discovered_link=True)
         self.assertTrue(any("--planning-recovery" in arguments for _, arguments in commands))
         self.assertEqual(self.planning_outcome, fresh)
 
@@ -160,7 +161,7 @@ class PlanningCommandPath(unittest.TestCase):
                       recover_context_block=False, missing_mapping=False, start_next_run=False,
                       parallel_integration=False, planning_recovery=False, plan_action="create", invalid_parent_batch=False,
                       rejected_handoff=False, unverified_handoff_dispatch=False, shared_layout=False,
-                      observed_progress=False, unreviewed_asset=False):
+                      observed_progress=False, unreviewed_asset=False, optional_discovered_link=False):
         with tempfile.TemporaryDirectory() as directory, ExitStack() as environment:
             package = packaging.PackagedLifecycle().package(directory)
             repository = Path(directory) / "repository"
@@ -679,6 +680,14 @@ class PlanningCommandPath(unittest.TestCase):
                             "gate": {"inventory_complete": True, "all_assets_accounted_for": True,
                                 "all_available_assets_reviewed": True, "all_material_assets_linked": False,
                                 "reviewed_before_plan": True, "unresolved_asset_ids": [], "blocking_source_ids": []}}
+                        if optional_discovered_link:
+                            url = "https://example.test/optional-background"
+                            response_manifest["sources"][0]["remote_link_inventory"].update(status="complete", locators=[url])
+                            response_manifest["sources"].append({"source_id": "SRC-OPTIONAL", "input_id": "IN-002",
+                                "kind": "url", "locator": url, "requiredness": "supporting",
+                                "discovery_status": "not_selected", "discovery_method": "Read remote link metadata",
+                                "limitation": "Background outside this work item", "asset_ids": [],
+                                "evidence_refs": ["E-FC-001"]})
                         if unreviewed_asset:
                             response_manifest["status"] = "awaiting_input"
                             response_manifest["assets"][0].update(review_status="not_reviewed", used_by=[],

@@ -227,6 +227,29 @@ def self_test() -> None:
             return validate_asset_manifest(value, work_item="EXAMPLE-1", expected_input_ids=remote_inputs,
                 expected_inputs=remote_inputs, require_jira_source=True, require_passed=True)
         assert remote_errors(remote) == []
+        optional = json.loads(json.dumps(remote))
+        optional["sources"][0].update({"discovery_status": "not_selected", "asset_ids": [],
+                                      "limitation": "Broad background; not needed for this task."})
+        optional["assets"] = [asset for asset in optional["assets"] if asset["asset_id"] != "ASSET-REMOTE"]
+        assert remote_errors(optional) == []
+        assert validate_asset_manifest(optional, require_material_linkage=False) == []
+        supplied = dict(remote_inputs, **{"IN-003": {"Input or artifact": "Required reference",
+            "Source or path": "https://example.test/plan", "Asset source": True}})
+        assert any("IN-003 is missing" in error for error in validate_asset_manifest(
+            optional, work_item="EXAMPLE-1", expected_input_ids=supplied, expected_inputs=supplied,
+            require_jira_source=True, require_passed=True))
+        required = json.loads(json.dumps(optional))
+        required["sources"][0]["requiredness"] = "required"
+        assert remote_errors(required)
+        malformed_inventory = json.loads(json.dumps(optional))
+        malformed_inventory["sources"][1]["remote_link_inventory"]["locators"] = None
+        assert remote_errors(malformed_inventory)
+        unreasoned = json.loads(json.dumps(optional))
+        unreasoned["sources"][0]["limitation"] = "None"
+        assert remote_errors(unreasoned)
+        unbound_optional = json.loads(json.dumps(optional))
+        unbound_optional["sources"][0]["locator"] = "https://example.test/other"
+        assert remote_errors(unbound_optional)
         unbound = json.loads(json.dumps(remote))
         unbound["sources"][0]["locator"] = "https://example.test/other"
         assert any("multiple manifest sources" in error for error in remote_errors(unbound))

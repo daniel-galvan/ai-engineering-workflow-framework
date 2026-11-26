@@ -736,7 +736,9 @@ to report-bearing comments; collect those under the TechOps playbook's evidence 
    The Coordinator is the only role that performs package preflight and run preparation. Activate every delegated
    worker with `fork_context: false` or the provider-equivalent fresh-context option.
    For Codex collaboration, use `fork_turns: "none"` and explicit `model` and `reasoning_effort` values from the
-   binding. A `spawn_agent` function result may contain only its task handle; this is expected and does not mean the
+   binding. A fresh run must spawn a fresh handle even when a prior run used the same role. If the provider reports
+   the task name already exists, retry the guarded spawn with a new unique name; do not follow up on the old handle.
+   A `spawn_agent` function result may contain only its task handle; this is expected and does not mean the
    activation metadata is missing. Reconcile the parent-session spawn arguments with the correlated
    `SubAgentActivity` `started` event through `runtime_evidence.collector` before deciding metadata is unavailable.
    Compare event model/effort when present and record `Not exposed;` with the explicit binding when absent. Never
