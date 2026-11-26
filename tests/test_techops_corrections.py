@@ -44,6 +44,41 @@ class TechOpsCorrections(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "prior_archive_invalid"):
                 prepare._verified_recovery_planning(root, prior)
 
+    def test_recovery_follows_unchanged_plan_across_separately_approved_reentries(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            plan_archive = root / "runs" / "planning"
+            delivery_archive = root / "runs" / "delivery"
+            plan_archive.mkdir(parents=True)
+            delivery_archive.mkdir(parents=True)
+            plan = plan_archive / "implementation_plan.md"
+            plan.write_text("Approved plan")
+            digest = hashlib.sha256(plan.read_bytes()).hexdigest()
+            planning = {"identity": {"Run ID": "planning", "Lifecycle": "planning",
+                        "State": "ready_for_implementation", "Workflow outcome": "completed"},
+                        "worker_results": [{"Worker": "context"}], "claims": [{"Claim ID": "CL-1"}]}
+            first = {"identity": {"Run ID": "delivery", "Lifecycle": "remediation"}, "worker_results": [],
+                     "reentry": {"Prior run ID": "planning", "Prior artifacts": str(plan_archive),
+                                 "Approved plan SHA256": digest, "Approval reference": "First approval"}}
+            def archive(path, run_id, packet, with_plan=False):
+                packet_path = path / "finalization_packet.json"
+                packet_path.write_text(json.dumps(packet))
+                files = [{"path": packet_path.name, "snapshot": packet_path.name,
+                          "sha256": hashlib.sha256(packet_path.read_bytes()).hexdigest()}]
+                if with_plan:
+                    files.append({"path": plan.name, "snapshot": plan.name, "sha256": digest})
+                (path / "archive_manifest.json").write_text(json.dumps({"run_id": run_id, "files": files}))
+            archive(plan_archive, "planning", planning, True)
+            archive(delivery_archive, "delivery", first)
+            prior = {"reentry": {"Prior run ID": "delivery", "Prior artifacts": str(delivery_archive),
+                                 "Approved plan SHA256": digest, "Approval reference": "Second approval"},
+                     "claims": planning["claims"]}
+            self.assertEqual(prepare._verified_recovery_planning(root, prior), planning)
+            first["reentry"]["Approval reference"] = ""
+            archive(delivery_archive, "delivery", first)
+            with self.assertRaisesRegex(ValueError, "prior_archive_invalid"):
+                prepare._verified_recovery_planning(root, prior)
+
     def test_reviewed_checkout_recovery_rejects_changed_or_unreviewed_files(self):
         from scripts.review_evidence import delivery_evidence_fixture, PLAN_FIXTURE
         with tempfile.TemporaryDirectory() as directory:

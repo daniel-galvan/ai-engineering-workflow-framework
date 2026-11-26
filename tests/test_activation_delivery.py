@@ -507,6 +507,28 @@ class ActivationDelivery(unittest.TestCase):
         trace["tool_trace"][1]["output"][0]["text"] += "\n" + ARCHIVE
         self.assertIn("forbidden_context_reference:archived_artifact", runtime.context_trace_errors(trace))
 
+    def test_repeated_verified_dispatch_slice_does_not_create_a_partial_archive_reference(self):
+        trace = self.instruction_trace()
+        path = trace["spawn"]["dispatch_file"]
+        content = Path(path).read_text()
+        marker = ".thoughts/" + self.artifacts.name
+        end = content.index(marker) + len(".thoughts/") + 3
+        def part(start, stop, call):
+            code = f"print(open({path!r}).read()[{start}:{stop}],end='')"
+            return [{"type": "custom_tool_call", "name": "exec", "call_id": call,
+                     "input": 'text(await tools.exec_command(' + json.dumps({"cmd": shlex.join(["python3", "-c", code])}) + '));'},
+                    {"type": "custom_tool_call_output", "call_id": call,
+                     "output": [{"type": "input_text", "text": content[start:stop]}]}]
+        rows = []
+        for index, start in enumerate(range(0, len(content), 6000)):
+            rows.extend(part(start, min(start + 6000, len(content)), f"first-{index}"))
+        rows.extend(part(max(0, end - 5000), end, "repeat"))
+        trace["tool_trace"] = rows
+        self.assertEqual(runtime.context_trace_errors(trace, artifact_root=self.artifacts), [])
+        trace["tool_trace"][-1]["output"][0]["text"] += "\n" + ARCHIVE
+        self.assertIn("forbidden_context_reference:archived_artifact",
+                      runtime.context_trace_errors(trace, artifact_root=self.artifacts))
+
     def test_parallel_slice_reads_require_successful_complete_ordered_results(self):
         trace = self.instruction_trace()
         path = trace['spawn']['dispatch_file']

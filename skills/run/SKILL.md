@@ -484,6 +484,11 @@ to report-bearing comments; collect those under the TechOps playbook's evidence 
    must be reconciled first. The helper preserves prior artifacts and accepted decisions, starts a new remediation
    identity, and snapshots local file inputs. Use those prepared paths in the asset inventory; reconcile newly added
    sources. Later follow-ups in that remediation use only `--continuation` and retain its delivery goal and Run ID.
+   When the user has explicitly approved the existing checkout changes as an unaccepted candidate, a failed delivery
+   may re-enter after preparation verifies the terminal failure, closed workers, prior approved plan, rejection
+   receipts, and current checkout. Prior delivery results remain history; reuse the verified planning evidence.
+   Require a new implementation assessment, independent review, and focused validation. Different explicit approval
+   references in successive reentries are valid when they bind the same verified plan. Never accept a rejected result.
    If the completed planning run's package cache was removed, preparation verifies its native preflight and retrieves
    its original metadata from the recorded clean Git revision. It does not rewrite the prior run's package binding.
    For explicitly authorized TechOps recovery after a supported workflow failure, use the same re-entry flags.

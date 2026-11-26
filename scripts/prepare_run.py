@@ -1349,6 +1349,11 @@ def _verified_recovery_planning(artifact_root: Path, prior: dict) -> dict:
     visited = set()
     while True:
         link = planning["reentry"]
+        approval = link.get("Approval reference")
+        if (not isinstance(approval, str) or approval.strip().lower() in {"", "none", "unknown", "not provided"}
+                or (approval.strip().startswith("<") and approval.strip().endswith(">"))
+                or link.get("Approved plan SHA256") != reentry.get("Approved plan SHA256")):
+            raise ValueError("remediation_recovery_prior_archive_invalid")
         run_id = link["Prior run ID"]
         if not isinstance(run_id, str) or not run_id or Path(run_id).name != run_id or run_id in visited:
             raise ValueError("remediation_recovery_prior_archive_invalid")
@@ -1400,11 +1405,6 @@ def _verified_recovery_planning(artifact_root: Path, prior: dict) -> dict:
                     or hashlib.sha256(saved_plan.read_bytes()).hexdigest() != plans[0]["sha256"]
                     or plans[0]["sha256"] != reentry["Approved plan SHA256"]):
                 raise ValueError("remediation_recovery_prior_archive_invalid")
-            break
-        if (planning["reentry"]["Approved plan SHA256"] != reentry["Approved plan SHA256"]
-                or planning["reentry"]["Approval reference"] != reentry["Approval reference"]):
-            raise ValueError("remediation_recovery_prior_archive_invalid")
-        if not planning.get("worker_results"):
             break
     for table, key in (("claims", "Claim ID"), ("actions", "Action ID"), ("decisions", "Decision ID"), ("evidence", "Evidence ID")):
         old = {row[key]: row for row in planning.get(table, [])}
@@ -2208,8 +2208,7 @@ def _recover_terminal_accepted_remediation(artifact_root: Path, prior: dict, clo
 
 
 def _recover_failed_remediation(artifact_root: Path, prior: dict, closure: dict,
-                                *, source_checkout: Path | None = None,
-                                user_source_candidate: bool = False) -> dict | None:
+                                *, source_checkout: Path | None = None) -> dict | None:
     """Verify a failed TechOps activation before starting a replacement delivery run."""
     try:
         from planning_contracts import terminal_closure_dispatch_errors
@@ -2299,14 +2298,6 @@ def _recover_failed_remediation(artifact_root: Path, prior: dict, closure: dict,
     if len(repositories) != 1 or not repositories[0].get("Full revision"):
         raise ValueError("remediation_recovery_baseline_unavailable")
     repository = Path(repositories[0]["Resolved path"])
-    if existing_candidate_recovery and user_source_candidate:
-        if repository.resolve() != source_checkout.resolve():
-            raise ValueError("candidate_recovery_source_checkout_invalid")
-        try:
-            from recovery_candidate import user_candidate
-        except ModuleNotFoundError:
-            from scripts.recovery_candidate import user_candidate
-        return user_candidate(repository, repositories[0]["Full revision"], prior["identity"]["Run ID"])
     if predispatch_candidate or preserved_candidate_recovery:
         if repository.resolve() != source_checkout.resolve():
             raise ValueError("candidate_recovery_source_checkout_invalid")
@@ -2330,6 +2321,71 @@ def _recover_failed_remediation(artifact_root: Path, prior: dict, closure: dict,
         raise ValueError("remediation_recovery_checkout_unverified") from error
     if status or revision != repositories[0]["Full revision"]:
         raise ValueError("remediation_recovery_checkout_changed")
+
+
+def _recover_user_candidate(artifact_root: Path, prior: dict, closure: dict,
+                            source_checkout: Path) -> tuple[dict, dict]:
+    """Carry a user-provided diff as unaccepted input after a verified terminal failure."""
+    try:
+        from planning_contracts import terminal_closure_dispatch_errors
+        from provider_runtime import latest_worker_dispatch, worker_binding
+        from recovery_candidate import user_candidate
+        from validate_worker_runtime import _pending_rejections
+        from worker_runtime_evidence import dispatch_audit_errors, _native_terminal_observations
+    except ModuleNotFoundError:
+        from scripts.planning_contracts import terminal_closure_dispatch_errors
+        from scripts.provider_runtime import latest_worker_dispatch, worker_binding
+        from scripts.recovery_candidate import user_candidate
+        from scripts.validate_worker_runtime import _pending_rejections
+        from scripts.worker_runtime_evidence import dispatch_audit_errors, _native_terminal_observations
+    root = artifact_root.resolve()
+    try:
+        packet_path = root / "finalization_packet.json"
+        failure = json.loads((root / "finalization_failure.json").read_text())
+        bindings = json.loads((root / "role_bindings.json").read_text())
+        ledger = json.loads((root / "runtime_dispatches.json").read_text())
+        snapshot = Path(failure["packet_snapshot"])
+        reentry = prior["reentry"]
+        plan = root / "implementation_plan.md"
+        handles = sorted(ledger["thread_mappings"])
+        observations = closure["terminal_observations"]
+        if not (failure.get("status") == "failed" and failure.get("stage") == "workflow"
+                and isinstance(failure.get("errors"), list) and failure["errors"]
+                and failure.get("reported_by") == "Coordinator" and failure.get("runtime_closure") == "terminal"
+                and failure.get("run_id") == bindings.get("run_id") == prior["identity"]["Run ID"]
+                and prior["identity"].get("Lifecycle") == "remediation"
+                and not snapshot.is_symlink() and snapshot.resolve().parent == root
+                and snapshot.read_bytes() == packet_path.read_bytes()
+                and hashlib.sha256(snapshot.read_bytes()).hexdigest() == failure.get("snapshot_sha256") == failure.get("packet_sha256")
+                and json.loads(snapshot.read_text()) == prior
+                and reentry.get("Approval reference") and reentry.get("Approved plan") == str(plan)
+                and hashlib.sha256(plan.read_bytes()).hexdigest() == reentry.get("Approved plan SHA256")
+                and ledger.get("timing", {}).get("open_worker_intervals") == 0
+                and isinstance(observations, list) and len(observations) == len(handles)
+                and not terminal_closure_dispatch_errors(packet_path, observations, historical_recovery=True)
+                and not dispatch_audit_errors({"runtime_audits": []}, packet_path, closure_only=True, historical_recovery=True)
+                and (not handles or _native_terminal_observations(ledger, handles, require_terminal=False) == observations)):
+            raise ValueError("remediation_recovery_evidence_unverified")
+        for role, receipt in _pending_rejections(root).items():
+            path = Path(receipt["trace"])
+            if path.is_symlink():
+                raise ValueError("worker_rejection_receipt_invalid")
+            trace = json.loads(path.read_text())
+            handle, dispatch = receipt["Provider handle"], receipt["Last dispatch at"]
+            if (worker_binding(bindings, trace["worker"]) != role or trace["run_id"] != prior["identity"]["Run ID"]
+                    or trace["spawn"]["provider_handle"] != handle or trace["thread_id"] != ledger["thread_mappings"].get(handle)
+                    or trace["last_dispatch_at"] != dispatch or trace.get("audit", {}).get("status") != "rejected"
+                    or not trace["audit"].get("errors")
+                    or latest_worker_dispatch(ledger, handle, include_failed=True)["Last dispatch at"] != dispatch):
+                raise ValueError("worker_rejection_receipt_invalid")
+        repositories = [row for row in prior.get("repositories", []) if row.get("Repository role") == "Execution repository"]
+        if len(repositories) != 1 or Path(repositories[0]["Resolved path"]).resolve() != source_checkout.resolve():
+            raise ValueError("candidate_recovery_source_checkout_invalid")
+        planning = _verified_recovery_planning(root, prior)
+        candidate = user_candidate(source_checkout, repositories[0]["Full revision"], prior["identity"]["Run ID"])
+        return candidate, planning
+    except (OSError, KeyError, TypeError, AttributeError, json.JSONDecodeError) as error:
+        raise ValueError("remediation_recovery_evidence_unverified") from error
 
 
 def _recover_finalized_remediation(artifact_root: Path, prior: dict, source_checkout: Path | None) -> tuple[dict, dict]:
@@ -2508,9 +2564,10 @@ def _reentry_source(
                                         for error in failure.get("errors", [])))
             rejected_implementer = (not prior.get("workers") and not prior.get("worker_results")
                 and "implementer" in json.loads((artifact_root / "runtime_dispatches.json").read_text()).get("rejected_results", {}))
-            if user_source_candidate and rejected_implementer:
-                candidate = _recover_failed_remediation(artifact_root, prior, closure, source_checkout=source_checkout,
-                                                        user_source_candidate=True)
+            if user_source_candidate:
+                if source_checkout is None:
+                    raise ValueError("candidate_recovery_source_checkout_invalid")
+                candidate, planning_source = _recover_user_candidate(artifact_root, prior, closure, source_checkout)
             elif stopped_bootstrap and json.loads((artifact_root / "role_bindings.json").read_text()).get("recovered_candidate"):
                 if source_checkout is None:
                     raise ValueError("candidate_recovery_source_checkout_invalid")
@@ -2555,8 +2612,7 @@ def _reentry_source(
                 candidate, planning_source = _recover_terminal_accepted_remediation(
                     artifact_root, prior, closure, source_checkout)
             else:
-                candidate = _recover_failed_remediation(artifact_root, prior, closure, source_checkout=source_checkout,
-                                                        user_source_candidate=user_source_candidate)
+                candidate = _recover_failed_remediation(artifact_root, prior, closure, source_checkout=source_checkout)
         if failed_delivery and user_source_candidate and (not candidate or candidate.get("provenance") != "user-provided"):
             raise ValueError("user_source_candidate_not_pinned")
         if failed_delivery and candidate:

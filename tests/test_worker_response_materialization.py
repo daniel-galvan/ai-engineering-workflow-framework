@@ -136,6 +136,20 @@ class WorkerResponseMaterialization(unittest.TestCase):
                                              turn_id=TURN, packet_path=packet_path,
                                              agent='current_state_investigator', builder=Path(command[1]))
             self.assertEqual(json.loads(submitted(rows)), response)
+            compacted = json.loads(json.dumps(rows))
+            compacted.insert(2, {'type': 'turn_context', 'timestamp': '2026-11-01T00:00:01.500Z',
+                                 'payload': {'turn_id': TURN}})
+            self.assertEqual(json.loads(submitted(compacted)), response)
+            different_turn = json.loads(json.dumps(compacted))
+            different_turn.insert(3, {'type': 'turn_context', 'timestamp': '2026-11-01T00:00:01.700Z',
+                                      'payload': {'turn_id': CORRECTION_TURN}})
+            with self.assertRaisesRegex(ValueError, 'turn_context_mismatch'):
+                submitted(different_turn)
+            reused_id = json.loads(json.dumps(compacted))
+            reused_id.insert(2, {'type': 'turn_context', 'timestamp': '2026-11-01T00:00:01.250Z',
+                                 'payload': {'turn_id': CORRECTION_TURN}})
+            with self.assertRaisesRegex(ValueError, 'turn_context_mismatch'):
+                submitted(reused_id)
             warned = json.loads(json.dumps(rows))
             warning = ("WARNING: proceeding, even though we could not create PATH aliases: "
                        "Operation not permitted (os error 1)\n")
@@ -356,6 +370,8 @@ class WorkerResponseMaterialization(unittest.TestCase):
                     "content": [{"type": "output_text", "text": json.dumps({
                         "output": "Stale pre-correction response.", "result": result})}]}),
                 event(9.25, "turn_context", {"turn_id": CORRECTION_TURN, "model": packet["model"],
+                    "effort": packet["effort"]}),
+                event(9.3, "turn_context", {"turn_id": CORRECTION_TURN, "model": packet["model"],
                     "effort": packet["effort"]}),
                 event(10, "response_item", {"type": "message", "role": "assistant", "phase": "final_answer",
                     "content": [{"type": "output_text", "text": response}]}),

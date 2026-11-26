@@ -2535,7 +2535,8 @@ def _instruction_contents(trace: dict, root: Path | None, assigned: list[str]) -
             if not content:
                 continue
             dispatch_path = (root / name).resolve()
-            for call_id, segments in _verified_dispatch_segments(trace, dispatch_path, content, item_root(root).parent.parent).items():
+            verified = _verified_dispatch_segments(trace, dispatch_path, content, item_root(root).parent.parent)
+            for call_id, segments in verified.items():
                 contents.setdefault(call_id, {}).setdefault("dispatch", []).extend(segments)
             for row in trace.get("tool_trace", []):
                 if not isinstance(row, dict):
@@ -2544,7 +2545,14 @@ def _instruction_contents(trace: dict, root: Path | None, assigned: list[str]) -
                     if tool != "exec_command":
                         continue
                     command = arguments.get("cmd", "")
-                    if _dispatch_segment(command):
+                    segment = _dispatch_segment(command)
+                    if segment:
+                        target, start, end = segment
+                        cwd = Path(arguments.get("workdir") or item_root(root).parent.parent)
+                        target_path = Path(target) if Path(target).is_absolute() else cwd / target
+                        end = len(content) if end is None else end
+                        if (verified and target_path.resolve() == dispatch_path and 0 <= start < end <= len(content)):
+                            record_paired_output(row, content[start:end], "dispatch")
                         continue
                     targets = _read_targets(command)
                     chunk = _chunked_dispatch_read(command)

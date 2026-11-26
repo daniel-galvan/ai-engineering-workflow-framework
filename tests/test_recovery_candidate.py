@@ -71,52 +71,76 @@ class CandidateRecoveryTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "candidate_staged_changes"):
             recovery.user_candidate(self.repo, self.revision, "prior")
 
-    def test_user_candidate_recovery_still_requires_plan_and_terminal_closure(self):
-        (self.repo / ".git/info/exclude").write_text(".thoughts/\n")
-        root = self.repo / ".thoughts/ITEM/run"
-        archive = root.parent / "archive/planning"
-        root.mkdir(parents=True)
-        archive.mkdir(parents=True)
+    def test_user_candidate_from_failed_delivery_revalidates_instead_of_reusing_worker_results(self):
+        root = self.root / "run"
+        root.mkdir()
         plan = root / "implementation_plan.md"
         plan.write_text("approved plan")
-        packet = {"identity": {"Run ID": "delivery", "Lifecycle": "remediation"},
-                  "reentry": {"Prior run ID": "planning", "Prior artifacts": str(archive),
-                              "Approval reference": "approved", "Approved plan": str(plan),
-                              "Approved plan SHA256": hashlib.sha256(plan.read_bytes()).hexdigest()},
-                  "repositories": [{"Repository role": "Execution repository", "Resolved path": str(self.repo),
-                                    "Full revision": self.revision}],
-                  "workers": [], "worker_results": [], "runtime_audits": []}
-        saved = json.dumps(packet).encode()
-        for name in ("finalization_packet.json", "snapshot.json"):
-            (root / name).write_bytes(saved)
-        (archive / "finalization_packet.json").write_bytes(saved)
-        (archive / "archive_manifest.json").write_text(json.dumps({"run_id": "planning", "files": [{
-            "path": "finalization_packet.json", "sha256": hashlib.sha256(saved).hexdigest()}]}))
-        digest = hashlib.sha256(saved).hexdigest()
-        failure = {"status": "failed", "stage": "workflow", "run_id": "delivery", "reported_by": "Coordinator",
-                   "runtime_closure": "terminal", "errors": ["parent_context_nonconformant:example"],
-                   "packet_snapshot": str(root / "snapshot.json"), "snapshot_sha256": digest, "packet_sha256": digest}
+        prior = {"identity": {"Run ID": "delivery", "Lifecycle": "remediation", "Requested profile": "standard",
+                              "Playbook / version": "playbooks/feature_delivery.md / 1"},
+                 "reentry": {"Approval reference": "approved", "Approved plan": str(plan),
+                             "Approved plan SHA256": hashlib.sha256(plan.read_bytes()).hexdigest()},
+                 "repositories": [{"Repository role": "Execution repository", "Resolved path": str(self.repo),
+                                   "Full revision": self.revision}],
+                 "worker_results": [{"Worker": "implement", "Outcome": "complete"}]}
+        packet = json.dumps(prior).encode()
+        (root / "finalization_packet.json").write_bytes(packet)
+        (root / "snapshot.json").write_bytes(packet)
+        digest = hashlib.sha256(packet).hexdigest()
+        failure = {"status": "failed", "stage": "workflow", "reported_by": "Coordinator",
+                   "errors": ["worker_fan_in_rejected"],
+                   "runtime_closure": "terminal", "run_id": "delivery", "packet_snapshot": str(root / "snapshot.json"),
+                   "snapshot_sha256": digest, "packet_sha256": digest}
         (root / "finalization_failure.json").write_text(json.dumps(failure))
-        (root / "role_bindings.json").write_text("{}")
-        (root / "runtime_dispatches.json").write_text(json.dumps({"thread_mappings": {"worker": "thread"},
-            "timing": {"open_worker_intervals": 0}, "rejected_results": {"implementer": {"status": "rejected"}}}))
-        observations = [{"Provider handle": "worker", "Provider status": "completed"}]
-        closure = {"terminal_observations": observations}
+        handle, thread, dispatch = "/root/worker", "thread", "2026-11-01T00:00:01Z"
+        trace = {"run_id": "delivery", "worker": "implementer", "thread_id": thread,
+                 "last_dispatch_at": dispatch, "spawn": {"provider_handle": handle},
+                 "audit": {"status": "rejected", "errors": ["worker_fan_in_rejected"]}}
+        trace_path = root / "rejected.json"
+        trace_path.write_text(json.dumps(trace))
+        receipt = {"run_id": "delivery", "trace": str(trace_path), "sha256": hashlib.sha256(trace_path.read_bytes()).hexdigest(),
+                   "Provider handle": handle, "Last dispatch at": dispatch}
+        ledger = {"thread_mappings": {handle: thread}, "timing": {"open_worker_intervals": 0},
+                  "events": [{"Provider handle": handle, "Last dispatch at": dispatch}],
+                  "rejected_results": {"implementer": receipt}}
+        (root / "runtime_dispatches.json").write_text(json.dumps(ledger))
+        (root / "role_bindings.json").write_text(json.dumps({"run_id": "delivery", "bindings": {"implementer": {}}}))
+        observations = [{"Provider handle": handle, "Thread ID": thread}]
+        planning = {"identity": {"Lifecycle": "planning"}, "claims": []}
+        closure = {"terminal_observations": observations, "runtime_closure": [{"Receipt owner": "Coordinator",
+                   "Runtime status": "terminal", "Completed worker handles": handle,
+                   "Closure evidence or blocker": "verified"}]}
+        (root / "runtime_closure.json").write_text(json.dumps(closure))
         with patch("scripts.planning_contracts.terminal_closure_dispatch_errors", return_value=[]), \
              patch("scripts.worker_runtime_evidence.dispatch_audit_errors", return_value=[]), \
-             patch("scripts.worker_runtime_evidence._native_terminal_observations", return_value=observations):
-            candidate = prepare._recover_failed_remediation(root, packet, closure, source_checkout=self.repo,
-                                                             user_source_candidate=True)
+             patch("scripts.worker_runtime_evidence._native_terminal_observations", return_value=observations), \
+             patch.object(prepare, "_verified_recovery_planning", return_value=planning):
+            candidate, restored = prepare._recover_user_candidate(root, prior, {"terminal_observations": observations}, self.repo)
             self.assertEqual(candidate["provenance"], "user-provided")
+            self.assertEqual(candidate["status"], "unaccepted")
+            self.assertEqual(restored, planning)
             self.assertEqual(set(candidate["files"]), {"tracked.txt", "new.txt"})
-            (root / "role_bindings.json").write_text(json.dumps({"recovered_candidate": {"source_already_present": True}}))
-            repeated = prepare._recover_failed_remediation(root, packet, closure, source_checkout=self.repo,
-                                                           user_source_candidate=True)
-            self.assertEqual(repeated["files"], candidate["files"])
-            plan.write_text("changed plan")
+            with patch("scripts.review_evidence.applicability_errors", return_value=[]), \
+                 patch("scripts.planning_contracts._runtime_closed", return_value=True), \
+                 patch("scripts.planning_contracts._planning_runtime_closure_errors", return_value=[]), \
+                 patch("scripts.runtime_checks.terminal_observation_errors", return_value=[]):
+                resumed = prepare._reentry_source(root, "approved again", expected_playbook="feature_delivery",
+                                                source_checkout=self.repo, user_source_candidate=True)
+                self.assertEqual(resumed["_recovered_candidate"]["files"], candidate["files"])
+                self.assertEqual(resumed["claims"], planning["claims"])
+            trace_path.write_text("tampered")
+            with self.assertRaisesRegex(ValueError, "worker_rejection_receipt_invalid"):
+                prepare._recover_user_candidate(root, prior, {"terminal_observations": observations}, self.repo)
+            trace_path.write_text(json.dumps(trace))
+            ledger["timing"]["open_worker_intervals"] = 1
+            (root / "runtime_dispatches.json").write_text(json.dumps(ledger))
             with self.assertRaisesRegex(ValueError, "remediation_recovery_evidence_unverified"):
-                prepare._recover_failed_remediation(root, packet, closure, source_checkout=self.repo,
-                                                    user_source_candidate=True)
+                prepare._recover_user_candidate(root, prior, {"terminal_observations": observations}, self.repo)
+            ledger["timing"]["open_worker_intervals"] = 0
+            (root / "runtime_dispatches.json").write_text(json.dumps(ledger))
+            plan.write_text("changed")
+            with self.assertRaisesRegex(ValueError, "remediation_recovery_evidence_unverified"):
+                prepare._recover_user_candidate(root, prior, {"terminal_observations": observations}, self.repo)
 
     def test_user_candidate_can_start_from_a_validated_planning_run(self):
         (self.repo / ".git/info/exclude").write_text(".thoughts/\n")

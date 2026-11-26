@@ -163,9 +163,10 @@ def worker_final_response(source: Path, dispatch_at: str, observed_at: str,
     if turn_id is not None:
         # Thread metadata rounds start times; the turn ID is the precise session join.
         matching = [row for row in turns if row.get("payload", {}).get("turn_id") == turn_id]
-        if len(matching) != 1 or matching[0] is not latest:
+        if (not matching or matching[-1] is not latest or any(
+                row.get("payload", {}).get("turn_id") != turn_id for row in turns[turns.index(matching[0]):])):
             raise ValueError("worker_final_response_turn_context_mismatch")
-        started = timestamp(latest["timestamp"])
+        started = timestamp(matching[0]["timestamp"])
     elif turn_started_at:
         started = timestamp(turn_started_at)
         if started != timestamp(latest["timestamp"]):
