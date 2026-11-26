@@ -27,6 +27,19 @@ class ContextOperationAudit(unittest.TestCase):
     setUp = fixtures.FrameworkCorrections.setUp
     dispatch_trace = fixtures.FrameworkCorrections.dispatch_trace
 
+    def test_regex_sanitization_is_not_an_archive_read(self):
+        from scripts.runtime_checks import context_trace_errors
+        path = self.root / "trace.json"
+        code = ("import json,re\nfrom pathlib import Path\n"
+                f"d=json.loads(Path({str(path)!r}).read_text())\n"
+                "s=json.dumps(d)\ns=re.sub(r'[^ ]*\\.thoughts/[^ ]+', '[path]', s)\nprint(s)")
+        command = "python3 - <<'PY'\n" + code + "\nPY"
+        trace = {"tool_trace": [{"type": "function_call", "name": "exec_command", "arguments": {"cmd": command}}]}
+        self.assertEqual(context_trace_errors(trace, artifact_root=self.root), [])
+        trace["tool_trace"][0]["arguments"]["cmd"] = command.replace(
+            "print(s)", "print(open('/repo/.thoughts/OTHER/archive/secret').read())")
+        self.assertIn("forbidden_context_reference:archived_artifact", context_trace_errors(trace, artifact_root=self.root))
+
     def test_only_source_instruction_probe_does_not_allow_artifact_probes_or_archive_reads(self):
         instruction = self.repository / "AGENTS.md"
         safe = f"if test -f {instruction}; then cat {instruction}; else printf 'absent\\n'; fi"
@@ -1086,6 +1099,35 @@ class ContextOperationAudit(unittest.TestCase):
         other = json.loads(json.dumps(trace))
         other["tool_trace"][-2]["input"] = other["tool_trace"][-2]["input"].replace(str(packet_path), str(self.root / "runs" / "prior" / "finalization_packet.json"))
         self.assertIn("forbidden_context_reference:archived_artifact", runtime.trace_errors(other))
+
+    def test_current_packet_slice_and_mixed_read_preserve_archive_boundary(self):
+        trace = self.instruction_read_trace()
+        packet_path = self.root / "finalization_packet.json"
+        packet = json.loads(packet_path.read_text())
+        packet["padding"] = "x" * 7000
+        packet["reentry"] = {"Prior run ID": "prior", "Prior artifacts": str(self.root / "archive" / "prior")}
+        packet_path.write_text(json.dumps(packet, indent=2))
+        content = packet_path.read_text()
+        start = content.index('"reentry"') - 7000
+        end = len(content)
+        sliced = shlex.join([sys.executable, "-c", f"print(open({str(packet_path)!r}).read()[{start}:{end}],end='')"])
+        framework = Path(json.loads((self.root / "role_bindings.json").read_text())["framework_package"]["root"])
+        script = framework / "scripts/run_preflight.py"
+        projection = shlex.join(["python3", "-c", "import json; d=json.load(open(" + repr(str(packet_path))
+                                + ")); print(json.dumps({'reentry':d.get('reentry')},indent=2))"])
+        for command, output in ((sliced, content[start:end]),
+                                (f"sed -n '1,2p' {script}; {projection}",
+                                 "framework source\n" + json.dumps({"reentry": packet["reentry"]}, indent=2))):
+            with self.subTest(command=command):
+                current = json.loads(json.dumps(trace))
+                call = 'await tools.exec_command(' + json.dumps({"cmd": command}) + ')'
+                current["tool_trace"].extend(self.paired(call, [{"type": "input_text", "text": output}]))
+                self.assertEqual(runtime.trace_errors(current), [])
+                current["tool_trace"][-1]["output"][0]["text"] += str(self.root / "archive" / "other" / "secret")
+                self.assertIn("forbidden_context_reference:archived_artifact", runtime.trace_errors(current))
+                current["tool_trace"][-1]["output"][0]["text"] = output
+                current["tool_trace"][-2]["input"] += ' await tools.exec_command({cmd:"cat .thoughts/ITEM-1/archive/prior/secret"});'
+                self.assertIn("forbidden_context_reference:archived_artifact", runtime.trace_errors(current))
 
     def test_packet_audit_projection_is_metadata_and_does_not_authorize_log_reads(self):
         trace = self.instruction_read_trace()

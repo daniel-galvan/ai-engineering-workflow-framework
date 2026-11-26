@@ -1580,7 +1580,7 @@ def _dispatch_read_output(command: str, content: str) -> str:
     return content
 
 
-def _dispatch_segment(command: str) -> tuple[str, int, int | None] | None:
+def _dispatch_segment(command: str, *, limit: int = 6000) -> tuple[str, int, int | None] | None:
     """Recognize only an exact literal slice read, without evaluating provider code."""
     try:
         tokens = shlex.split(command)
@@ -1603,7 +1603,7 @@ def _dispatch_segment(command: str) -> tuple[str, int, int | None] | None:
         target = part.value.func.value.args[0].value
         start, end = part.slice.lower.value, part.slice.upper.value
         if (not isinstance(target, str) or type(start) is not int or type(end) is not int
-                or start < 0 or not 0 < end - start <= 6000):
+                or start < 0 or not 0 < end - start <= limit):
             return None
         expected = f"print(open({target!r}).read()[{start}:{end}],end='')"
         if ast.dump(tree) == ast.dump(ast.parse(expected)):
@@ -1789,6 +1789,10 @@ def _python_read_targets(source: str, *, pretty: bool = False, argv: tuple[str, 
                             and node.func.attr in {"pp", "pprint", "pformat"})
             hashing = (not pretty and isinstance(node.func.value, ast.Name) and node.func.value.id == "hashlib"
                        and node.func.attr == "sha256" and len(node.args) == 1 and not node.keywords)
+            regex_sub = (not pretty and isinstance(node.func.value, ast.Name) and node.func.value.id == "re"
+                         and node.func.attr == "sub" and len(node.args) == 3 and not node.keywords
+                         and all(isinstance(value, ast.Constant) and isinstance(value.value, str)
+                                 for value in node.args[:2]))
             formatting = (not pretty and node.func.attr in {"decode", "hexdigest"}
                           and not node.args and not node.keywords)
             if json_load and any(not (keyword.arg in {"indent", "sort_keys", "ensure_ascii"}
@@ -1801,7 +1805,7 @@ def _python_read_targets(source: str, *, pretty: bool = False, argv: tuple[str, 
                     keyword.arg not in {"indent", "width", "depth", "compact", "sort_dicts"}
                     or not isinstance(keyword.value, ast.Constant) for keyword in node.keywords)):
                 return []
-            if not json_load and not pretty_print and not hashing and not formatting and node.func.attr not in (
+            if not json_load and not pretty_print and not hashing and not formatting and not regex_sub and node.func.attr not in (
                     {"keys", "items", "values", "get", "lower"} if pretty else
                     {"keys", "items", "values", "get", "find", "replace", "splitlines"}):
                 return []
@@ -1823,16 +1827,24 @@ def _pretty_packet_reads(trace: dict, root: Path | None) -> dict[str, dict]:
             continue
         try:
             args = operations[0][1]
-            tokens = shlex.split(args.get("cmd", ""))
-            if (len(tokens) != 3 or tokens[1] != "-c" or tokens[0] != "python3" and
-                    (not Path(tokens[0]).is_absolute() or Path(tokens[0]).resolve() != Path(sys.executable).resolve())):
-                continue
-            targets = _python_read_targets(tokens[2], pretty=True)
-            if len(targets) != 1:
-                continue
-            path = Path(targets[0])
-            path = path if path.is_absolute() else Path(args.get("workdir", item_root(root).parent.parent)) / path
-            if path.is_symlink() or path.resolve() != root / "finalization_packet.json":
+            command = args.get("cmd", "")
+            tokens = shlex.split(command)
+            targets = []
+            if (len(tokens) == 3 and tokens[1] == "-c" and (tokens[0] == "python3" or
+                    Path(tokens[0]).is_absolute() and Path(tokens[0]).resolve() == Path(sys.executable).resolve())):
+                targets = _python_read_targets(tokens[2], pretty=True)
+            if not targets:
+                segment = _dispatch_segment(command, limit=100000)
+                targets = [segment[0]] if segment else _read_targets(command, include_json=True)
+                if not segment and len(targets) < 2:
+                    continue
+            cwd = Path(args.get("workdir", item_root(root).parent.parent))
+            paths = [Path(target) if Path(target).is_absolute() else cwd / target for target in targets]
+            path = root / "finalization_packet.json"
+            package = Path(json.loads((root / "role_bindings.json").read_text())["framework_package"]["root"]).resolve()
+            if (not paths or path.is_symlink() or path.resolve() not in {p.resolve() for p in paths}
+                    or any(p.is_symlink() or not p.is_file() or
+                           p.resolve() != path.resolve() and not p.resolve().is_relative_to(package) for p in paths)):
                 continue
             reentry = json.loads(path.read_text()).get("reentry")
             if isinstance(reentry, dict) and isinstance(reentry.get("Prior artifacts"), str):
@@ -1844,6 +1856,19 @@ def _pretty_packet_reads(trace: dict, root: Path | None) -> dict[str, dict]:
 
 def _without_pretty_reentry_reference(text: str, expected: dict) -> str:
     """Mask only the archive-pointer value in a matching current reentry dictionary."""
+    for match in re.finditer(r'"reentry"\s*:\s*(\{)', text):
+        try:
+            value, length = json.JSONDecoder().raw_decode(text[match.start(1):])
+            if value != expected:
+                continue
+            end = match.start(1) + length
+            fragment = text[match.start(1):end]
+            reference = json.dumps(expected["Prior artifacts"], ensure_ascii=False)
+            fragment = re.sub(r'("Prior artifacts"\s*:\s*)' + re.escape(reference),
+                              r'\1"[current packet archive reference]"', fragment, count=1)
+            return text[:match.start(1)] + fragment + text[end:]
+        except (ValueError, TypeError, KeyError):
+            continue
     stack, replacements = [], []
     lines = text.splitlines(keepends=True)
     offsets = [0]
@@ -3096,10 +3121,14 @@ def _without_comparison_literals(text: str, row: dict, root: Path) -> str:
             for node in ast.walk(tree):
                 values = ([node.left, *node.comparators] if isinstance(node, ast.Compare) else
                           node.args[:1] if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+                          and isinstance(node.func.value, ast.Name) and node.func.value.id == "re"
+                          and node.func.attr == "sub" else
+                          node.args[:1] if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
                           and node.func.attr in {"find", "replace"} else [])
                 for value in values:
                     if (isinstance(value, ast.Constant) and isinstance(value.value, str)
-                            and any(pattern.search(value.value) for _, pattern in FORBIDDEN_CONTEXT_PATTERNS)):
+                            and (THOUGHT_PATH.search(value.value)
+                                 or any(pattern.search(value.value) for _, pattern in FORBIDDEN_CONTEXT_PATTERNS))):
                         value.value = "[comparison data]"
                         changed = True
             if changed:
