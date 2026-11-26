@@ -1136,6 +1136,27 @@ def _literal_argument(node: ast.AST, constants: dict[str, str] | None = None):
     raise ValueError("nonliteral tool argument")
 
 
+def _expand_literal_shorthand(source: str, constants: dict[str, str]) -> str:
+    tokens = [token for token in tokenize.generate_tokens(io.StringIO(source).readline)
+              if token.type not in {tokenize.NL, tokenize.NEWLINE, tokenize.INDENT, tokenize.DEDENT,
+                                    tokenize.ENDMARKER}]
+    lines = source.splitlines(keepends=True)
+    positions = []
+    fstring_depth = 0
+    for previous, token, following in zip(tokens, tokens[1:], tokens[2:]):
+        if token.type == getattr(tokenize, "FSTRING_START", -1):
+            fstring_depth += 1
+        elif token.type == getattr(tokenize, "FSTRING_END", -1):
+            fstring_depth -= 1
+        if (not fstring_depth and previous.string in {"{", ","} and token.type == tokenize.NAME
+                and token.string in constants
+                and following.string in {",", "}"}):
+            positions.append((sum(map(len, lines[:token.start[0] - 1])) + token.start[1], token.string))
+    for position, name in reversed(positions):
+        source = source[:position] + name + ":" + source[position:]
+    return source
+
+
 def _literal_templates(source: str) -> str:
     """Translate unescaped JS templates into restricted Python string ASTs, without execution."""
     if "`" not in source:
@@ -1507,8 +1528,9 @@ def _tool_operations(row: dict) -> list[tuple[str, dict]]:
                 begin, finish = tokens[start].start, tokens[index - 1].start
                 offsets = [sum(map(len, lines[:line - 1])) + column for line, column in (begin, finish)]
                 argument = _literal_templates(source[offsets[0]:offsets[1]])
-                value = _literal_argument(ast.parse(argument, mode="eval").body,
-                                          constants if brace_depth == 0 else {})
+                bindings = constants if brace_depth == 0 else {}
+                argument = _expand_literal_shorthand(argument, bindings)
+                value = _literal_argument(ast.parse(argument, mode="eval").body, bindings)
                 if name == "apply_patch" and isinstance(value, str):
                     value = {"patch": value}
                 if not isinstance(value, dict):

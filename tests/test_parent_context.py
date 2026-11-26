@@ -2150,6 +2150,20 @@ class ParentContext(unittest.TestCase):
             self.rows[-1]["payload"]["input"] = source
             self.assertIn("parent_tool_arguments_unavailable", self.audit()["errors"])
 
+    def test_shorthand_properties_require_known_literal_constants(self):
+        from scripts.runtime_checks import _tool_operations
+        source = ('const cmd="cat /repo/file"; const r=await tools.exec_command({cmd,login:false});')
+        row = {"type": "custom_tool_call", "name": "exec", "input": source}
+        self.assertEqual(_tool_operations(row), [("exec_command", {"cmd": "cat /repo/file", "login": False})])
+        for invalid in (source.replace('const cmd=', 'let cmd='),
+                        source.replace('{cmd,', '{unknown,'),
+                        source.replace('const r=', 'cmd=resolve(); const r=')):
+            self.assertEqual(_tool_operations({**row, "input": invalid}), [])
+        self.rows.append({"type": "response_item", "timestamp": "2026-10-01T00:00:02Z", "payload": row})
+        self.assertEqual(self.audit()["status"], "passed")
+        self.rows[-1]["payload"]["input"] = source.replace('/repo/file', '/repo/.codex/sessions/old.jsonl')
+        self.assertIn('forbidden_context_reference:session_log', self.audit()['errors'])
+
     def test_immediate_literal_array_join_resolves_without_executing_javascript(self):
         from scripts.runtime_checks import _tool_operations
         source = ('const script="/package/scripts/guard.py";\n'
