@@ -615,6 +615,8 @@ to report-bearing comments; collect those under the TechOps playbook's evidence 
    Give Documenter the staged packet and accepted worker outputs. Raw accepted or rejected audit traces are
    Coordinator inputs. Give Documenter the needed facts from verified evidence and use the packet's audit rows
    for the handoff. This also applies to a corrected or recovered assignment.
+   If an existing run's pinned worker packet lacks auditable-read guidance, include in the typed objective: use literal
+   tool arguments without command-array loops; read current-run metadata separately and avoid truncated output.
    An allowed guard prepares an activation; it does not start a worker. Wait for or report a worker as active only
    after a successful spawn or follow-up dispatch, using its returned handle. If new input arrives between the guard
    and dispatch, reconcile the assignment and run the guard again before dispatch; do not wait for an unstarted worker.
@@ -937,7 +939,9 @@ to report-bearing comments; collect those under the TechOps playbook's evidence 
    If clean isolation requires a fresh worker, use the complete corrected-activation command above, then launch
    its emitted `activation_message` with a new handle. A separate transition check does not authorize that launch.
    Inspect `audit.context_violations` for the exact offending operation and path before attributing a context failure;
-   a repository instruction file or a product directory containing the word archive is not historical evidence.
+   print only the audit label and trace index when inspecting a rejected trace, then inspect the associated operation
+   without printing raw trace output or private locators into the Coordinator's context.
+   A repository instruction file or a product directory containing the word archive is not historical evidence.
    Describe restricted sources by their audit label and current-run provenance in repair instructions; do not copy a
    private session or memory locator into an assignment or diagnostic command. A locator in framework metadata is not
    proof that its target was opened; verify the paired operation before deciding whether isolation is required.

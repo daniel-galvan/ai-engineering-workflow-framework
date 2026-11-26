@@ -79,6 +79,8 @@ class ActivationDelivery(unittest.TestCase):
                     self.assertIn("Do not check the artifact root or its .thoughts parent for AGENTS.md", policy)
                     self.assertIn("Do not recursively search parent directory trees", policy)
                     self.assertIn("Run filename discovery in a separate tool result from content reads or searches", policy)
+                    self.assertIn("Keep nested tool calls individually auditable", policy)
+                    self.assertIn("Read current-run metadata separately from other files", policy)
                     self.assertIn("do not search unassigned runs/ archives", policy)
                     self.assertIn(policy, runtime.activation_message(packet, {"objective": "Inspect assigned source"}))
 

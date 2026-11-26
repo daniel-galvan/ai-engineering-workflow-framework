@@ -2222,7 +2222,7 @@ def _read_output_prefixes(trace: dict, assigned: list[str], root: Path | None) -
                 cwd = Path(workdir or item_root(root).parent.parent)
                 resolved = [Path(target) if Path(target).is_absolute() else cwd / target for target in targets]
                 metadata.extend(path for path in resolved if path.parent.resolve() == root
-                                and path.name in {"role_bindings.json", "finalization_packet.json"})
+                                and path.name in {"role_bindings.json", "finalization_packet.json", "runtime_dispatches.json"})
                 receipts = root / "activation_receipts.json"
                 instructions = json.loads(receipts.read_text()) if receipts.is_file() else {}
                 allowed_instructions = _allowed_instruction_paths(root, assigned)

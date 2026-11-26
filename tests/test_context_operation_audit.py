@@ -831,6 +831,20 @@ class ContextOperationAudit(unittest.TestCase):
         ledger_path.write_text(json.dumps({"events": [event]}))
         self.assertEqual(runtime.observed_dispatch_binding(trace, self.root), {})
 
+    def test_current_dispatch_metadata_does_not_authorize_session_reads(self):
+        ledger = self.root / "runtime_dispatches.json"
+        session = "/Users/example/.codex/sessions/current.jsonl"
+        ledger.write_text(json.dumps({"provider_session": session}))
+        trace = self.instruction_read_trace((str(ledger),))
+        source = 'const r = await tools.exec_command(' + json.dumps({"cmd": "cat " + str(ledger)}) + '); text(r.output);'
+        trace["tool_trace"].extend(self.paired(source, ledger.read_text()))
+        self.assertEqual(runtime.context_trace_errors(trace), [])
+        trace["tool_trace"][-1]["output"] += " /Users/example/.codex/sessions/other.jsonl"
+        self.assertIn("forbidden_context_reference:session_log", runtime.context_trace_errors(trace))
+        trace["tool_trace"][-1]["output"] = ledger.read_text()
+        trace["tool_trace"][-2]["input"] += '; await tools.exec_command({cmd:"cat ' + session + '"});'
+        self.assertIn("forbidden_context_reference:session_log", runtime.context_trace_errors(trace))
+
     def test_parallel_current_metadata_reads_do_not_authorize_session_reads(self):
         bindings_path = self.root / "role_bindings.json"
         bindings = json.loads(bindings_path.read_text())

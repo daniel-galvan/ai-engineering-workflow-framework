@@ -99,6 +99,7 @@ class PlanningRecovery(unittest.TestCase):
             context = packets['current_state_investigator']
             self.assertIn('Source checkout row', context['repository_instructions'])
             self.assertIn('source_read_only_baseline is a source-tree fingerprint', context['repository_instructions'])
+            self.assertIn('Keep nested tool calls individually auditable', context['repository_instructions'])
             self.assertIn('plus asset_manifest (inventory object)', context['worker_contract']['result_instructions'])
             impact = packets['dependency_analyst']['worker_contract']
             self.assertIn('primary code scope', impact['instructions'])

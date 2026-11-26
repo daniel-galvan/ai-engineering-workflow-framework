@@ -623,7 +623,10 @@ def _write_activation_packets(
                 "Absence is not a blocker; never add a nonexistent instruction file to required input_paths. "
                 "Do not recursively search parent directory trees, the home directory, or unrelated repositories. "
                 "Run filename discovery in a separate tool result from content reads or searches so its output can be "
-                "audited as names only. Use exact assigned artifact paths; do not search unassigned runs/ archives."
+                "audited as names only. Use exact assigned artifact paths; do not search unassigned runs/ archives. "
+                "Keep nested tool calls individually auditable: use literal arguments at each call site, not command "
+                "arrays, loops or map callbacks. Read current-run metadata separately from other files and avoid "
+                "truncated output; do not open session-log or memory paths mentioned in metadata."
             ),
             "worker_contract": contract_by_agent.get(agent),
             "developer_instructions": developer_instructions.strip() + (
