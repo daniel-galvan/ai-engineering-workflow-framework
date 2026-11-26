@@ -373,12 +373,16 @@ def validate_asset_manifest(
             and asset["review_method"] not in {"visual_inspection", "rendered_read"}
         ):
             errors.append(f"image asset {asset_id} requires visual_inspection or rendered_read")
-        if asset["availability"] == "available" and asset["review_status"] not in {"consumed", "reviewed_not_relevant"}:
+        unresolved_review = (status == "awaiting_input" and asset["availability"] == "available"
+                             and asset["review_status"] == "not_reviewed")
+        if unresolved_review and asset["used_by"]:
+            errors.append(f"unreviewed asset {asset_id} cannot be marked used")
+        if asset["availability"] == "available" and asset["review_status"] not in {"consumed", "reviewed_not_relevant"} and not unresolved_review:
             errors.append(f"available asset {asset_id} is not reviewed")
         if asset["relevance"] == "material":
-            if asset["review_status"] != "consumed":
+            if asset["review_status"] != "consumed" and not unresolved_review:
                 errors.append(f"material asset {asset_id} must be consumed")
-            if require_material_linkage and not set(asset["used_by"]) & {"feature-design", "planning-review"}:
+            if require_material_linkage and not unresolved_review and not set(asset["used_by"]) & {"feature-design", "planning-review"}:
                 errors.append(f"material asset {asset_id} must reach feature-design or planning-review")
             if not asset["evidence_refs"]:
                 errors.append(f"material asset {asset_id} requires evidence_refs")
@@ -465,7 +469,8 @@ def validate_asset_manifest(
             missing = sorted(set(asset["evidence_refs"]) - expected_evidence)
             if missing:
                 errors.append(f"asset {asset['asset_id']} references missing evidence: " + ", ".join(missing))
-        if require_material_linkage and asset["relevance"] == "material" and not set(asset["evidence_refs"]) & claim_evidence:
+        if (require_material_linkage and asset["relevance"] == "material" and asset["review_status"] == "consumed"
+                and not set(asset["evidence_refs"]) & claim_evidence):
             errors.append(f"material asset {asset['asset_id']} is not linked from a claim")
 
     unresolved_sources = [source["source_id"] for source in sources if source["discovery_status"] not in {"complete", "empty"}]
@@ -586,13 +591,16 @@ def link_design_assets(manifest: dict, design_text: str, packet: dict) -> dict:
     errors = asset_plan_errors(design_text, manifest)
     candidate = copy.deepcopy(manifest)
     for asset in candidate["assets"]:
-        if asset.get("relevance") == "material":
+        if asset.get("relevance") == "material" and asset.get("review_status") == "consumed":
             asset["used_by"] = list(dict.fromkeys([*asset.get("used_by", []), "feature-design"]))
-    candidate["gate"]["all_material_assets_linked"] = True
+    candidate["gate"]["all_material_assets_linked"] = all(
+        asset.get("relevance") != "material" or asset.get("review_status") == "consumed"
+        for asset in candidate["assets"])
     errors.extend(validate_asset_manifest(candidate, work_item=packet["work_item"]["ID"],
         expected_evidence_ids={row["Evidence ID"] for row in packet["evidence"]},
         material_claim_evidence_ids={ref for row in packet["claims"]
-            for ref in re.findall(r"\bE-[A-Za-z0-9_-]+\b", row.get("Evidence refs", ""))}, require_passed=True))
+            for ref in re.findall(r"\bE-[A-Za-z0-9_-]+\b", row.get("Evidence refs", ""))},
+        require_passed=candidate.get("status") == "passed"))
     if errors:
         raise ValueError("design_asset_consumption_invalid:" + ";".join(errors))
     return candidate
@@ -608,11 +616,20 @@ def asset_gate_errors(manifest_path: Path, inputs_path: Path, work_item: str) ->
         }
     except (OSError, ValueError, KeyError, TypeError) as error:
         return [f"asset gate input unavailable or invalid: {error}"]
-    return validate_asset_manifest(
+    errors = validate_asset_manifest(
         manifest, work_item=work_item, expected_input_ids=inputs,
-        expected_inputs=inputs, require_jira_source=True, require_passed=True,
+        expected_inputs=inputs, require_jira_source=True,
         require_material_linkage=False,
     )
+    if errors:
+        return errors
+    if manifest.get("status") == "awaiting_input":
+        gate = manifest.get("gate")
+        if (not isinstance(gate, dict) or gate.get("blocking_source_ids") or any(
+                asset.get("availability") != "available" for asset in manifest.get("assets", [])
+                if isinstance(asset, dict))):
+            errors.append("Feature Delivery asset inventory is incomplete")
+    return errors
 
 
 def record_asset_gate_failure(manifest_path: Path, work_item: str, errors: list[str]) -> Path:

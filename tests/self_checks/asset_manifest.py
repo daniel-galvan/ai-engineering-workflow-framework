@@ -115,6 +115,15 @@ def self_test() -> None:
             "relevance": "material", "review_status": "consumed", "used_by": ["feature-context"],
         })
         material["gate"]["all_material_assets_linked"] = False
+        unread = json.loads(json.dumps(material))
+        unread["status"] = "awaiting_input"
+        unread["assets"][1].update({"review_status": "not_reviewed", "used_by": [],
+                                    "observation": "Could not decode the file.",
+                                    "disposition": "Review remains necessary; content is unknown."})
+        unread["gate"].update({"all_available_assets_reviewed": False,
+                               "reviewed_before_plan": False, "unresolved_asset_ids": ["ASSET-002"]})
+        assert validate_asset_manifest(unread, require_material_linkage=False) == []
+        assert validate_asset_manifest(unread, require_passed=True, require_material_linkage=False)
         assert validate_asset_manifest(
             material, work_item="EXAMPLE-1", expected_input_ids=inputs, expected_inputs=inputs,
             require_jira_source=True, require_passed=True, require_material_linkage=False,
@@ -220,6 +229,10 @@ def self_test() -> None:
         assert linked["assets"][0] == pending["assets"][0]
         assert linked["assets"][1]["used_by"] == ["feature-context", "feature-design"]
         assert link_design_assets(linked, baseline, packet) == linked
+        unread_baseline = baseline.replace("Prior note describes the behavior.", "File could not be reviewed.")
+        unread_linked = link_design_assets(unread, unread_baseline, packet)
+        assert unread_linked["assets"][1]["used_by"] == []
+        assert unread_linked["gate"]["all_material_assets_linked"] is False
         for text in ("No asset review", baseline.replace("E-FOLDER-001", "E-OTHER-001")):
             try:
                 link_design_assets(pending, text, packet)
@@ -260,6 +273,13 @@ def self_test() -> None:
             assert asset_gate_errors(manifest_path, inputs_path, "EXAMPLE-1") == []
             manifest_path.write_text(json.dumps(material))
             assert asset_gate_errors(manifest_path, inputs_path, "EXAMPLE-1") == []
+            manifest_path.write_text(json.dumps(unread))
+            assert asset_gate_errors(manifest_path, inputs_path, "EXAMPLE-1") == []
+            unread_used = json.loads(json.dumps(unread))
+            unread_used["assets"][1]["used_by"] = ["feature-design"]
+            assert any("cannot be marked used" in error for error in validate_asset_manifest(unread_used))
+            manifest_path.write_text(json.dumps(blocked))
+            assert asset_gate_errors(manifest_path, inputs_path, "EXAMPLE-1")
             incomplete = json.loads(json.dumps(manifest))
             incomplete["status"] = "complete"
             manifest_path.write_text(json.dumps(incomplete))

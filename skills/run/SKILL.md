@@ -548,6 +548,9 @@ to report-bearing comments; collect those under the TechOps playbook's evidence 
    nonzero exit, return the exact errors to the same context worker for at most one correction and validate its new
    staged manifest. Once the gate passes, merge that response and publish the canonical manifest. Start dependent
    workers only when the context outcome is complete; if it remains blocked, report the blocker instead.
+   A complete inventory may include an available `not_reviewed` asset with `awaiting_input`: continue independent
+   planning and report the limitation in the final handoff. Keep the plan unready until required evidence is reviewed.
+   For video assets, assign a viewer or available `ffmpeg` frame extraction and visual inspection; record coverage.
    This first gate accepts reviewed `material` assets before feature design exists, with
    `all_material_assets_linked: false`; do not reclassify them as `non_material` to clear the gate. After design, the
    terminal validator still requires design/review and claim links for every material asset. If the gate still fails,

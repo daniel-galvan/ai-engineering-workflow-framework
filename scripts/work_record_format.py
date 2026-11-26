@@ -353,6 +353,16 @@ def render_handoff(packet: dict[str, object]) -> str:
     risks = [value for value in risks if not re.fullmatch(
         r"See (?:normalized_evidence\.md(?: and Fix Design checks remaining)?|blocking_unknowns and clarification_brief)"
         r"(?:; provider trace audit passed)?", value, re.I)]
+    asset_path = root / ASSET_MANIFEST_FILENAME
+    if ("feature_delivery" in str(packet["identity"].get("Playbook / version", ""))
+            and asset_path.is_file()):
+        try:
+            manifest = json.loads(asset_path.read_text())
+            for asset in manifest["assets"]:
+                if asset["review_status"] == "not_reviewed":
+                    risks.append(f"Not reviewed: {asset['name']} ({asset['asset_id']}): {asset['observation']}")
+        except (OSError, ValueError, TypeError, KeyError):
+            risks.append("Asset inventory could not be read; its limitations are unverified.")
     if packet["identity"].get("State") == "awaiting_input":
         risks.insert(0, "Unresolved evidence or decisions in Next action still limit the requested outcome.")
     risk = "; ".join(dict.fromkeys(" ".join(value.split()) for value in risks)) or (

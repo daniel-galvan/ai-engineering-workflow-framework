@@ -25,6 +25,14 @@ from tests import test_packaged_lifecycle as packaging
 
 
 class PlanningCommandPath(unittest.TestCase):
+    def test_feature_unreviewed_asset_continues_and_is_reported(self):
+        self.planning_path("feature_delivery", plan_action="create_draft", unreviewed_asset=True)
+        fresh = self.planning_outcome
+        self.assertEqual(fresh["state"], "awaiting_input")
+        self.planning_path("feature_delivery", plan_action="create_draft", unreviewed_asset=True,
+                           planning_recovery=True)
+        self.assertEqual(self.planning_outcome, fresh)
+
     def test_techops_ready_plan_through_actual_shipped_commands(self):
         self.planning_path("techops_issue_remediation", invalid_parent_batch=True)
         fresh = self.planning_outcome
@@ -152,7 +160,7 @@ class PlanningCommandPath(unittest.TestCase):
                       recover_context_block=False, missing_mapping=False, start_next_run=False,
                       parallel_integration=False, planning_recovery=False, plan_action="create", invalid_parent_batch=False,
                       rejected_handoff=False, unverified_handoff_dispatch=False, shared_layout=False,
-                      observed_progress=False):
+                      observed_progress=False, unreviewed_asset=False):
         with tempfile.TemporaryDirectory() as directory, ExitStack() as environment:
             package = packaging.PackagedLifecycle().package(directory)
             repository = Path(directory) / "repository"
@@ -671,13 +679,22 @@ class PlanningCommandPath(unittest.TestCase):
                             "gate": {"inventory_complete": True, "all_assets_accounted_for": True,
                                 "all_available_assets_reviewed": True, "all_material_assets_linked": False,
                                 "reviewed_before_plan": True, "unresolved_asset_ids": [], "blocking_source_ids": []}}
+                        if unreviewed_asset:
+                            response_manifest["status"] = "awaiting_input"
+                            response_manifest["assets"][0].update(review_status="not_reviewed", used_by=[],
+                                observation="The attachment could not be reviewed.",
+                                disposition="Verify its content before implementation.")
+                            response_manifest["gate"].update(all_available_assets_reviewed=False,
+                                reviewed_before_plan=False, unresolved_asset_ids=["ASSET-001"])
                     response = {"output": "# Current counter planning\n" + evidence["Summary"] + "\n",
                                 "result": result}
                     if playbook == "feature_delivery" and role == "solution_architect":
                         response["output"] += ("\n## Asset Baseline\n\nasset_manifest.json\n\n"
                             "| Asset ID | Evidence refs | Observation | Planning consequence |\n"
                             "| --- | --- | --- | --- |\n"
-                            "| ASSET-001 | E-FC-001 | Counter must increment | Correct the existing numeric operator |\n")
+                            "| ASSET-001 | E-FC-001 | " +
+                            ("The attachment could not be reviewed" if unreviewed_asset else "Counter must increment") +
+                            " | Correct the existing numeric operator |\n")
                         invalid = {**response, "output": "Design lacks per-asset consumption evidence"}
                         rejected = command("prepare_worker_response.py", "--packet", packet_path,
                             "--agent", role, "--response-stdin", stdin=json.dumps(invalid), expected=2)
@@ -696,6 +713,7 @@ class PlanningCommandPath(unittest.TestCase):
                         blocked_inventory["sources"][0].update(discovery_status="unavailable", asset_ids=[],
                                                        limitation="Asset source is temporarily unavailable")
                         blocked_inventory["gate"].update(inventory_complete=False, all_material_assets_linked=True,
+                                                 all_available_assets_reviewed=True, unresolved_asset_ids=[],
                                                  blocking_source_ids=["SRC-JIRA"])
                         preview = command("prepare_worker_response.py", "--packet", packet_path,
                             "--agent", role, "--response-stdin", stdin=json.dumps(blocked))
@@ -705,10 +723,11 @@ class PlanningCommandPath(unittest.TestCase):
                         command("asset_manifest.py", "--validate", staged_inventory, "--run-inputs",
                                 root / "run_inputs.json", "--work-item", "DEMO-1", expected=2)
                         self.assertFalse(json.loads(packet_path.read_text())["worker_results"])
-                        invalid = {**response, "asset_manifest": {**response_manifest, "status": "awaiting_input"}}
-                        rejected = command("prepare_worker_response.py", "--packet", packet_path,
-                            "--agent", role, "--response-stdin", stdin=json.dumps(invalid), expected=2)
-                        self.assertIn("awaiting_input requires an unresolved source or asset", rejected)
+                        if not unreviewed_asset:
+                            invalid = {**response, "asset_manifest": {**response_manifest, "status": "awaiting_input"}}
+                            rejected = command("prepare_worker_response.py", "--packet", packet_path,
+                                "--agent", role, "--response-stdin", stdin=json.dumps(invalid), expected=2)
+                            self.assertIn("awaiting_input requires an unresolved source or asset", rejected)
                         preview = command("prepare_worker_response.py", "--packet", packet_path,
                             "--agent", role, "--response-stdin", stdin=json.dumps(response))
                         self.assertEqual(json.loads(preview), response)
@@ -1027,6 +1046,8 @@ class PlanningCommandPath(unittest.TestCase):
             response = root / "handoff_response.md"
             emitted = command("finalize_work_record.py", "--packet", packet_path, "--publish-response", response)
             self.assertEqual(emitted.encode(), response.read_bytes())
+            if unreviewed_asset:
+                self.assertIn("Not reviewed: requirements.txt (ASSET-001): The attachment could not be reviewed.", emitted)
             self.assertEqual(json.loads((root / "handoff_delivery.json").read_text())["status"], "verified")
             plan = root / "implementation_plan.md"
             if plan.is_file():
@@ -1627,8 +1648,9 @@ class PlanningCommandPath(unittest.TestCase):
                 self.assertEqual(hashlib.sha256(result_path.read_bytes()).hexdigest(), digest)
             if initial_assets is not None:
                 expected_assets = json.loads(json.dumps(initial_assets))
-                expected_assets["assets"][0]["used_by"].append("feature-design")
-                expected_assets["gate"]["all_material_assets_linked"] = True
+                if not unreviewed_asset:
+                    expected_assets["assets"][0]["used_by"].append("feature-design")
+                    expected_assets["gate"]["all_material_assets_linked"] = True
                 self.assertEqual(json.loads((root / "asset_manifest.json").read_text()), expected_assets)
             for rejected, original in rejected_traces.items():
                 self.assertEqual(rejected.read_bytes(), original)

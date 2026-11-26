@@ -42,6 +42,10 @@ The execution repository determines the durable artifact location:
 Additional repositories, evidence folders, screenshots, logs, and payloads are inputs to the run; they are not artifact
 roots.
 
+For video attachments, install `ffmpeg` on the execution host and make it available on `PATH` (on macOS with
+Homebrew: `brew install ffmpeg`). Workers can extract frames for visual inspection; unavailable video review is
+reported as a limitation rather than silently treated as reviewed.
+
 <a id="optional-codex-launcher-plugin"></a>
 
 ## Codex launcher plugin

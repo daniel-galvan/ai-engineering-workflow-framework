@@ -13,6 +13,16 @@ from scripts import finalize_work_record as finalizer
 
 
 class CompactWorkRecord(unittest.TestCase):
+    def test_handoff_discloses_unreviewed_assets(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            packet = self.packet(root, "feature_delivery")
+            (root / "asset_manifest.json").write_text(json.dumps({"assets": [{
+                "asset_id": "ASSET-001", "name": "recording.mp4", "review_status": "not_reviewed",
+                "observation": "The video decoder failed."}]}))
+            self.assertIn("Not reviewed: recording.mp4 (ASSET-001): The video decoder failed.",
+                          finalizer.render_handoff(packet))
+
     def packet(self, root, playbook="sentry_issue_remediation"):
         def populate(value):
             if isinstance(value, dict):

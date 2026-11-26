@@ -116,13 +116,15 @@ assets must reach `feature-design` (or `planning-review` in `deep`), influence e
 selected terminal artifact. A Jira description mentioning screenshots does not prove that attachments were retrieved
 or reviewed.
 
-The pre-fanout command checks source inventory and asset review, not future design or claim links. A reviewed material
-asset may pass this first gate with `all_material_assets_linked: false`; keep its relevance `material` and its evidence
-references. Feature Design includes each material asset in its `Asset Baseline` table with evidence, observation, and
-planning consequence. For a complete design, its validated merger records `used_by` and the linkage gate from
-that evidence; the Coordinator does not edit those fields manually. Terminal
-finalization then requires the material asset's design/review link and a claim backed by its evidence. Never relabel a
-material asset `non_material` merely to pass the early gate.
+The pre-fanout command checks source inventory and asset review, not future design or claim links. If an available
+asset cannot be reviewed, record `not_reviewed`, its limitation and `awaiting_input`, then continue independent
+planning. Report the unreviewed asset and its effect in the final handoff; do not claim its content was consumed. A
+reviewed material asset may pass this first gate with `all_material_assets_linked: false`; keep its relevance and
+evidence references. Feature Design includes each material asset in its `Asset Baseline` table with evidence,
+observation, and planning consequence. For a complete design, its validated merger records `used_by` and the linkage
+gate from that evidence; the Coordinator does not edit those fields manually. Terminal
+finalization then requires each reviewed material asset's design/review link and a claim backed by its evidence. Never
+relabel a material asset `non_material` merely to pass the early gate.
 Before merging feature-context, validate the staged asset manifest identified in its worker trace. When a blocked
 inventory or a missing context-owned check can be resolved, keep the original response as history and ask the owner
 to update the full response, including findings that changed. Merge the corrected response and require a complete
@@ -517,7 +519,7 @@ When created, the plan must include:
 | Gate | Pass condition |
 | --- | --- |
 | Context recovered | Jira sources, conflicts, assumptions, and unknowns are recorded. |
-| Asset inventory passed | Jira attachments and every declared asset source are enumerated; every available asset is reviewed and dispositioned before downstream workers start. |
+| Asset inventory passed | Jira attachments and every declared asset source are enumerated; unreviewed available assets and their limitations are recorded before downstream workers start. |
 | Material linkage confirmed | Before terminal handoff, every material asset reaches design or planning review, links to a claim, and appears in the selected terminal artifact. |
 | Clarification framed | When needed, bounded discovery, feasible options, recommendation, and the smallest decision request are recorded. |
 | Planning context sufficient | Outcome, affected surface, and observable acceptance conditions are supported. |

@@ -155,6 +155,8 @@ For Feature Delivery, read Jira attachment history explicitly and enumerate ever
 Folder inventories include hidden entries and symlinks. Review available visual assets directly, record their
 observations and relevance, and mark retrieval or review limitations as explicit unknowns; do not infer empty or
 non-material status.
+For video, use an available video viewer or `ffmpeg` to extract representative frames into the active artifact root,
+then inspect them. State what was viewed and any coverage limits. If neither works, preserve the video as unreviewed.
 
 ---
 
