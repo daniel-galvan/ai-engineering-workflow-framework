@@ -23,6 +23,9 @@ class EngineeringGuidance(unittest.TestCase):
             self.assertEqual(result["availability"], "unavailable")
             self.assertTrue(result["Status"].startswith("Unavailable"))
             self.assertEqual(result["Reported status"], "Readable; checked")
+            row["availability"] = "unavailable"
+            reused = validate_manifest({"inputs": [row]}, explicit=True)["inputs"][0]
+            self.assertEqual(reused, result)
             row["Source or path"] = str(actual)
             result = validate_manifest({"inputs": [row]}, explicit=True)["inputs"][0]
             self.assertEqual(result["availability"], "available")

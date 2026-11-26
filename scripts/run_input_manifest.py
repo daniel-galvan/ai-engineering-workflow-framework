@@ -305,8 +305,7 @@ def _normalize_input(row: object, index: int) -> dict[str, object]:
                     raise ValueError(f"run_input_manifest_hash_mismatch:{input_id}")
                 digests[str(path)] = digest
         normalized["availability"] = "available" if all(path.exists() for path in paths) else "unavailable"
-        if ("availability" not in row and normalized["availability"] == "unavailable"
-                and re.match(r"(?i)^readable\b", normalized["Status"])):
+        if normalized["availability"] == "unavailable" and re.match(r"(?i)^readable\b", normalized["Status"]):
             normalized["Reported status"] = normalized["Status"]
             normalized["Status"] = "Unavailable; the recorded local path could not be found"
         if len(paths) == 1:

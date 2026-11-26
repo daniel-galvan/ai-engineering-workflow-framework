@@ -39,6 +39,9 @@ invocation: run package preflight first, then the required status projection, be
    (`Path(active_SKILL.md).parents[2]`); do not open or search a user-supplied cache path. A versioned path in the
    prompt is only a declared identity to compare, never an instruction to `sed`, `find`, `rg`, or search another cache
    version. Do not ask the user for a framework checkout path.
+   If the active skill's package is no longer available, stop before preparation. Ask the user to start a new task and
+   invoke the installed skill again; carry forward the work-item and any already granted approval. Do not silently
+   replace the missing package or change an active run's binding.
 2. Invocation gate: do not begin with repository discovery, status checks, `AGENTS.md`, or playbook reads.
    Use chat commentary for progress; run preflight in a standalone literal tool call before any summary-tool lookup.
    If the host has not already provided this active skill's contents, read only the active installed `SKILL.md`.
