@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import re
 import shlex
 import shutil
@@ -2367,7 +2368,42 @@ def _verify_ready_planning(artifact_root: Path, packet: dict, closure: dict, pla
         if bindings.get("run_id") != packet["identity"]["Run ID"]:
             raise ValueError("run_id_mismatch")
         producer_root = Path(bindings["framework_package"]["root"])
-        verify_recovery_record(packet_path, record, packet, closure, producer_root)
+        with tempfile.TemporaryDirectory(prefix="workflow-planning-package-") as workspace:
+            if not producer_root.exists():
+                revision = re.fullmatch(r"([0-9a-fA-F]{40}) / Clean",
+                                        packet["identity"].get("Framework commit / status", ""))
+                if not revision:
+                    raise ValueError("original_package_revision_unverified")
+                try:
+                    from provider_runtime import native_preflight_observed
+                except ModuleNotFoundError:
+                    from scripts.provider_runtime import native_preflight_observed
+                parent = bindings["parent_context"]
+                source = Path(parent["provider_session"])
+                sessions = (Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex") / "sessions").resolve()
+                version = str(packet["identity"]["Plugin package / version"]).partition(" / ")[2]
+                if (source.is_symlink() or not source.resolve().is_relative_to(sessions)
+                        or parent.get("run_id") != bindings["run_id"]
+                        or not native_preflight_observed(source, parent["turn_id"], producer_root.resolve(),
+                                                         revision[1], version)):
+                    raise ValueError("original_package_selection_unverified")
+                with source.open() as stream:
+                    header = json.loads(next(stream, ""))
+                if (header.get("type") != "session_meta"
+                        or header.get("payload", {}).get("id") != parent.get("parent_thread_id")):
+                    raise ValueError("original_package_selection_unverified")
+                producer_root = Path(workspace)
+                for name in (".codex-plugin/plugin.json", f"playbooks/{playbook}.md",
+                             "templates/" + PROMPT_TEMPLATES[playbook]):
+                    content = subprocess.run(["git", "-C", str(ROOT), "show", revision[1] + ":" + name],
+                                             check=True, capture_output=True).stdout
+                    target = producer_root / name
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    target.write_bytes(content)
+            if hashlib.sha256((producer_root / ".codex-plugin/plugin.json").read_bytes()).hexdigest() != \
+                    bindings["framework_package"]["plugin_sha256"]:
+                raise ValueError("original_package_identity_mismatch")
+            verify_recovery_record(packet_path, record, packet, closure, producer_root)
         reference = re.search(r"<!-- workflow-state: (finalization_snapshot\.[0-9a-f]{64}\.json) -->", record.read_text())
         if not reference:
             raise ValueError("published_planning_snapshot_missing")
@@ -2375,7 +2411,7 @@ def _verify_ready_planning(artifact_root: Path, packet: dict, closure: dict, pla
         if terminal["identity"].get("State") != "ready_for_implementation":
             raise ValueError("published_plan_not_ready")
         return terminal
-    except (OSError, ValueError, KeyError, TypeError) as error:
+    except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as error:
         raise ValueError("remediation_requires_validated_plan:" + str(error)) from error
 
 

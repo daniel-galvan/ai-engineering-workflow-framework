@@ -943,6 +943,16 @@ class ActivationDelivery(unittest.TestCase):
             path.write_text(json.dumps(current))
             with self.assertRaisesRegex(ValueError, "authorized_operations_invalid"):
                 prepare.load_manifest(path, explicit=True)
+        row = original["inputs"][0]
+        row.update({"Classification": "execution authorization", "Authority": "User",
+                    "Status": 'Approved; Authorized operations: ["test_run"]'})
+        path.write_text(json.dumps(original))
+        with self.assertRaisesRegex(ValueError, "authorization_incomplete"):
+            prepare.load_manifest(path, explicit=True)
+        row.update({"Status": "Approved", "Authorized operations": ["test_run", "build_run"]})
+        path.write_text(json.dumps(original))
+        self.assertEqual(prepare.load_manifest(path, explicit=True)["inputs"][0]["Authorized operations"],
+                         ["test_run", "build_run"])
 
     def test_explicit_test_permission_does_not_authorize_builds(self):
         authorization = {"Input ID": "AUTH-001", "Classification": "execution authorization",

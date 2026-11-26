@@ -345,6 +345,9 @@ to report-bearing comments; collect those under the TechOps playbook's evidence 
    tests and product builds require a separate input row with `Classification: "execution authorization"`,
    `Authority: "User"`, `Status: "Approved"`, and `Authorized operations: ["test_run"]` or `["build_run"]`,
    only when the user has actually authorized those actions. An explicit prohibition overrides an authorization.
+   Put those operations in the `Authorized operations` array, not the status text. Approval to modify source is recorded
+   through remediation re-entry; `source_write` is not an authorized-operations value. If preparation reports
+   `run_input_manifest_authorization_incomplete`, correct the row from the actual user authorization and retry.
    Do not describe planning as a blanket ban on focused diagnostic tests or assign such a ban to Failure Path or Fix
    Design unless the user imposed it. If a focused test is not useful, record why rather than claiming a user ban.
    A delegated objective cannot grant that authorization. Check executed commands against these constraints before
@@ -466,6 +469,8 @@ to report-bearing comments; collect those under the TechOps playbook's evidence 
    must be reconciled first. The helper preserves prior artifacts and accepted decisions, starts a new remediation
    identity, and snapshots local file inputs. Use those prepared paths in the asset inventory; reconcile newly added
    sources. Later follow-ups in that remediation use only `--continuation` and retain its delivery goal and Run ID.
+   If the completed planning run's package cache was removed, preparation verifies its native preflight and retrieves
+   its original metadata from the recorded clean Git revision. It does not rewrite the prior run's package binding.
    For explicitly authorized TechOps recovery after a supported workflow failure, use the same re-entry flags.
    Reconcile every prior worker against fresh native status evidence. If the failure recorded unverified closure,
    retain that failure and use the collector to obtain a fresh terminal closure before preparation. The helper

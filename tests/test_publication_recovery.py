@@ -11,7 +11,7 @@ from contextlib import ExitStack, redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
-from scripts import finalize_work_record as finalizer
+from scripts import finalize_work_record as finalizer, prepare_run as preparation
 from scripts.runtime_checks import prepared_package_errors
 
 
@@ -194,6 +194,94 @@ class PublicationRecovery(unittest.TestCase):
 
 
 class PublicationRecordProjection(unittest.TestCase):
+    def test_planning_reentry_uses_exact_git_metadata_after_cache_removal(self):
+        for playbook in ("feature_delivery", "techops_issue_remediation"):
+            with self.subTest(playbook=playbook):
+                self.check_planning_reentry_after_cache_removal(playbook)
+
+    def check_planning_reentry_after_cache_removal(self, playbook):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            repo = root / "framework"
+            for name in (".codex-plugin/plugin.json", f"playbooks/{playbook}.md",
+                         "templates/" + preparation.PROMPT_TEMPLATES[playbook]):
+                target = repo / name
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(finalizer.ROOT / name, target)
+            for args in (("init", "-q"), ("add", "."), ("-c", "user.name=Fixture", "-c",
+                         "user.email=fixture@example.invalid", "commit", "-qm", "Package")):
+                subprocess.run(["git", "-C", str(repo), *args], check=True, capture_output=True)
+            revision = subprocess.check_output(["git", "-C", str(repo), "rev-parse", "HEAD"], text=True).strip()
+            plugin_hash = hashlib.sha256((repo / ".codex-plugin/plugin.json").read_bytes()).hexdigest()
+            artifact = root / "run"
+            artifact.mkdir()
+            packet = json.loads(finalizer.PACKET_TEMPLATE.read_text())
+            plugin = json.loads((repo / ".codex-plugin/plugin.json").read_text())
+            packet["identity"].update({"Run ID": "run", "Lifecycle": "planning", "State": "handoff",
+                "Framework commit / status": revision + " / Clean",
+                "Plugin package / version": plugin["name"] + " / " + plugin["version"]})
+            packet["planning_disposition"] = {"plan_readiness": "ready_for_implementation",
+                                              "implementation_plan_action": "create"}
+            packet_path = artifact / "finalization_packet.json"
+            packet_path.write_text(json.dumps(packet))
+            source = root / "codex/sessions/parent.jsonl"
+            source.parent.mkdir(parents=True)
+            original_root = root / "pruned"
+            preflight = {"status": "passed", "framework_root": str(original_root), "framework_revision": revision,
+                         "framework_status": "clean", "plugin_version": plugin["version"]}
+            source.write_text("\n".join(map(json.dumps, [
+                {"type": "session_meta", "payload": {"id": "parent"}},
+                {"type": "turn_context", "payload": {"turn_id": "original"}},
+                {"type": "event_msg", "payload": {"type": "item_completed", "item": {
+                    "type": "CommandExecution", "status": "completed", "exit_code": 0,
+                    "command": ["bash", "-lc", "python3 " + str(original_root / "scripts/run_preflight.py")],
+                    "aggregated_output": json.dumps(preflight)}}}])) + "\n")
+            preflight_record = source.read_bytes()
+            bindings = {"run_id": "run", "playbook": playbook,
+                        "parent_context": {"provider_session": str(source), "turn_id": "original",
+                                           "run_id": "run", "parent_thread_id": "parent"},
+                        "framework_package": {"root": str(original_root), "plugin_sha256": plugin_hash}}
+            (artifact / "role_bindings.json").write_text(json.dumps(bindings))
+            (artifact / "pre_release_check.json").write_text(json.dumps({"status": "passed",
+                "packet_sha256": hashlib.sha256(packet_path.read_bytes()).hexdigest()}))
+            closure = {"terminal_observations": [], "runtime_closure": [{"Run or stage": "Current run",
+                "Receipt owner": "Coordinator", "Completed worker handles": "None dispatched",
+                "Runtime status": "Terminal", "Remaining active handles": "0", "Closure evidence or blocker": "No workers"}]}
+            (artifact / "runtime_closure.json").write_text(json.dumps(closure))
+            normalized = json.loads(json.dumps(packet))
+            finalizer._normalize_packet(normalized, closure, packet_path, producer_root=repo)
+            finalizer._reconcile_runtime_state(normalized, closure["runtime_closure"])
+            normalized["runtime_receipt"] = "runtime_closure.json"
+            (artifact / finalizer.snapshot_name(normalized)).write_bytes(finalizer.snapshot_bytes(normalized))
+            (artifact / "work_record.md").write_text(finalizer.render_compact(normalized))
+            preserved = {path: path.read_bytes() for path in artifact.iterdir()}
+            with patch.object(preparation, "ROOT", repo), patch.dict("os.environ", {"CODEX_HOME": str(root / "codex")}):
+                shutil.copytree(repo, original_root)
+                intact = preparation._verify_ready_planning(artifact, packet, closure, playbook)
+                (original_root / ".codex-plugin/plugin.json").write_text("{}")
+                with self.assertRaisesRegex(ValueError, "original_package_identity_mismatch"):
+                    preparation._verify_ready_planning(artifact, packet, closure, playbook)
+                shutil.rmtree(original_root)
+                result = preparation._verify_ready_planning(artifact, packet, closure, playbook)
+                self.assertEqual(result, intact)
+                self.assertEqual(result["identity"]["State"], "ready_for_implementation")
+                self.assertTrue(all(path.read_bytes() == contents for path, contents in preserved.items()))
+                with patch.object(preparation.subprocess, "run", side_effect=subprocess.CalledProcessError(1, "git")):
+                    with self.assertRaisesRegex(ValueError, "remediation_requires_validated_plan"):
+                        preparation._verify_ready_planning(artifact, packet, closure, playbook)
+                source.write_text("")
+                with self.assertRaisesRegex(ValueError, "original_package_selection_unverified"):
+                    preparation._verify_ready_planning(artifact, packet, closure, playbook)
+                source.write_bytes(preflight_record)
+                source.write_text(source.read_text().replace('"id": "parent"', '"id": "other"'))
+                with self.assertRaisesRegex(ValueError, "original_package_selection_unverified"):
+                    preparation._verify_ready_planning(artifact, packet, closure, playbook)
+                source.write_bytes(preflight_record)
+                bindings["framework_package"]["plugin_sha256"] = "0" * 64
+                (artifact / "role_bindings.json").write_text(json.dumps(bindings))
+                with self.assertRaisesRegex(ValueError, "remediation_requires_validated_plan"):
+                    preparation._verify_ready_planning(artifact, packet, closure, playbook)
+
     def test_valid_projection_of_changed_engineering_data_is_rejected(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory).resolve()

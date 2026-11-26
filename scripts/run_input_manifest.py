@@ -270,6 +270,10 @@ def _normalize_input(row: object, index: int) -> dict[str, object]:
     if (not isinstance(operations, list) or any(not isinstance(value, str) or value not in {"test_run", "build_run"}
                                                for value in operations)):
         raise ValueError(f"run_input_manifest_authorized_operations_invalid:{input_id}")
+    if (normalized.get("Classification") == "execution authorization"
+            and normalized["Status"].lower().startswith("approved")
+            and (normalized["Status"] != "Approved" or not operations)):
+        raise ValueError(f"run_input_manifest_authorization_incomplete:{input_id}")
     denied = normalized.get("Denied operations", [])
     if (not isinstance(denied, list) or any(not isinstance(value, str) or value not in {"test_run", "build_run", "source_write"}
                                             for value in denied)):
