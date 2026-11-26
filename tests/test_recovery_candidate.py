@@ -149,7 +149,7 @@ class CandidateRecoveryTest(unittest.TestCase):
         (root / "implementation_plan.md").write_text("approved plan")
         packet = {"identity": {"Run ID": "planning", "Lifecycle": "planning", "State": "ready_for_implementation",
                                "Requested profile": "standard", "Playbook / version": "playbooks/feature_delivery.md / 1"},
-                  "repositories": [{"Repository role": "Execution repository", "Resolved path": str(self.repo),
+                  "repositories": [{"Repository role": "Source checkout", "Resolved path": str(self.repo),
                                     "Full revision": self.revision}]}
         (root / "finalization_packet.json").write_text(json.dumps(packet))
         (root / "runtime_closure.json").write_text(json.dumps({"runtime_closure": [{
@@ -888,7 +888,7 @@ class CandidateRecoveryTest(unittest.TestCase):
         inputs = {"inputs": [{"Input ID": "IN-1", "Input or artifact": "task",
                               "Source or path": "Current user request", "Authority": "User", "Status": "Approved"}]}
         candidate_input = {"Input ID": "IN-2", "Input or artifact": "existing changes",
-                           "Source or path": "Current user request", "Authority": "User", "Status": "Approved",
+                           "Source or path": "Current user request and checkout", "Authority": "User", "Status": "Approved",
                            "Classification": "unaccepted source candidate"}
         for mode in ("fresh", "recovered"):
             with self.subTest(mode=mode):
@@ -899,6 +899,13 @@ class CandidateRecoveryTest(unittest.TestCase):
                 prior = json.loads(Path(initial["finalization_packet"]).read_text())
                 prior["identity"]["Lifecycle"] = "planning" if mode == "fresh" else "remediation"
                 prior["_recovered_candidate"] = recovery.user_candidate(self.repo, self.revision, prior["identity"]["Run ID"])
+                for field, value in (("Authority", "Other"), ("Status", "Pending")):
+                    with patch.object(prepare, "_reentry_source", side_effect=ValueError("stop")) as reentry:
+                        with self.assertRaisesRegex(ValueError, "stop"):
+                            prepare.prepare_run(self.repo, item, "feature_delivery", None, True,
+                                remediation_reentry=True, approval_reference="approved",
+                                input_data={"inputs": [inputs["inputs"][0], {**candidate_input, field: value}]})
+                    self.assertFalse(reentry.call_args.kwargs["user_source_candidate"])
                 with patch.object(prepare, "_reentry_source", return_value=prior) as reentry:
                     prepared = prepare.prepare_run(self.repo, item, "feature_delivery", None, True,
                         remediation_reentry=True, approval_reference="approved",

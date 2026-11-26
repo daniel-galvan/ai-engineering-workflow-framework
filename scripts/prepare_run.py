@@ -2704,7 +2704,8 @@ def _reentry_source(
             if prior["identity"].get("State") == "handoff":
                 prior["identity"] = terminal["identity"]
             if user_source_candidate:
-                repositories = [row for row in prior.get("repositories", []) if row.get("Repository role") == "Execution repository"]
+                repositories = [row for row in prior.get("repositories", [])
+                                if row.get("Repository role") in {"Source checkout", "Execution repository"}]
                 if (len(repositories) != 1 or source_checkout is None
                         or Path(repositories[0]["Resolved path"]).resolve() != source_checkout.resolve()):
                     raise ValueError("candidate_recovery_source_checkout_invalid")
@@ -3411,8 +3412,8 @@ def prepare_run(
     if playbook == "sentry_issue_remediation" and validated_supplied:
         retain_source_releases(validated_supplied, provider_session)
     user_source_candidate = bool(remediation_reentry and current_inputs_supplied and validated_supplied and any(
-        row.get("Authority") == "User" and row.get("Source or path") == "Current user request"
-        and row.get("Classification") == "unaccepted source candidate" and row.get("Status") == "Approved"
+        row.get("Authority") == "User" and row.get("Classification") == "unaccepted source candidate"
+        and row.get("Status") == "Approved"
         for row in validated_supplied["inputs"]))
     if user_source_candidate and playbook not in {"feature_delivery", "techops_issue_remediation"}:
         raise ValueError("user_source_candidate_requires_supported_remediation")

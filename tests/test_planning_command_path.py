@@ -70,6 +70,19 @@ class PlanningCommandPath(unittest.TestCase):
     def test_feature_remediation_through_actual_shipped_commands(self):
         self.planning_path("feature_delivery", continue_to_remediation=True)
 
+    def test_candidate_approval_survives_source_description_in_actual_preparation(self):
+        for recovered in (False, True):
+            with self.subTest(recovered=recovered):
+                self.planning_path("feature_delivery", continue_to_remediation=True,
+                                   planning_recovery=recovered, candidate_input=True)
+
+    def test_techops_candidate_approval_in_actual_preparation(self):
+        self.planning_path("techops_issue_remediation", continue_to_remediation=True, candidate_input=True)
+
+    def test_failed_delivery_candidate_in_actual_preparation(self):
+        self.planning_path("feature_delivery", continue_to_remediation=True,
+                           recover_unactivated_remediation=True, candidate_after_failure=True)
+
     def test_feature_awaiting_designs_have_equivalent_fresh_and_recovered_handoffs(self):
         for action in ("create_draft", "omit"):
             with self.subTest(action=action):
@@ -161,7 +174,8 @@ class PlanningCommandPath(unittest.TestCase):
                       recover_context_block=False, missing_mapping=False, start_next_run=False,
                       parallel_integration=False, planning_recovery=False, plan_action="create", invalid_parent_batch=False,
                       rejected_handoff=False, unverified_handoff_dispatch=False, shared_layout=False,
-                      observed_progress=False, unreviewed_asset=False, optional_discovered_link=False):
+                      observed_progress=False, unreviewed_asset=False, optional_discovered_link=False,
+                      candidate_input=False, candidate_after_failure=False):
         with tempfile.TemporaryDirectory() as directory, ExitStack() as environment:
             package = packaging.PackagedLifecycle().package(directory)
             repository = Path(directory) / "repository"
@@ -1132,6 +1146,23 @@ class PlanningCommandPath(unittest.TestCase):
                 append(parent, "response_item", role="user", content=[{"type": "input_text", "text":
                     "The exact prepared implementation plan is approved for remediation. Preserve its scope."}])
                 prior_run_id = run["run_id"]
+                if candidate_input:
+                    append(parent, "response_item", role="user", content=[{"type": "input_text", "text":
+                        "I approve the existing checkout changes as an unaccepted candidate for review."}])
+                    source.write_text("def increment(value):\n    return value + 1\n")
+                    manifest = {"inputs": [{"Input ID": "candidate", "Input or artifact": "Existing changes",
+                        "Source or path": "Current user request and " + str(repository), "Authority": "User",
+                        "Status": "Approved", "Classification": "unaccepted source candidate"}]}
+                    run = json.loads(command("prepare_run.py", "--execution-repository", repository,
+                        "--work-item", "DEMO-1", "--playbook", playbook, "--continuation",
+                        "--remediation-reentry", "--approval-reference", "User approved the plan and candidate",
+                        "--input-json", "-", stdin=json.dumps(manifest)))
+                    candidate = run["worker_contracts"]["implementer"]["recovered_candidate"]
+                    self.assertEqual(candidate["status"], "unaccepted")
+                    self.assertEqual(candidate["provenance"], "user-provided")
+                    self.assertIn(str(source.relative_to(repository)), candidate["files"])
+                    self.assertEqual(json.loads(Path(run["finalization_packet"]).read_text())["worker_results"], [])
+                    return commands
                 run = json.loads(command("prepare_run.py", "--execution-repository", repository,
                     "--work-item", "DEMO-1", "--playbook", playbook, "--continuation",
                     "--remediation-reentry", "--approval-reference", "Explicit approval of the exact plan",
@@ -1162,6 +1193,22 @@ class PlanningCommandPath(unittest.TestCase):
                     completed.clear()
                     statuses.clear()
                     inventory()
+                    if candidate_after_failure:
+                        append(parent, "response_item", role="user", content=[{"type": "input_text", "text":
+                            "I approve the existing checkout changes as an unaccepted candidate for review."}])
+                        source.write_text("def increment(value):\n    return value + 1\n")
+                        manifest = {"inputs": [{"Input ID": "candidate", "Input or artifact": "Existing changes",
+                            "Source or path": "Current user request and " + str(repository), "Authority": "User",
+                            "Status": "Approved", "Classification": "unaccepted source candidate"}]}
+                        resumed = json.loads(command("prepare_run.py", "--execution-repository", repository,
+                            "--work-item", "DEMO-1", "--playbook", playbook, "--continuation",
+                            "--remediation-reentry", "--approval-reference", "User approved the plan and candidate",
+                            "--provider-session", parent, "--input-json", "-", stdin=json.dumps(manifest)))
+                        candidate = resumed["worker_contracts"]["implementer"]["recovered_candidate"]
+                        self.assertEqual(candidate["status"], "unaccepted")
+                        self.assertIn(str(source.relative_to(repository)), candidate["files"])
+                        self.assertEqual(json.loads(Path(resumed["finalization_packet"]).read_text())["worker_results"], [])
+                        return commands
                     stale = command("prepare_run.py", "--execution-repository", repository,
                         "--work-item", "DEMO-1", "--playbook", playbook, "--continuation",
                         "--input-manifest", run["run_input_manifest"]["path"], expected=2)
