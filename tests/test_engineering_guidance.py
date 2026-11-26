@@ -63,6 +63,8 @@ class EngineeringGuidance(unittest.TestCase):
                                              if item["Input ID"] == "GUIDE")
                             self.assertEqual(delivered, row)
                             message = activation_message(packet, {"objective": "Inspect assigned scope"})
+                            self.assertIn("Do not run a full test suite unless the user specifically requested it", message)
+                            self.assertIn("prior plan, handoff, or repository instruction does not authorize", message)
                             contract = packet.get("worker_contract") or {}
                             if contract.get("result_response") == "strict_json_final_answer":
                                 self.assertIn("A pending audit alone does not make", contract["result_instructions"])

@@ -132,6 +132,10 @@ Optional
 
 ## Define the Validation Strategy
 
+Select focused checks for the affected behavior and callers. Do not run a full project, subproject, or test-category
+suite unless the user specifically requested it, even when a repository instruction or older plan lists it. Record
+skipped full-suite checks and the resulting limits; a general request for tests is not a request for a full suite.
+
 Select the appropriate level of validation:
 
 * Unit Testing
@@ -152,8 +156,8 @@ evidence. Otherwise report that it appears unrelated to the diff and that baseli
 
 ---
 
-Reconcile the independently reviewed Affected Tests inventory with exact execution receipts. Run affected existing
-targets, including unchanged consumers of shared SQL or contracts; do not substitute builds or unrelated green targets.
+Reconcile the independently reviewed Affected Tests inventory with exact execution receipts. Run focused affected
+tests, including unchanged consumers of shared SQL or contracts; do not substitute builds or unrelated green targets.
 Return runnable omissions/failures through Implementer and Reviewer, then rerun on the accepted resulting candidate.
 After CI repairs, preserve failed receipts and refresh candidate identity, affected-test results, active status and
 next actions before delivery. A pending broader run or local pass cannot establish that remote CI passed.
@@ -176,6 +180,7 @@ approved criterion with the reviewed behavior inventory and exact tests/assertio
 evidence. Use identical behavior names to `code_review.md`; record source-only checks as such, not as executed tests.
 Return missing runnable assertions, failing tests, or an incomplete approved validation step to Implementer through
 the Coordinator; do not implement them yourself, declare validation complete, or ask the user to write the tests.
+A full-suite step skipped under the shared test-scope rule is not an implementation defect.
 After any source or test edit, require Reviewer acceptance of the resulting candidate before validation is accepted.
 Use the packaged fingerprint command to bind both reports to base, HEAD, tracked edits and intended untracked files.
 Run the packaged validation evidence check. Preserve a genuine environment blocker as `blocked` with the failed

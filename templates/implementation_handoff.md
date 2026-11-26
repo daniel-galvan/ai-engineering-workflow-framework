@@ -155,22 +155,23 @@ A happy-path-only review is incomplete. Record any dimension that could not be v
 
 ## Validation and Review
 
-The commands in this table are authoritative for this handoff. Do not infer replacement commands from a Makefile,
-package manager, earlier plan, or earlier handoff version. Verify command options against the installed runtime before
-execution and record any unavailable or obsolete command separately.
+The commands in this table are authoritative within current user restrictions and the shared test-scope rule. Do not
+infer replacement commands from a Makefile, package manager, earlier plan, or earlier handoff version. If a listed full
+suite was not specifically requested, record it as skipped and select focused checks for the affected behavior and
+callers. Verify command options against the installed runtime and record unavailable or obsolete commands separately.
 
 | Level | Command or check | Expected result | Result |
 | --- | --- | --- | --- |
 | Regression | | | Pending |
 | Focused suite | | | Pending |
-| Broader suite | | | Pending |
+| Full suite (only if specifically requested) | | | Pending |
 | Static or operational checks | | | Pending |
 | Post-release observation | | | Pending |
 
 Code Review is a required step, not only a final summary. Findings within the approved scope return to implementation
 and review without requiring a new approval. Do not claim independent review unless a separate reviewer or review pass
-actually performed it. The validation commands in this handoff are authoritative; do not infer replacement commands from
-a Makefile or an earlier handoff version. Record any unavailable or obsolete command separately.
+actually performed it. The validation commands in this handoff remain subject to current user restrictions and the
+shared test-scope rule. Record any unavailable or obsolete command separately.
 
 ## Stop Conditions
 

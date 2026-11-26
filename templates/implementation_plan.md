@@ -171,7 +171,7 @@ dependencies; a storage-only prerequisite does not establish that the Story's re
 | --- | --- | --- | --- | --- |
 | Regression | | | Implementer / Tester | |
 | Focused suite | | | Tester | |
-| Broader suite | | | Tester | |
+| Full suite (only if specifically requested) | | | Tester | |
 | Originating security rule or scanner rerun | | | Tester | |
 | Static or operational checks | | | Reviewer / Tester | |
 | Post-release observation | | | Owner | |

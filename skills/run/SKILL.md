@@ -33,6 +33,15 @@ failure handling.
 These continuation rules apply only while that run is active. An authorized reentry after terminal closure is a new
 invocation: run package preflight first, then the required status projection, before reading or searching run artifacts.
 
+## Test scope
+
+For every playbook and stage, including continuation and recovery, select focused tests for changed behavior, affected
+callers, and regression risk. Do not run a full repository, project, subproject, or test-category suite unless the user
+specifically requests that full suite. An entire subproject unit or browser suite counts even when it is one target;
+filtering a target to affected tests can be focused. A general test request, older plan, handoff, or repository rule is
+not a specific request. A current user restriction takes precedence. Record skipped full-suite checks and their limits;
+do not start CI that runs a full suite without the user's specific request. Pass this rule to every worker.
+
 ## New invocation
 
 1. Treat the active installed `SKILL.md` location as authoritative. Derive the package root from that file

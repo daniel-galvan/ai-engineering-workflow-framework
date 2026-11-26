@@ -98,6 +98,9 @@ class PlanningRecovery(unittest.TestCase):
             self.assertIn('not_selected, no asset_ids, and the reason in limitation', contract)
             self.assertIn('Finish reachable checks owned by context before returning', contract)
         for packets in (fresh_packets, recovered_packets):
+            for packet in packets.values():
+                self.assertIn('Do not run a full test suite unless the user specifically requested it',
+                              packet['repository_instructions'])
             context = packets['current_state_investigator']
             self.assertIn('Source checkout row', context['repository_instructions'])
             self.assertIn('source_read_only_baseline is a source-tree fingerprint', context['repository_instructions'])

@@ -64,6 +64,17 @@ request to load the complete framework. Templates and examples MUST NOT override
 Use documented CLI forms and prepared script paths; consult a helper's `--help` before using an unfamiliar form.
 Do not invent flags or transfer options between helpers.
 
+## Test Scope
+
+Select tests for the changed behavior, affected callers, and identified regression risks. Do not run a full test suite
+for a repository, project, subproject, or test category unless the user specifically requested that full suite. A target
+that runs every unit or integration test in a subproject is a full suite even in a monorepo. A target filtered to
+affected tests is not. A general request to test, implement a plan, or follow repository guidance is not a specific
+request for a full suite. This rule applies to planning, implementation, review, validation, continuation, and recovery.
+A current user restriction overrides a conflicting repository instruction, older plan, or handoff. Record excluded
+full-suite checks and their limits without presenting them as passed or treating them as an unresolved approval. Do not
+start CI that would run a full suite without the user's specific request; observing existing CI results is separate.
+
 The Coordinator alone performs execution preflight and run preparation. It MUST activate delegated workers with fresh
 provider context, and every activation packet MUST begin with `Coordinator initialization: complete`.
 Delegated workers MUST NOT invoke the launcher, execution preflight, or run
@@ -460,8 +471,9 @@ hypothesis, identify the owning boundary, or change plan readiness. Before runni
 expected discriminating outcomes, how each outcome changes the disposition, and a bounded executable-availability
 check. If the command only confirms behavior already established by source or event evidence, or its required runner is
 known to be unavailable, defer it to the implementation plan. Do not repair the test environment, install tools, or run
-a broader suite for triage. Put reproduction, regression, focused-suite, and broader-suite checks in the implementation
-plan instead. A source or artifact comparison may satisfy the planning feedback loop.
+a broader suite for triage. Put reproduction and focused regression checks in the implementation plan instead.
+Include a full suite only if the user specifically requested it. A source or artifact comparison may satisfy the
+planning feedback loop.
 
 The Coordinator MUST reject an incomplete clarification result. A result is
 incomplete when it only asks for more data, says that the root cause is unknown,
@@ -1215,7 +1227,9 @@ evidence of urgency, not a substitute for this disposition.
 Honor user limits on test scope in the actual command. When a target includes unrelated tests and supports file or
 case selection, the Reviewer MUST record the selectors for affected behaviors and callers in Affected Tests; the
 Tester MUST use those selectors. Broader execution requires a concrete dependency or regression reason recorded by
-the Reviewer. Report the actual target, file/case counts when available, and whether results were cached; one passing
+the Reviewer. A full suite additionally requires the user's specific request. If a target cannot be filtered, use
+another focused runner or record the limitation. Report the actual target, file/case counts when available, and whether
+results were cached; one passing
 target is not evidence that only one case ran or that any case executed in the current run.
 
 Required regression coverage is implementation work. The Implementer MUST add missing tests/assertions within the

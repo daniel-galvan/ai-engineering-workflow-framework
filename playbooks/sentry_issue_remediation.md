@@ -670,8 +670,8 @@ refactoring and preserve existing behavior outside the confirmed cause.
 
 ### Stage 6 — Code Review and Validate
 
-Follow the plan's review and validation steps. Review the diff independently, then run targeted tests, the relevant
-broader suite, static checks, and smoke or operational checks appropriate to the risk.
+Follow the plan's review and validation steps. Review the diff independently, then run focused tests, static checks,
+and smoke or operational checks appropriate to the risk. Run a full suite only when specifically requested by the user.
 
 In-scope review findings return to `implement` and are re-reviewed before validation. Reopen planning only when evidence
 invalidates the confirmed cause or approved fix boundary.
@@ -680,7 +680,7 @@ Use the lowest validation level that can prove the claim, then escalate when ris
 
 1. Focused unit or pure-function test.
 2. Local project integration test using the repository's native test harness.
-3. Repository CI, broader suite, or contract test.
+3. Focused contract test or appropriately scoped repository CI.
 4. Post-release Sentry and operational verification.
 
 Record each level as `pass`, `fail`, `skipped`, `unavailable`, or `inconclusive`. `unavailable` and `inconclusive` are
