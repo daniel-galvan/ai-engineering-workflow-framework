@@ -1,12 +1,12 @@
 ---
 title: Codex Model and Effort Policy
-version: 0.5.36
+version: 0.5.37
 status: Pilot
 provider: codex
 provider_independent_profiles: true
 baseline_id: codex-role-policy-gpt61-terra-gpt62-sol-luna-v20261117
 owner: Engineering
-last_updated: 2026-11-19
+last_updated: 2026-11-25
 ---
 
 # Codex Model and Effort Policy

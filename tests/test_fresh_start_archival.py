@@ -13,6 +13,30 @@ from scripts import finalize_work_record as finalizer
 
 
 class FreshStartArchival(unittest.TestCase):
+    def test_fresh_shared_run_removes_only_previous_declared_links(self):
+        from scripts.artifact_layout import review_links
+        with tempfile.TemporaryDirectory() as directory:
+            repository = Path(directory).resolve()
+            inputs = {'inputs': [{'Input ID': 'IN-1', 'Input or artifact': 'Issue',
+                                  'Source or path': 'User', 'Authority': 'User', 'Status': 'Registered'}]}
+            run = preparation.prepare_run(repository, 'ITEM-77', 'techops_issue_remediation', None, False,
+                                          input_data=inputs, shared_layout=True)
+            root = Path(run['artifact_root'])
+            item = root.parent
+            (root / 'worker_report.md').write_text('Prior result')
+            packet_path = root / 'finalization_packet.json'
+            packet = json.loads(packet_path.read_text())
+            packet['handoff']['artifacts'] = ['worker_report.md']
+            packet_path.write_text(json.dumps(packet))
+            review_links(root)
+            unrelated = item / 'personal.md'
+            unrelated.symlink_to(Path('run') / 'personal.md')
+            fresh = preparation.prepare_run(repository, 'ITEM-77', 'techops_issue_remediation', None, False,
+                                            input_data=inputs, shared_layout=True)
+            self.assertFalse((item / 'worker_report.md').is_symlink())
+            self.assertTrue(unrelated.is_symlink())
+            self.assertEqual((Path(fresh['archived_prior_run']) / 'worker_report.md').read_text(), 'Prior result')
+
     def test_historical_handoff_uses_published_plan_when_active_plan_changed(self):
         for shared in (False, True):
             with self.subTest(shared=shared), tempfile.TemporaryDirectory() as directory:
@@ -52,14 +76,25 @@ class FreshStartArchival(unittest.TestCase):
                 visible = root.parent / 'evidence.md' if shared else root / 'evidence.md'
                 if shared:
                     visible.symlink_to(Path('run') / 'evidence.md')
-                original = f'[Evidence]({visible})\n'
+                record_link = root.parent / 'work_record.md' if shared else root / 'work_record.md'
+                if shared:
+                    record_link.symlink_to(Path('run') / 'work_record.md')
+                original = f'[Evidence]({visible})\n[Work record]({record_link})\n'
                 (root / 'handoff_response.md').write_text(original)
+                (root / 'work_record.md').write_text(f'[Evidence]({visible})\n[Relative](evidence.md)\n')
                 archive = (_archive_recovery(root, 'ITEM-77-prior') if recover else
                            Path(_archive_existing_run(root, False, fresh_start=True)))
                 (root / 'evidence.md').write_text('New evidence')
                 view = (archive / 'handoff_history.md').read_text()
                 target = view.split('[Evidence](', 1)[1].split(')', 1)[0]
                 self.assertEqual(Path(target).read_text(), 'Old evidence')
+                target = view.split('[Work record](', 1)[1].split(')', 1)[0]
+                self.assertEqual(Path(target).resolve(), (archive / 'work_record_history.md').resolve())
+                record_view = (archive / 'work_record_history.md').read_text()
+                for label in ('Evidence', 'Relative'):
+                    target = record_view.split('[' + label + '](', 1)[1].split(')', 1)[0]
+                    self.assertEqual(Path(target).read_text(), 'Old evidence')
+                self.assertIn(str(visible), (archive / 'work_record.md').read_text())
                 if recover:
                     files = json.loads((archive / 'archive_manifest.json').read_text())['files']
                     receipt = next(row for row in files if row['path'] == 'handoff_response.md')

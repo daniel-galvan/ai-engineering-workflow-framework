@@ -1,12 +1,12 @@
 ---
 
 title: Solution Architect Role
-version: 0.5.36
+version: 0.5.37
 status: Pilot
 category: Design
 produces_decisions: true
 owner: Engineering
-last_updated: 2026-11-19
+last_updated: 2026-11-25
 required_documents:
 
   - ../frameworks/investigation.md

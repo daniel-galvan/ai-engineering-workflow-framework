@@ -14,7 +14,7 @@ from scripts import finalize_work_record as finalizer
 
 class CompactWorkRecord(unittest.TestCase):
     def test_shared_layout_exposes_declared_results_without_removing_other_links(self):
-        from scripts.artifact_layout import review_links
+        from scripts.artifact_layout import review_link_names, review_links
         with tempfile.TemporaryDirectory() as directory:
             item = Path(directory) / ".thoughts" / "ITEM-1"
             root = item / "run"
@@ -27,6 +27,14 @@ class CompactWorkRecord(unittest.TestCase):
             unrelated.symlink_to(Path("run") / "unrelated.md")
             review_links(root)
             self.assertEqual((item / "details.md").read_text(), "Current result")
+            self.assertTrue(unrelated.is_symlink())
+            previous = review_link_names(root)
+            (root / "summary.md").unlink()
+            (root / "details.md").unlink()
+            (root / "finalization_packet.json").write_text(json.dumps({"handoff": {"artifacts": []}}))
+            review_links(root, stale_names=previous)
+            self.assertFalse((item / "summary.md").is_symlink())
+            self.assertFalse((item / "details.md").is_symlink())
             self.assertTrue(unrelated.is_symlink())
 
     def test_candidate_can_validate_unpublished_link_but_terminal_record_requires_link(self):

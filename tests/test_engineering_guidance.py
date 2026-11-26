@@ -12,6 +12,22 @@ from scripts.validate_worker_runtime import activation_message
 
 
 class EngineeringGuidance(unittest.TestCase):
+    def test_missing_reported_readable_path_is_recorded_truthfully(self):
+        from scripts.run_input_manifest import validate_manifest
+        with tempfile.TemporaryDirectory() as directory:
+            actual = Path(directory) / "guide (v1).md"
+            actual.write_text("Guidance")
+            row = {"Input ID": "GUIDE", "Input or artifact": "Guide", "Authority": "User",
+                   "Source or path": str(actual) + " (description)", "Status": "Readable; checked"}
+            result = validate_manifest({"inputs": [row]}, explicit=True)["inputs"][0]
+            self.assertEqual(result["availability"], "unavailable")
+            self.assertTrue(result["Status"].startswith("Unavailable"))
+            self.assertEqual(result["Reported status"], "Readable; checked")
+            row["Source or path"] = str(actual)
+            result = validate_manifest({"inputs": [row]}, explicit=True)["inputs"][0]
+            self.assertEqual(result["availability"], "available")
+            self.assertEqual(result["Status"], "Readable; checked")
+
     def test_all_playbooks_deliver_snapshot_references_and_defer_guidance_contents(self):
         with tempfile.TemporaryDirectory() as directory:
             repository = Path(directory).resolve()

@@ -311,6 +311,8 @@ final packet. Do not leave `pending`, `active`, `in_progress`, or `closure
 pending` values after the packet says the barrier passed. The final record,
 artifact list, plan action, and workflow/engineering outcome must agree with the final packet.
 Copy every artifact path exactly from the final packet.
+List only final deliverables and supporting evidence needed for review in handoff.artifacts. Keep intermediate
+worker reports, result envelopes, traces, and packets in the run; cite them in the work record when useful.
 Treat the current-run `finalization_packet.json`, `run_inputs.json`, and
 `role_bindings.json` as the sole sources for immutable identity. Never copy a
 Run ID, timestamp, framework revision, plugin version, playbook version, or

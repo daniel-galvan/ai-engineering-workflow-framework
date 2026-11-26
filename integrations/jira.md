@@ -1,10 +1,10 @@
 ---
 title: Jira Integration
-version: 0.5.36
+version: 0.5.37
 status: Pilot
 provider_independent: true
 owner: Engineering
-last_updated: 2026-11-19
+last_updated: 2026-11-25
 ---
 
 # Jira Integration

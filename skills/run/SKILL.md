@@ -154,6 +154,7 @@ invocation: run package preflight first, then the required status projection, be
    Preparation and publication expose review links at the item root and keep history in the returned `archive_root`.
    When an archived run has a `handoff_history*.md`, use that navigation view for its archived artifact links; the
    original handoff remains unchanged as a receipt and may contain paths to the active run.
+   Use `work_record_history*.md` for archived work-record navigation when present; the original remains unchanged.
    Continue and planning recovery select the existing layout automatically. Never move the files or use the root
    review links as worker output paths. The shared layout does not migrate flat items.
    All run-created files, including temporary command output, diagnostic files, and recovery files, must stay inside
@@ -357,6 +358,7 @@ to report-bearing comments; collect those under the TechOps playbook's evidence 
    Manifest keys are case-sensitive. Use `schema_version: 1`, `status: "explicit"`, the canonical `precedence_rule`,
    and `inputs` rows with `Input ID`, `Input or artifact`, `Source or path`, `Authority`, `Classification`,
    `Expected use`, and `Status`; add one row for every material current-run input.
+   Put the exact local path or URL alone in `Source or path`; put explanatory provenance in a separate field.
    A fresh request uses ordinary preparation without continuation or recovery flags. Preparation archives prior
    attempt files automatically, including incomplete or unpublished attempts; missing old closure receipts do not
    turn Start into recovery. Archive entries remain history and are not current-run inputs. Explicitly recorded

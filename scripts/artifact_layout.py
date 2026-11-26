@@ -31,11 +31,11 @@ def active_root(item: Path, *, shared: bool = False) -> Path:
     return run
 
 
-def review_links(root: Path, *, check_only: bool = False, artifacts: tuple[str, ...] = ()) -> None:
-    """Expose existing review documents without duplicating their working copies."""
+def review_link_names(root: Path, artifacts: tuple[str, ...] = ()) -> set[str]:
+    """Find the review files declared by the current handoff."""
     item = item_root(root)
     if item == root:
-        return
+        return set()
     names = {"work_record.md", "implementation_plan.md", "clarification_brief.md", "spike_report.md",
              "code_review.md", "validation_report.md", "asset_manifest.json"}
     packet = root / "finalization_packet.json"
@@ -72,9 +72,20 @@ def review_links(root: Path, *, check_only: bool = False, artifacts: tuple[str, 
                 continue
             if (root / target).is_file() and not (root / target).is_symlink():
                 names.add(target.name)
+    return names
+
+
+def review_links(root: Path, *, check_only: bool = False, artifacts: tuple[str, ...] = (),
+                 stale_names: set[str] | None = None) -> None:
+    """Expose existing review documents without duplicating their working copies."""
+    item = item_root(root)
+    if item == root:
+        return
+    names = review_link_names(root, artifacts)
     if item.is_dir() and not check_only:
         for path in item.iterdir():
-            if (path.name in {"handoff_failure.md", "run_inputs.json", "runtime_closure.json"} and path.name not in names
+            if (path.name in ({"handoff_failure.md", "run_inputs.json", "runtime_closure.json"} | (stale_names or set()))
+                    and path.name not in names
                     and path.is_symlink() and path.readlink() == Path("run") / path.name):
                 path.unlink()
     for name in sorted(names):

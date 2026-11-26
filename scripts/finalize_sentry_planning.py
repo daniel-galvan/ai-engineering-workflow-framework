@@ -289,7 +289,6 @@ last_updated: {packet['work_item']['Last Updated']}
 depends_on:
   - ./work_record.md
   - ./normalized_evidence.md
-  - ./fix_design_result.json
 ---
 
 # Engineering Implementation Plan
@@ -987,7 +986,7 @@ def _finalize_standard_sentry_in_place(
                     else "Source-backed evidence selects one remediation boundary."
                 ),
             },
-            "artifacts": [str(record_path), str(evidence_path), str(fix_path), str(clarification_path)],
+            "artifacts": [str(record_path), str(evidence_path), str(clarification_path)],
             "execution": (
                 "standard/planning; analytical validation passed; deterministic clarification rendering passed; "
                 f"source changes not independently verified; runtime {closure_state}; {trace_audit['note']}"
@@ -1002,13 +1001,13 @@ def _finalize_standard_sentry_in_place(
         residual = plan.get("residual_uncertainty", "") if isinstance(plan, dict) else ""
         packet["handoff"] = {
             "workflow_result": "Ready for implementation",
-            "implementation_plan": f"created at {plan_path}; approval pending; source and external changes not independently verified",
+            "implementation_plan": f"created at [implementation_plan.md]({plan_path}); approval pending; source and external changes not independently verified",
             "established": [str(fix["supported_remediation_boundary"]), str(fix["supported_intended_change"])],
             "best_current_explanations": ([{"explanation": str(confidence_basis), "confidence": "high",
                                             "reason": str(residual)}] if confidence_basis else []),
             "next_action": {"owner": "Work-item owner", "action": "Review and explicitly approve the implementation plan.",
                             "complete_when": "Implementation approval is recorded before a remediation run begins."},
-            "artifacts": [str(record_path), str(evidence_path), str(fix_path), str(plan_path)],
+            "artifacts": [str(record_path), str(evidence_path), str(plan_path)],
             "execution": (
                 "standard/planning; analytical validation passed; deterministic rendering passed; "
                 f"source changes not independently verified; runtime {closure_state}; {trace_audit['note']}"

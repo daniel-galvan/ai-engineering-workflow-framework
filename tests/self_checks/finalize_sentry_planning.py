@@ -199,8 +199,9 @@ def self_test() -> None:
                     .replace("fix-design=", "sentry_solution_architect="))]], capture_output=True, text=True)
         assert cli.returncode == 0, cli.stdout + cli.stderr
         plan_line = next(line for line in cli.stdout.splitlines() if line.startswith('- Implementation plan:'))
-        published_plan = Path(re.search(r'created at (.*?/runs/_published_plans/[0-9a-f]{64}/implementation_plan\.md);', plan_line).group(1))
-        assert published_plan.read_bytes() == (artifact_root / 'implementation_plan.md').read_bytes()
+        assert f'created at [implementation_plan.md]({artifact_root / "implementation_plan.md"});' in plan_line
+        assert any(path.read_bytes() == (artifact_root / 'implementation_plan.md').read_bytes()
+                   for path in (artifact_root / 'runs' / '_published_plans').glob('*/implementation_plan.md'))
         verify_recovery_record(artifact_root / 'finalization_packet.json', artifact_root / 'work_record.md',
                                json.loads((artifact_root / 'finalization_packet.json').read_text()),
                                json.loads((artifact_root / 'runtime_closure.json').read_text()), ROOT)

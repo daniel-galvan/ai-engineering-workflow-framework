@@ -17,9 +17,9 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 try:
-    from artifact_layout import active_root, archive_root, item_root, review_links
+    from artifact_layout import active_root, archive_root, item_root, review_link_names, review_links
 except ModuleNotFoundError:
-    from scripts.artifact_layout import active_root, archive_root, item_root, review_links
+    from scripts.artifact_layout import active_root, archive_root, item_root, review_link_names, review_links
 
 try:
     from run_input_manifest import (
@@ -2736,7 +2736,7 @@ def resolve_bindings(playbook: str, runtime_agents: Path | None) -> dict[str, ob
 
 
 def _archive_handoff_view(directory: Path, destination: Path, artifact_root: Path,
-                          report: Path, files: dict[str, Path]) -> None:
+                          report: Path, files: dict[str, Path], *, record_view: bool = False) -> Path | None:
     """Keep canonical bytes intact while giving historical links stable destinations."""
     if report.is_symlink() or not report.is_file():
         return
@@ -2763,7 +2763,9 @@ def _archive_handoff_view(directory: Path, destination: Path, artifact_root: Pat
         target = match.group(1).strip("<>")
         path = Path(target)
         if not path.is_absolute():
-            return match.group(0)
+            if not record_view or path.name != target:
+                return match.group(0)
+            path = artifact_root / path
         item = item_root(artifact_root)
         if item != artifact_root and path.parent == item and path.is_symlink() and path.readlink() == Path("run") / path.name:
             path = artifact_root / path.name
@@ -2778,15 +2780,20 @@ def _archive_handoff_view(directory: Path, destination: Path, artifact_root: Pat
     archived_plan = files.get("implementation_plan.md", destination / "implementation_plan.md")
     for active in (artifact_root / "implementation_plan.md", item_root(artifact_root) / "implementation_plan.md"):
         content = re.sub(re.escape(str(active)) + r"(?![\w./-])", lambda _: str(archived_plan), content)
-    content = "> Historical navigation view. The original handoff is preserved unchanged.\n\n" + content
-    view = directory / "handoff_history.md"
+    original = "work record" if record_view else "handoff"
+    content = f"> Historical navigation view. The original {original} is preserved unchanged.\n\n" + content
+    if record_view:
+        content = "> [Original work record](work_record.md)\n\n" + content
+    stem = "work_record_history" if record_view else "handoff_history"
+    view = directory / (stem + ".md")
     suffix = 2
     while view.exists():
         if view.read_text() == content:
-            return
-        view = directory / f"handoff_history.{suffix}.md"
+            return view
+        view = directory / f"{stem}.{suffix}.md"
         suffix += 1
     view.write_text(content)
+    return view
 
 
 def _archive_recovery(artifact_root: Path, run_id: str) -> Path:
@@ -2838,8 +2845,12 @@ def _archive_recovery(artifact_root: Path, run_id: str) -> Path:
         files = {entry["path"]: (destination / entry["snapshot"]).resolve() for entry in entries}
         report = next((source for source, entry in zip(sources, entries)
                        if entry["path"] == "handoff_response.md"), None)
+        record_view = None
+        if record.is_file():
+            record_view = _archive_handoff_view(staging, destination, artifact_root.resolve(), record, files, record_view=True)
         if report:
-            _archive_handoff_view(staging, destination, artifact_root.resolve(), report, files)
+            handoff_files = {**files, "work_record.md": destination / record_view.name} if record_view else files
+            _archive_handoff_view(staging, destination, artifact_root.resolve(), report, handoff_files)
         (staging / "archive_manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
         staging.rename(destination)
     finally:
@@ -2988,12 +2999,16 @@ def _archive_existing_run(
             target = (artifact_root / "input_snapshots" / "directories" / key / source.name).resolve()
             shutil.copytree(destination / source.relative_to(artifact_root.resolve()), target, symlinks=True)
             relocated[str(source)] = str(target)
+        record_view = _archive_handoff_view(destination, destination, artifact_root.resolve(),
+                                            destination / "work_record.md", {}, record_view=True)
+        handoff_files = {"work_record.md": record_view} if record_view else {}
         _archive_handoff_view(destination, destination, artifact_root.resolve(),
-                              destination / "handoff_response.md", {})
+                              destination / "handoff_response.md", handoff_files)
     except Exception:
-        for view in destination.glob("handoff_history*.md"):
-            if view.name not in original_names:
-                view.unlink()
+        for pattern in ("handoff_history*.md", "work_record_history*.md"):
+            for view in destination.glob(pattern):
+                if view.name not in original_names:
+                    view.unlink()
         for name in moved + (["input_snapshots"] if "input_snapshots" not in original_names else []):
             active = artifact_root / name
             if active.is_dir() and not active.is_symlink():
@@ -3329,6 +3344,7 @@ def prepare_run(
                            "Selected playbook defaults" if goal_defaults_used else "Current user request",
                            str(PLAYBOOK_DEFAULT_GOALS[playbook]["authority"]) if goal_defaults_used else "Explicit user outcome")
     continued_candidate = _continued_candidate(artifact_root, previous_run_bindings) if continuation and not prior else None
+    previous_review_names = review_link_names(artifact_root) if prior or not continuation else set()
     artifact_root.mkdir(parents=True, exist_ok=True)
     archived = None if continuation else _archive_existing_run(
         artifact_root, archive_stale_run, validated_supplied, parent_context,
@@ -3921,7 +3937,7 @@ def prepare_run(
             recovered_closure.write_bytes(closure_bytes)
         closure_path.unlink()
         failure_path.unlink()
-    review_links(artifact_root)
+    review_links(artifact_root, stale_names=previous_review_names)
     return {
         "status": "prepared",
         "lifecycle": resolved_lifecycle,

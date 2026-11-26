@@ -1,10 +1,10 @@
 ---
 title: Workflow Execution Contract
-version: 0.5.36
+version: 0.5.37
 status: Pilot
 provider_independent: true
 owner: Engineering
-last_updated: 2026-11-19
+last_updated: 2026-11-25
 ---
 
 # Workflow Execution Contract
@@ -1485,6 +1485,7 @@ respect that boundary; supplied source context remains a current-run input for t
 
 The final workflow handoff contains the shared outcome summary below. Detailed worker results remain in the work record;
 do not reproduce the worker ledger in the user-facing answer.
+List final deliverables and supporting evidence needed for review; keep intermediate worker outputs in the run.
 
 ## Human-Readable Handoff
 

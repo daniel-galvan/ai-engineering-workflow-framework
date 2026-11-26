@@ -1648,8 +1648,10 @@ class TechOpsCorrections(unittest.TestCase):
                           "Artifacts:", "Execution:", "Provenance:"):
                 self.assertIn(label, text)
             for detail in ("name, description and subject", "Dialog update was staged", "confidence: medium",
-                           "Confirm Save sequence", "terminal_observation_stale", str(receipt)):
+                           "Confirm Save sequence", "terminal_observation_stale"):
                 self.assertIn(detail, text)
+            self.assertNotIn("finalization_failure.json", text)
+            self.assertTrue(receipt.is_file())
             self.assertNotIn("Workflow-framework validation: passed", text)
             self.assertNotIn("Tip: Developer Workflows", text)
             self.assertIn("unverified", text)
