@@ -209,6 +209,37 @@ def self_test() -> None:
             unlisted_remote, work_item="EXAMPLE-1", expected_input_ids=inputs, expected_inputs=inputs,
             require_jira_source=True,
         ))
+        remote = json.loads(json.dumps(unlisted_remote))
+        jira_url = "https://jira.example.test/browse/EXAMPLE-1"
+        remote["sources"][0]["locator"] = jira_url
+        remote["sources"].insert(0, {
+            "source_id": "SRC-REMOTE", "input_id": "IN-001", "kind": "url",
+            "locator": "https://example.test/plan", "requiredness": "supporting", "discovery_status": "complete",
+            "discovery_method": "Read discovered link", "limitation": "None", "asset_ids": ["ASSET-REMOTE"],
+            "evidence_refs": ["E-JIRA-001"],
+        })
+        remote["assets"].append(dict(manifest["assets"][1], **{
+            "asset_id": "ASSET-REMOTE", "source_id": "SRC-REMOTE", "locator": "https://example.test/plan",
+        }))
+        remote_inputs = dict(inputs, **{"IN-001": {"Input or artifact": "Work item EXAMPLE-1",
+            "Source or path": jira_url, "Asset source": True}})
+        def remote_errors(value):
+            return validate_asset_manifest(value, work_item="EXAMPLE-1", expected_input_ids=remote_inputs,
+                expected_inputs=remote_inputs, require_jira_source=True, require_passed=True)
+        assert remote_errors(remote) == []
+        unbound = json.loads(json.dumps(remote))
+        unbound["sources"][0]["locator"] = "https://example.test/other"
+        assert any("multiple manifest sources" in error for error in remote_errors(unbound))
+        duplicate = json.loads(json.dumps(remote))
+        duplicate["sources"].append(dict(remote["sources"][0], source_id="SRC-DUPLICATE"))
+        assert any("multiple manifest sources" in error for error in remote_errors(duplicate))
+        wrong_anchor = json.loads(json.dumps(remote))
+        wrong_anchor["sources"][1]["locator"] = "https://jira.example.test/browse/EXAMPLE-2"
+        assert any("locator does not match" in error for error in remote_errors(wrong_anchor))
+        remote_inputs["IN-001"] = {"Input or artifact": "Work item EXAMPLE-1", "Source or path": jira_url,
+                                   "Classification": "work item"}
+        assert remote_errors(remote) == []
+        assert any("multiple manifest sources" in error for error in remote_errors(unbound))
         assert asset_plan_errors("# Asset Baseline\nasset_manifest.json\nE-FOLDER-001\n", manifest) == []
         assert any("material asset ASSET-002 requires its own Asset Baseline row" in error for error in
                    asset_plan_errors("# Asset Baseline\nasset_manifest.json\nASSET-002 E-FOLDER-001\n", material))

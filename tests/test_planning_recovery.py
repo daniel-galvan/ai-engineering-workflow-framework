@@ -94,6 +94,7 @@ class PlanningRecovery(unittest.TestCase):
         recovered_packets = json.loads(Path(result['activation_packet_bundle']['path']).read_text())['packets']
         for contract in (fresh_contract, recovered_contract):
             self.assertIn('exact declared work-item input path or Source or path', contract)
+            self.assertIn('A discovered remote link may have its own URL', contract)
             self.assertIn('Finish reachable checks owned by context before returning', contract)
         for packets in (fresh_packets, recovered_packets):
             context = packets['current_state_investigator']
@@ -101,6 +102,7 @@ class PlanningRecovery(unittest.TestCase):
             self.assertIn('source_read_only_baseline is a source-tree fingerprint', context['repository_instructions'])
             self.assertIn('Keep nested tool calls individually auditable', context['repository_instructions'])
             self.assertIn('plus asset_manifest (inventory object)', context['worker_contract']['result_instructions'])
+            self.assertIn('A pending audit alone does not make', context['worker_contract']['result_instructions'])
             impact = packets['dependency_analyst']['worker_contract']
             self.assertIn('primary code scope', impact['instructions'])
             self.assertNotIn('plus asset_manifest', impact['result_instructions'])

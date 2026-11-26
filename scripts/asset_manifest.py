@@ -413,11 +413,22 @@ def validate_asset_manifest(
             errors.append(f"input {input_id} requires Asset source: true for supplied artifact")
     for input_id in sorted(asset_inputs - set(source_input_ids)):
         errors.append(f"declared asset source input {input_id} is missing from asset_manifest sources")
-    for input_id in sorted(asset_inputs):
-        if source_input_ids.count(input_id) > 1:
-            errors.append(f"declared asset source input {input_id} has multiple manifest sources")
+    for input_id in sorted(asset_inputs | (jira_inputs & set(source_input_ids))):
         row = expected_rows.get(input_id)
         matching = [source for source in sources if source["input_id"] == input_id]
+        jira = [source for source in matching if source["kind"] == "jira_issue_attachments"]
+        if len(matching) > 1:
+            raw_jira = next((raw for raw in raw_sources if isinstance(raw, dict) and len(jira) == 1
+                             and raw.get("source_id") == jira[0]["source_id"]), {})
+            inventory = raw_jira.get("remote_link_inventory", {})
+            locators = inventory.get("locators", []) if isinstance(inventory, dict) else []
+            locators = {locator for locator in locators if isinstance(locator, str)} if isinstance(locators, list) else set()
+            children = [source for source in matching if source not in jira]
+            if (len(jira) != 1 or any(source["kind"] != "url" or source["locator"] not in locators for source in children)
+                    or len({source["locator"] for source in children}) != len(children)):
+                errors.append(f"declared asset source input {input_id} has multiple manifest sources")
+            if len(jira) == 1:
+                matching = jira
         if isinstance(row, dict) and matching:
             expected_locator = str(row.get("path") or row.get("Source or path") or "").strip()
             if expected_locator.startswith(("/", "http://", "https://", "codex://threads/")):

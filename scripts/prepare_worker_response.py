@@ -36,10 +36,15 @@ def validate_response(packet_path: Path, agent: str, response: dict, *, packet: 
     if contract.get("asset_inventory"):
         try:
             from asset_manifest import validate_asset_manifest
+            from run_input_manifest import load_manifest
         except ModuleNotFoundError:
             from scripts.asset_manifest import validate_asset_manifest
+            from scripts.run_input_manifest import load_manifest
+        inputs = {str(row["Input ID"]): row for row in
+                  load_manifest(packet_path.parent / "run_inputs.json", explicit=False)["inputs"]}
         errors = validate_asset_manifest(response["asset_manifest"], work_item=packet["work_item"]["ID"],
-                                         require_material_linkage=False)
+                                         expected_input_ids=inputs, expected_inputs=inputs,
+                                         require_jira_source=True, require_material_linkage=False)
         if errors:
             raise ValueError("worker_asset_manifest_response_invalid:" + ";".join(errors))
     if (bindings.get("playbook") == "feature_delivery" and bindings.get("lifecycle") == "planning"

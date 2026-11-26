@@ -227,9 +227,10 @@ invocation: run package preflight first, then the required status projection, be
    thread UUID returned or mapped by the provider; never pass a `/root/...` task handle to those tools. If no mapping
    or supported export exists, record that operation absence once and use the collaboration status route. Do not
    repeat the same invalid identifier probe.
-   If no trace can be obtained, record context conformance as `context-unverified` and do not imply an
-   independently audited pass. For every run, persist the audit result or `context-unverified` in each worker result's
-   `Uncertainties / blockers` field before fan-in; self-attestation is not an audited pass.
+   The Coordinator collects and audits each worker's trace after its response. A pending audit alone does not make
+   the worker's own work blocked or establish an audited pass. Record a successful audit in `runtime_audits` before
+   fan-in. If no trace can be obtained, record `context-unverified` in the worker result's `Uncertainties / blockers`
+   and do not imply an independently audited pass; self-attestation is not an audited pass.
    For Sentry Fix Design, keep the typed `context_conformance: pass` field as worker self-attestation; record audit
    uncertainty separately and never replace that field with `context-unverified` in an assignment.
    Pilot Standard Sentry and TechOps planning may continue with a context-unverified result only after evidenced
@@ -395,7 +396,7 @@ to report-bearing comments; collect those under the TechOps playbook's evidence 
    evidence question and the Jira Integration's tiered retrieval policy. Require
    complete coverage only for selected collections and playbook-required gates;
    unselected scopes are not empty collections. Reconcile selected issue and
-   asset read states before downstream work; return one correction for omissions.
+   asset read states before downstream work; return resolvable omissions for correction.
    For Feature Delivery, validate the context worker's staged asset manifest from its trace before merging its result.
    If missing evidence can be obtained, ask the owner to update the full response before merging and starting dependent
    workers. Preserve the original response. Merge an unresolved blocked result only for an honest blocked handoff.
@@ -557,8 +558,10 @@ to report-bearing comments; collect those under the TechOps playbook's evidence 
      --work-item <key>
    ```
    Exit 0 is the only passed asset gate; a worker's `passed` label or a manual spot-check is insufficient. On a
-   nonzero exit, return the exact errors to the same context worker for at most one correction and validate its new
-   staged manifest. Once the gate passes, merge that response and publish the canonical manifest. Start dependent
+   nonzero exit, return the exact errors to the same context worker and validate its new staged manifest. If the
+   correction resolves all prior errors but exposes new ones, return those errors for another correction within the
+   run budget. Stop if an error recurs or no progress is made; preserve each response and the truthful failure.
+   Once the gate passes, merge that response and publish the canonical manifest. Start dependent
    workers only when the context outcome is complete; if it remains blocked, report the blocker instead.
    A complete inventory may include an available `not_reviewed` asset with `awaiting_input`: continue independent
    planning and report the limitation in the final handoff. Keep the plan unready until required evidence is reviewed.
@@ -922,9 +925,9 @@ to report-bearing comments; collect those under the TechOps playbook's evidence 
    Every prepared strict JSON worker receives `response_builder`; require its read-only draft preview before the
    worker ends. The worker submits the successful preview with its exact prepared marker; the collector authenticates
    the builder command and uses its output directly. It preserves declared extra fields such as `asset_manifest`.
-   Before merging a blocked analytical result, return a resolvable gap to its owner for one bounded correction; merge
-   the blocked result for handoff only if the gap remains. Preserve accepted rows and use new IDs for changed
-   findings.
+   Before merging a blocked analytical result, return a resolvable gap to its owner for one bounded correction; for
+   staged asset-manifest validation, apply the progress rule above. Merge the blocked result for handoff only if the
+   gap remains. Preserve accepted rows and use new IDs for changed findings.
    Completed planning synthesis and later
    analytical updates must pass the full merged reasoning graph, including new rows introduced during a correction.
    Draft errors are repaired in the worker's current turn and do not consume a provider-dispatch correction. Keep

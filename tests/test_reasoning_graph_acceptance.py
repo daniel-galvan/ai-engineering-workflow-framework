@@ -15,10 +15,10 @@ from scripts.runtime_checks import TECHOPS_CHECKS
 
 
 class ReasoningGraphAcceptance(unittest.TestCase):
-    def fixture(self, directory, playbook, profile):
+    def fixture(self, directory, playbook, profile, input_row=None):
         root = Path(directory)
         run = prepare_run.prepare_run(root, "SYNTHETIC-42", playbook, None, False,
-            execution_profile=profile, input_data={"inputs": [{"Input ID": "IN-001",
+            execution_profile=profile, input_data={"inputs": [input_row or {"Input ID": "IN-001",
                 "Input or artifact": "Current request", "Source or path": "User", "Authority": "User",
                 "Status": "Verified"}]})
         packet_path = Path(run["finalization_packet"])
@@ -135,7 +135,9 @@ class ReasoningGraphAcceptance(unittest.TestCase):
         for playbook in ("feature_delivery", "techops_issue_remediation"):
             for profile in ("standard", "deep"):
                 with self.subTest(playbook=playbook, profile=profile), tempfile.TemporaryDirectory() as directory:
-                    run, path, _ = self.fixture(directory, playbook, profile)
+                    run, path, _ = self.fixture(directory, playbook, profile, {"Input ID": "IN-001",
+                        "Input or artifact": "Jira SYNTHETIC-42", "Source or path": "Jira SYNTHETIC-42 attachments",
+                        "Authority": "User", "Status": "Verified"})
                     for agent, contract in run["worker_contracts"].items():
                         if contract.get("result_response") != "strict_json_final_answer":
                             continue
@@ -155,6 +157,11 @@ class ReasoningGraphAcceptance(unittest.TestCase):
                                 "reviewed_before_plan": True, "unresolved_asset_ids": [], "blocking_source_ids": []}}
                         response = {"output": "Current source inventory", "result": result, "asset_manifest": manifest}
                         self.assertEqual(json.loads(validate_response(path, "current_state_investigator", response)), response)
+                        manifest["sources"][0]["remote_link_inventory"].update(
+                            status="complete", locators=["https://example.test/unlisted"])
+                        with self.assertRaisesRegex(ValueError, "Jira remote link is missing"):
+                            validate_response(path, "current_state_investigator", response)
+                        manifest["sources"][0]["remote_link_inventory"].update(status="empty", locators=[])
                         response["asset_manifest"] = {}
                         with self.assertRaisesRegex(ValueError, "worker_asset_manifest_response_invalid"):
                             validate_response(path, "current_state_investigator", response)
