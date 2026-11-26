@@ -58,6 +58,88 @@ class CandidateRecoveryTest(unittest.TestCase):
     def test_replays_recorded_updates_and_additions(self):
         self.assertEqual(set(self.verify()), {"tracked.txt", "new.txt"})
 
+    def test_user_candidate_pins_exact_checkout_without_claiming_provenance(self):
+        candidate = recovery.user_candidate(self.repo, self.revision, "prior")
+        self.assertEqual(candidate["status"], "unaccepted")
+        self.assertEqual(candidate["provenance"], "user-provided")
+        self.assertEqual(set(candidate["files"]), {"tracked.txt", "new.txt"})
+        recovery.verify_checkout_snapshot(self.repo, self.revision, candidate["files"])
+        (self.repo / "tracked.txt").write_text("tampered\n")
+        with self.assertRaisesRegex(ValueError, "candidate_content_changed"):
+            recovery.verify_checkout_snapshot(self.repo, self.revision, candidate["files"])
+        self.git("add", "tracked.txt")
+        with self.assertRaisesRegex(ValueError, "candidate_staged_changes"):
+            recovery.user_candidate(self.repo, self.revision, "prior")
+
+    def test_user_candidate_recovery_still_requires_plan_and_terminal_closure(self):
+        (self.repo / ".git/info/exclude").write_text(".thoughts/\n")
+        root = self.repo / ".thoughts/ITEM/run"
+        archive = root.parent / "archive/planning"
+        root.mkdir(parents=True)
+        archive.mkdir(parents=True)
+        plan = root / "implementation_plan.md"
+        plan.write_text("approved plan")
+        packet = {"identity": {"Run ID": "delivery", "Lifecycle": "remediation"},
+                  "reentry": {"Prior run ID": "planning", "Prior artifacts": str(archive),
+                              "Approval reference": "approved", "Approved plan": str(plan),
+                              "Approved plan SHA256": hashlib.sha256(plan.read_bytes()).hexdigest()},
+                  "repositories": [{"Repository role": "Execution repository", "Resolved path": str(self.repo),
+                                    "Full revision": self.revision}],
+                  "workers": [], "worker_results": [], "runtime_audits": []}
+        saved = json.dumps(packet).encode()
+        for name in ("finalization_packet.json", "snapshot.json"):
+            (root / name).write_bytes(saved)
+        (archive / "finalization_packet.json").write_bytes(saved)
+        (archive / "archive_manifest.json").write_text(json.dumps({"run_id": "planning", "files": [{
+            "path": "finalization_packet.json", "sha256": hashlib.sha256(saved).hexdigest()}]}))
+        digest = hashlib.sha256(saved).hexdigest()
+        failure = {"status": "failed", "stage": "workflow", "run_id": "delivery", "reported_by": "Coordinator",
+                   "runtime_closure": "terminal", "errors": ["parent_context_nonconformant:example"],
+                   "packet_snapshot": str(root / "snapshot.json"), "snapshot_sha256": digest, "packet_sha256": digest}
+        (root / "finalization_failure.json").write_text(json.dumps(failure))
+        (root / "role_bindings.json").write_text("{}")
+        (root / "runtime_dispatches.json").write_text(json.dumps({"thread_mappings": {"worker": "thread"},
+            "timing": {"open_worker_intervals": 0}, "rejected_results": {"implementer": {"status": "rejected"}}}))
+        observations = [{"Provider handle": "worker", "Provider status": "completed"}]
+        closure = {"terminal_observations": observations}
+        with patch("scripts.planning_contracts.terminal_closure_dispatch_errors", return_value=[]), \
+             patch("scripts.worker_runtime_evidence.dispatch_audit_errors", return_value=[]), \
+             patch("scripts.worker_runtime_evidence._native_terminal_observations", return_value=observations):
+            candidate = prepare._recover_failed_remediation(root, packet, closure, source_checkout=self.repo,
+                                                             user_source_candidate=True)
+            self.assertEqual(candidate["provenance"], "user-provided")
+            self.assertEqual(set(candidate["files"]), {"tracked.txt", "new.txt"})
+            (root / "role_bindings.json").write_text(json.dumps({"recovered_candidate": {"source_already_present": True}}))
+            repeated = prepare._recover_failed_remediation(root, packet, closure, source_checkout=self.repo,
+                                                           user_source_candidate=True)
+            self.assertEqual(repeated["files"], candidate["files"])
+            plan.write_text("changed plan")
+            with self.assertRaisesRegex(ValueError, "remediation_recovery_evidence_unverified"):
+                prepare._recover_failed_remediation(root, packet, closure, source_checkout=self.repo,
+                                                    user_source_candidate=True)
+
+    def test_user_candidate_can_start_from_a_validated_planning_run(self):
+        (self.repo / ".git/info/exclude").write_text(".thoughts/\n")
+        root = self.repo / ".thoughts/ITEM/run"
+        root.mkdir(parents=True)
+        (root / "implementation_plan.md").write_text("approved plan")
+        packet = {"identity": {"Run ID": "planning", "Lifecycle": "planning", "State": "ready_for_implementation",
+                               "Requested profile": "standard", "Playbook / version": "playbooks/feature_delivery.md / 1"},
+                  "repositories": [{"Repository role": "Execution repository", "Resolved path": str(self.repo),
+                                    "Full revision": self.revision}]}
+        (root / "finalization_packet.json").write_text(json.dumps(packet))
+        (root / "runtime_closure.json").write_text(json.dumps({"runtime_closure": [{
+            "Receipt owner": "Coordinator", "Runtime status": "released", "Closure evidence or blocker": "closed"}]}))
+        with patch("scripts.review_evidence.applicability_errors", return_value=[]), \
+             patch("scripts.planning_contracts._runtime_closed", return_value=True), \
+             patch("scripts.planning_contracts._planning_runtime_closure_errors", return_value=[]), \
+             patch.object(prepare, "_verify_ready_planning", return_value=packet) as validated:
+            result = prepare._reentry_source(root, "approved", expected_playbook="feature_delivery",
+                                            source_checkout=self.repo, user_source_candidate=True)
+            validated.assert_called_once()
+            self.assertEqual(result["_recovered_candidate"]["provenance"], "user-provided")
+            self.assertEqual(set(result["_recovered_candidate"]["files"]), {"tracked.txt", "new.txt"})
+
     def test_prepared_continuation_status_projection_keeps_bound_prior_workers(self):
         parent = "00000000-0000-0000-0000-000000000001"
         worker = "00000000-0000-0000-0000-000000000002"
@@ -776,6 +858,42 @@ class CandidateRecoveryTest(unittest.TestCase):
         self.assertIn("unaccepted", activation_message(bundle["packets"]["implementer"], assignment))
         for name, data in contents.items():
             self.assertEqual((worktree / name).read_bytes(), data)
+
+    def test_feature_preparation_assigns_user_candidate(self):
+        (self.repo / ".git/info/exclude").write_text(".thoughts/\n")
+        inputs = {"inputs": [{"Input ID": "IN-1", "Input or artifact": "task",
+                              "Source or path": "Current user request", "Authority": "User", "Status": "Approved"}]}
+        candidate_input = {"Input ID": "IN-2", "Input or artifact": "existing changes",
+                           "Source or path": "Current user request", "Authority": "User", "Status": "Approved",
+                           "Classification": "unaccepted source candidate"}
+        for mode in ("fresh", "recovered"):
+            with self.subTest(mode=mode):
+                item = "CASE-" + mode
+                initial = prepare.prepare_run(self.repo, item, "feature_delivery", None, False, input_data=inputs)
+                root = Path(initial["artifact_root"])
+                (root / "implementation_plan.md").write_text("approved plan\n")
+                prior = json.loads(Path(initial["finalization_packet"]).read_text())
+                prior["identity"]["Lifecycle"] = "planning" if mode == "fresh" else "remediation"
+                prior["_recovered_candidate"] = recovery.user_candidate(self.repo, self.revision, prior["identity"]["Run ID"])
+                with patch.object(prepare, "_reentry_source", return_value=prior) as reentry:
+                    prepared = prepare.prepare_run(self.repo, item, "feature_delivery", None, True,
+                        remediation_reentry=True, approval_reference="approved",
+                        input_data={"inputs": [*inputs["inputs"], candidate_input]})
+                self.assertTrue(reentry.call_args.kwargs["user_source_candidate"])
+                candidate = prepared["worker_contracts"]["implementer"]["recovered_candidate"]
+                self.assertEqual(candidate["provenance"], "user-provided")
+                bundle = json.loads(Path(prepared["activation_packet_bundle"]["path"]).read_text())
+                assignment = {"objective": "review candidate", "input_paths": list(candidate["snapshot_files"])}
+                self.assertIn("unaccepted", activation_message(bundle["packets"]["implementer"], assignment))
+                self.assertEqual(json.loads(Path(prepared["finalization_packet"]).read_text())["worker_results"], [])
+                (self.repo / "tracked.txt").write_text("changed after preparation\n")
+                with self.assertRaisesRegex(ValueError, "recovered_candidate_source_checkout_changed"):
+                    activation_message(bundle["packets"]["implementer"], assignment)
+                (self.repo / "tracked.txt").write_text("one\nthree\n")
+                (self.repo / "tracked.txt").chmod(candidate["modes"]["tracked.txt"] ^ 0o100)
+                with self.assertRaisesRegex(ValueError, "recovered_candidate_source_checkout_changed"):
+                    activation_message(bundle["packets"]["implementer"], assignment)
+                (self.repo / "tracked.txt").chmod(candidate["modes"]["tracked.txt"])
 
     def test_source_revision_advance_is_explicit_and_requires_unchanged_candidate_baseline(self):
         (self.repo / "unrelated.txt").write_text("other\n")

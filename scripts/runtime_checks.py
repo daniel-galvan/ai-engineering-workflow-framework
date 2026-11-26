@@ -251,6 +251,12 @@ def activation_message(packet: dict, assignment: dict, *, packet_snapshot_hash: 
                         from scripts.recovery_candidate import verify_checkout_snapshot
                     try:
                         verify_checkout_snapshot(Path(checkout), candidate["baseline_revision"], candidate["files"])
+                        if candidate.get("provenance") == "user-provided":
+                            modes = candidate["modes"]
+                            if (not isinstance(modes, dict) or set(modes) != set(candidate["files"])
+                                    or any((Path(checkout) / name).stat().st_mode & 0o777 != mode
+                                           for name, mode in modes.items())):
+                                raise ValueError("candidate_mode_changed")
                     except (ValueError, KeyError, TypeError) as error:
                         raise ValueError("recovered_candidate_source_checkout_changed") from error
                 elif git("rev-parse", "HEAD") != candidate["baseline_revision"] or git("status", "--porcelain"):

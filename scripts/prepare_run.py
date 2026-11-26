@@ -2203,7 +2203,8 @@ def _recover_terminal_accepted_remediation(artifact_root: Path, prior: dict, clo
 
 
 def _recover_failed_remediation(artifact_root: Path, prior: dict, closure: dict,
-                                *, source_checkout: Path | None = None) -> dict | None:
+                                *, source_checkout: Path | None = None,
+                                user_source_candidate: bool = False) -> dict | None:
     """Verify a failed TechOps activation before starting a replacement delivery run."""
     try:
         from planning_contracts import terminal_closure_dispatch_errors
@@ -2293,6 +2294,14 @@ def _recover_failed_remediation(artifact_root: Path, prior: dict, closure: dict,
     if len(repositories) != 1 or not repositories[0].get("Full revision"):
         raise ValueError("remediation_recovery_baseline_unavailable")
     repository = Path(repositories[0]["Resolved path"])
+    if existing_candidate_recovery and user_source_candidate:
+        if repository.resolve() != source_checkout.resolve():
+            raise ValueError("candidate_recovery_source_checkout_invalid")
+        try:
+            from recovery_candidate import user_candidate
+        except ModuleNotFoundError:
+            from scripts.recovery_candidate import user_candidate
+        return user_candidate(repository, repositories[0]["Full revision"], prior["identity"]["Run ID"])
     if predispatch_candidate or preserved_candidate_recovery:
         if repository.resolve() != source_checkout.resolve():
             raise ValueError("candidate_recovery_source_checkout_invalid")
@@ -2418,6 +2427,7 @@ def _verify_ready_planning(artifact_root: Path, packet: dict, closure: dict, pla
 def _reentry_source(
     artifact_root: Path, approval_reference: str | None, *, planning_recovery: bool = False,
     expected_playbook: str = "feature_delivery", source_checkout: Path | None = None,
+    user_source_candidate: bool = False,
 ) -> dict[str, object]:
     """Check re-entry prerequisites before modifying any current-run artifact."""
     if (not approval_reference or approval_reference.strip().lower() in {"none", "unknown", "not provided"}
@@ -2459,8 +2469,9 @@ def _reentry_source(
             failure = json.loads(failure_path.read_text())
             if not isinstance(failure, dict) or failure.get("status") == "failed":
                 raise ValueError("remediation_requires_validated_plan: planning finalization failed")
-        failed_delivery = (not planning_recovery and expected_playbook == "techops_issue_remediation"
-                           and prior["identity"].get("Lifecycle") == "remediation")
+        failed_delivery = (not planning_recovery and prior["identity"].get("Lifecycle") == "remediation"
+                           and (expected_playbook == "techops_issue_remediation" or
+                                expected_playbook == "feature_delivery" and failure_path.is_file()))
         planning_source = None
         finalized_delivery = failed_delivery and not (artifact_root / "finalization_failure.json").exists()
         if finalized_delivery:
@@ -2492,7 +2503,10 @@ def _reentry_source(
                                         for error in failure.get("errors", [])))
             rejected_implementer = (not prior.get("workers") and not prior.get("worker_results")
                 and "implementer" in json.loads((artifact_root / "runtime_dispatches.json").read_text()).get("rejected_results", {}))
-            if stopped_bootstrap and json.loads((artifact_root / "role_bindings.json").read_text()).get("recovered_candidate"):
+            if user_source_candidate and rejected_implementer:
+                candidate = _recover_failed_remediation(artifact_root, prior, closure, source_checkout=source_checkout,
+                                                        user_source_candidate=True)
+            elif stopped_bootstrap and json.loads((artifact_root / "role_bindings.json").read_text()).get("recovered_candidate"):
                 if source_checkout is None:
                     raise ValueError("candidate_recovery_source_checkout_invalid")
                 candidate = _recover_stopped_bootstrap_candidate(artifact_root, prior, closure, source_checkout)
@@ -2536,9 +2550,12 @@ def _reentry_source(
                 candidate, planning_source = _recover_terminal_accepted_remediation(
                     artifact_root, prior, closure, source_checkout)
             else:
-                candidate = _recover_failed_remediation(artifact_root, prior, closure, source_checkout=source_checkout)
+                candidate = _recover_failed_remediation(artifact_root, prior, closure, source_checkout=source_checkout,
+                                                        user_source_candidate=user_source_candidate)
+        if failed_delivery and user_source_candidate and (not candidate or candidate.get("provenance") != "user-provided"):
+            raise ValueError("user_source_candidate_not_pinned")
         if failed_delivery and candidate:
-            if approval_reference != prior["reentry"]["Approval reference"]:
+            if candidate.get("provenance") != "user-provided" and approval_reference != prior["reentry"]["Approval reference"]:
                 raise ValueError("candidate_recovery_approval_mismatch")
             prior["_recovered_candidate"] = candidate
         if not planning_recovery and not failed_delivery and prior["identity"].get("State") not in {"ready_for_implementation", "handoff"}:
@@ -2625,6 +2642,17 @@ def _reentry_source(
             terminal = _verify_ready_planning(artifact_root, prior, closure, expected_playbook)
             if prior["identity"].get("State") == "handoff":
                 prior["identity"] = terminal["identity"]
+            if user_source_candidate:
+                repositories = [row for row in prior.get("repositories", []) if row.get("Repository role") == "Execution repository"]
+                if (len(repositories) != 1 or source_checkout is None
+                        or Path(repositories[0]["Resolved path"]).resolve() != source_checkout.resolve()):
+                    raise ValueError("candidate_recovery_source_checkout_invalid")
+                try:
+                    from recovery_candidate import user_candidate
+                except ModuleNotFoundError:
+                    from scripts.recovery_candidate import user_candidate
+                prior["_recovered_candidate"] = user_candidate(source_checkout, repositories[0]["Full revision"],
+                                                               prior["identity"]["Run ID"])
         if planning_source is not None:
             for field in ("work_item", "decisions", "claims", "actions", "evidence", "techops_checks",
                           "reproduction", "integration_decision", "playbook_selection"):
@@ -3201,6 +3229,7 @@ def prepare_run(
     # overwriting any run artifact. This makes invalid retries transactional.
     if input_manifest is not None and input_data is not None:
         raise ValueError("run_input_manifest_sources_conflict")
+    current_inputs_supplied = input_manifest is not None or input_data is not None
     if ((continuation and playbook == "feature_delivery"
          or planning_recovery and playbook in {"techops_issue_remediation", "sentry_issue_remediation"})
             and input_manifest is None and input_data is None):
@@ -3308,8 +3337,15 @@ def prepare_run(
                     raise ValueError("continuation_parent_context_nonconformant:" + ";".join(previous_context["errors"]))
     if playbook == "sentry_issue_remediation" and validated_supplied:
         retain_source_releases(validated_supplied, provider_session)
+    user_source_candidate = bool(remediation_reentry and current_inputs_supplied and validated_supplied and any(
+        row.get("Authority") == "User" and row.get("Source or path") == "Current user request"
+        and row.get("Classification") == "unaccepted source candidate" and row.get("Status") == "Approved"
+        for row in validated_supplied["inputs"]))
+    if user_source_candidate and playbook not in {"feature_delivery", "techops_issue_remediation"}:
+        raise ValueError("user_source_candidate_requires_supported_remediation")
     prior = (_reentry_source(artifact_root, approval_reference, planning_recovery=planning_recovery,
-                             expected_playbook=playbook, source_checkout=source_checkout)
+                             expected_playbook=playbook, source_checkout=source_checkout,
+                             user_source_candidate=user_source_candidate)
              if remediation_reentry or planning_recovery else None)
     unactivated_failure = None
     if continuation and not prior:
@@ -3531,6 +3567,14 @@ def prepare_run(
                         "Review and validation stay independent and cover the exact candidate and every criterion."
                     ),
                 }
+            if recovered_candidate:
+                contract = manifest["worker_contracts"]["implementer"]
+                contract["recovered_candidate"] = recovered_candidate
+                contract["instructions"] += (
+                    " The user-provided candidate is unaccepted input already present in the source checkout. "
+                    "Do not reset or reapply it. Inspect every changed file against the approved plan, make any "
+                    "necessary guarded edits, and produce a new result for independent review and validation."
+                )
             _configure_remediation_result_contracts(artifact_root, manifest["worker_contracts"])
     if playbook == "techops_issue_remediation":
         instructions = {

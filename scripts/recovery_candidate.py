@@ -329,6 +329,36 @@ def verify_checkout_snapshot(repository: Path, revision: str, hashes: dict[str, 
         raise ValueError("candidate_evidence_unavailable") from error
 
 
+def user_candidate(repository: Path, revision: str, prior_run_id: str) -> dict:
+    """Pin explicitly user-provided source changes without asserting their provenance."""
+    repository = repository.resolve()
+    def git(*args):
+        return subprocess.run(["git", "-C", str(repository), "-c", "core.fsmonitor=false", *args],
+                              check=True, capture_output=True, timeout=30).stdout
+    try:
+        if git("rev-parse", "HEAD").decode().strip() != revision:
+            raise ValueError("candidate_revision_changed")
+        if git("diff", "--cached", "--name-only", "-z"):
+            raise ValueError("candidate_staged_changes")
+        changed = set(git("diff", "--name-only", "-z").decode().split("\0")) - {""}
+        changed.update(set(git("ls-files", "--others", "--exclude-standard", "-z").decode().split("\0")) - {""})
+        if not changed:
+            raise ValueError("candidate_paths_invalid")
+        hashes, modes = {}, {}
+        for name in sorted(changed):
+            path = Path(name)
+            if (path.is_absolute() or ".." in path.parts or path.as_posix() != name
+                    or any((repository / Path(*path.parts[:i])).is_symlink() for i in range(1, len(path.parts) + 1))):
+                raise ValueError("candidate_path_invalid:" + name)
+            hashes[name] = hashlib.sha256((repository / path).read_bytes()).hexdigest()
+            modes[name] = (repository / path).stat().st_mode & 0o777
+        verify_checkout_snapshot(repository, revision, hashes)
+        return {"prior_run_id": prior_run_id, "status": "unaccepted", "provenance": "user-provided",
+                "baseline_revision": revision, "files": hashes, "modes": modes, "source_already_present": True}
+    except (OSError, subprocess.SubprocessError, UnicodeError) as error:
+        raise ValueError("candidate_evidence_unavailable") from error
+
+
 def verify_existing_snapshot(destination: Path, hashes: dict[str, str]) -> None:
     """Reuse only an exact, intact snapshot left by interrupted preparation."""
     if destination.is_symlink() or not destination.is_dir() or not hashes:

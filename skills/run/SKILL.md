@@ -637,6 +637,11 @@ to report-bearing comments; collect those under the TechOps playbook's evidence 
    `snapshot_files` in the Implementer's typed `input_paths`. These are unaccepted candidate inputs; do not merge
    the rejected result. The Implementer writes a new conformance manifest and applies approved changes only after
    the source-change guard. The new Reviewer and Tester must review and validate the resulting candidate.
+   When the current user explicitly asks to use the checkout's existing changes as unaccepted input, register a
+   current-run input with `Authority: User`, `Source or path: Current user request`,
+   `Classification: unaccepted source candidate`, and `Status: Approved`. This is supported for Feature Delivery
+   and TechOps remediation re-entry. Preparation pins the entire unstaged checkout diff and does not assert who
+   authored it. Do not register this input without that explicit request; staged or unverifiable changes block it.
    For a rejected analytical or delivery worker result, including Implementer, Reviewer, and Tester, use one
    corrected activation command before declaring the invocation failed when recovery is eligible. A result-format
    rejection alone is not a reason to interrupt the other workers or finalize the run. Preserve the rejected trace;
