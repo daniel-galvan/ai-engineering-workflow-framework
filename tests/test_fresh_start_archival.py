@@ -7,12 +7,46 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from scripts.prepare_run import _archive_existing_run
+from scripts.prepare_run import _archive_existing_run, _archive_recovery
 from scripts import prepare_run as preparation
 from scripts import finalize_work_record as finalizer
 
 
 class FreshStartArchival(unittest.TestCase):
+    def test_archive_handoff_view_links_to_preserved_evidence(self):
+        for recover, shared in ((False, False), (False, True), (True, False), (True, True)):
+            with self.subTest(recover=recover, shared=shared), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory) / '.thoughts' / 'ITEM-77'
+                if shared:
+                    root = root / 'run'
+                root.mkdir(parents=True)
+                (root / 'role_bindings.json').write_text(json.dumps({'run_id': 'ITEM-77-prior'}))
+                (root / 'evidence.md').write_text('Old evidence')
+                original = f'[Evidence]({root / "evidence.md"})\n'
+                (root / 'handoff_response.md').write_text(original)
+                archive = (_archive_recovery(root, 'ITEM-77-prior') if recover else
+                           Path(_archive_existing_run(root, False, fresh_start=True)))
+                (root / 'evidence.md').write_text('New evidence')
+                view = (archive / 'handoff_history.md').read_text()
+                target = view.split('[Evidence](', 1)[1].split(')', 1)[0]
+                self.assertEqual(Path(target).read_text(), 'Old evidence')
+                if recover:
+                    files = json.loads((archive / 'archive_manifest.json').read_text())['files']
+                    receipt = next(row for row in files if row['path'] == 'handoff_response.md')
+                    self.assertEqual((archive / receipt['snapshot']).read_text(), original)
+                else:
+                    self.assertEqual((archive / 'handoff_response.md').read_text(), original)
+
+    def test_archive_history_view_does_not_replace_existing_file(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / '.thoughts' / 'ITEM-77'
+            root.mkdir(parents=True)
+            (root / 'handoff_response.md').write_text('Original handoff')
+            (root / 'handoff_history.md').write_text('User file')
+            archive = Path(_archive_existing_run(root, False, fresh_start=True))
+            self.assertEqual((archive / 'handoff_history.md').read_text(), 'User file')
+            self.assertIn('Original handoff', (archive / 'handoff_history.2.md').read_text())
+
     def test_prior_decision_availability_is_preserved_without_reading_history(self):
         for supplied in (False, True):
             with self.subTest(supplied=supplied), tempfile.TemporaryDirectory() as directory:

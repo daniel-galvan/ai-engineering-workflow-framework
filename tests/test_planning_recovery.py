@@ -947,5 +947,58 @@ class TechOpsPlanningRecovery(unittest.TestCase):
         self.assertTrue((self.artifacts / "run_inputs.json").is_file())
 
 
+class SentryPlanningRecovery(unittest.TestCase):
+    def test_failed_planning_recovery_preserves_history_and_starts_fresh_workers(self):
+        for shared in (False, True):
+            with self.subTest(shared=shared), tempfile.TemporaryDirectory() as directory:
+                repository = Path(directory)
+                inputs = repository / "inputs.json"
+                inputs.write_text(json.dumps({"inputs": [{"Input ID": "IN-001", "Input or artifact": "Issue",
+                    "Source or path": "User request", "Authority": "User", "Status": "Registered"}]}))
+                run = preparation.prepare_run(repository, "ISSUE-1", "sentry_issue_remediation", None, False,
+                                              input_manifest=inputs, shared_layout=shared)
+                root = Path(run["artifact_root"])
+                packet_path = root / "finalization_packet.json"
+                packet = json.loads(packet_path.read_text())
+                packet["identity"].update({"State": "in_progress", "Requested profile": "standard",
+                                           "Lifecycle": "planning"})
+                packet_path.write_text(json.dumps(packet))
+                frozen = packet_path.read_bytes()
+                digest = hashlib.sha256(frozen).hexdigest()
+                snapshot = root / "failure_snapshot.json"
+                snapshot.write_bytes(frozen)
+                receipt = {"status": "failed", "stage": "workflow", "run_id": run["run_id"],
+                           "packet_snapshot": str(snapshot), "packet_sha256": digest, "snapshot_sha256": digest}
+                (root / "finalization_failure.json").write_text(json.dumps(receipt))
+                (root / "runtime_closure.json").write_text(json.dumps(terminal_closure({
+                    "thread_mappings": {}, "timing": {"open_worker_intervals": 0}})))
+                (root / "normalized_evidence.md").write_text("Unverified old result")
+                snapshot.write_bytes(frozen + b" ")
+                with self.assertRaisesRegex(ValueError, "planning_recovery_requires_terminal_invocation"):
+                    preparation.prepare_run(repository, "ISSUE-1", "sentry_issue_remediation", None, True,
+                        planning_recovery=True, approval_reference="Resume planning")
+                self.assertTrue((root / "finalization_failure.json").is_file())
+                snapshot.write_bytes(frozen)
+                closure_path = root / "runtime_closure.json"
+                terminal = closure_path.read_bytes()
+                closure = json.loads(terminal)
+                closure["runtime_closure"][0]["Runtime status"] = "Running"
+                closure_path.write_text(json.dumps(closure))
+                with self.assertRaisesRegex(ValueError, "prior_worker_runtime_closure_required"):
+                    preparation.prepare_run(repository, "ISSUE-1", "sentry_issue_remediation", None, True,
+                        planning_recovery=True, approval_reference="Resume planning")
+                closure_path.write_bytes(terminal)
+                recovered = preparation.prepare_run(repository, "ISSUE-1", "sentry_issue_remediation", None, True,
+                    planning_recovery=True, approval_reference="Resume planning")
+                self.assertNotEqual(recovered["run_id"], run["run_id"])
+                self.assertEqual(recovered["artifact_root"], run["artifact_root"])
+                self.assertFalse((root / "finalization_failure.json").exists())
+                self.assertFalse((root / "normalized_evidence.md").exists())
+                archive = Path(recovered["archived_prior_run"])
+                self.assertEqual(json.loads((archive / "finalization_failure.json").read_text()), receipt)
+                current = json.loads(packet_path.read_text())
+                self.assertEqual(current["worker_results"], [])
+
+
 if __name__ == "__main__":
     unittest.main()

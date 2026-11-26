@@ -48,7 +48,8 @@ UUID = re.compile(r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}")
 
 def blocked_collector_result(error: Exception, thread_mappings: dict | None = None) -> dict:
     result = {"status": "blocked", "reason": str(error)}
-    if str(error).startswith(("terminal_inventory_unverified:", "terminal_observation_not_terminal:",
+    missing_inventory = str(error) == "terminal_provider_inventory_required"
+    if missing_inventory or str(error).startswith(("terminal_inventory_unverified:", "terminal_observation_not_terminal:",
                               "terminal_observation_timestamp_invalid:", "terminal_observation_predates_pre_release:")):
         result["next_action"] = (
             "Use the documented targeted status-only read_thread or wait_threads projection for each "
@@ -56,7 +57,8 @@ def blocked_collector_result(error: Exception, thread_mappings: dict | None = No
             "follow-ups: those are new dispatches and may invalidate accepted results. If a later message "
             "is already unconsumed, preserve the evidence and use only a supported guarded correction."
         )
-        handles = set(re.findall(r"terminal_observation_[a-z_]+:([^;]+)", str(error)))
+        handles = (set(thread_mappings or {}) if missing_inventory else
+                   set(re.findall(r"terminal_observation_[a-z_]+:([^;]+)", str(error))))
         projections = [targeted_wait_projection_source(thread) for handle, thread in (thread_mappings or {}).items()
                        if handle in handles and isinstance(thread, str) and UUID.fullmatch(thread)]
         if projections:

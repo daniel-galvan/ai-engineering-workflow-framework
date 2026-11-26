@@ -512,7 +512,9 @@ def _trace_audit(completed_workers: dict[str, str], trace_specs: list[str],
     runtime_audits = []
     for spec in trace_specs:
         worker, separator, raw_path = spec.partition("=")
-        worker = worker.strip()
+        worker = worker.strip().lower()
+        if worker not in completed_workers:
+            worker = WORKER_SPEC_ALIASES.get(worker, worker)
         path = Path(raw_path.strip()).expanduser().resolve()
         if not separator or worker not in completed_workers:
             raise ValueError("worker_trace must use a completed WORKER=/absolute/path")
@@ -1045,6 +1047,9 @@ def finalize_standard_sentry(
     worker_trace_specs: list[str] | None = None,
 ) -> None:
     artifact_root = artifact_root.resolve()
+    failure = artifact_root / "finalization_failure.json"
+    if failure.exists() or failure.is_symlink():
+        raise ValueError("finalization_failure_requires_recovery")
     required_names = (
         "finalization_packet.json",
         "normalized_evidence.md",
@@ -1077,20 +1082,29 @@ def finalize_standard_sentry(
             source = artifact_root / name
             if source.is_file():
                 shutil.copyfile(source, stage_root / name)
-        with redirect_stdout(StringIO()):
-            normalize_artifact_root(stage_root)
-            _finalize_standard_sentry_in_place(
-                stage_root,
-                execution_repository=item_root(artifact_root).parent.parent,
-                evidence_handle=evidence_handle,
-                coordinator_model_effort=coordinator_model_effort,
-                framework_revision=framework_revision,
-                framework_status=framework_status,
-                repository_specs=repository_specs,
-                completed_worker_specs=completed_worker_specs,
-                worker_trace_specs=worker_trace_specs,
-                audit_root=artifact_root,
-            )
+        try:
+            with redirect_stdout(StringIO()):
+                normalize_artifact_root(stage_root)
+                _finalize_standard_sentry_in_place(
+                    stage_root,
+                    execution_repository=item_root(artifact_root).parent.parent,
+                    evidence_handle=evidence_handle,
+                    coordinator_model_effort=coordinator_model_effort,
+                    framework_revision=framework_revision,
+                    framework_status=framework_status,
+                    repository_specs=repository_specs,
+                    completed_worker_specs=completed_worker_specs,
+                    worker_trace_specs=worker_trace_specs,
+                    audit_root=artifact_root,
+                )
+        except Exception as error:
+            staged_failure = stage_root / failure.name
+            if staged_failure.is_file():
+                content = staged_failure.read_text().replace(str(stage_root), str(artifact_root))
+                with failure.open("x") as output:
+                    output.write(content)
+                raise ValueError(str(error).replace(str(stage_root), str(artifact_root))) from error
+            raise
 
         stage_prefix = str(stage_root)
         canonical_prefix = str(artifact_root)

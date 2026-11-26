@@ -2507,19 +2507,19 @@ def _reentry_source(
         if (planning_recovery and expected_playbook == "feature_delivery"
                 and prior["identity"].get("State") == "handoff" and not failure_path.is_file()):
             prior["identity"] = _verify_ready_planning(artifact_root, prior, closure, expected_playbook)["identity"]
-        if planning_recovery and (expected_playbook == "techops_issue_remediation" or failure_path.is_file()
+        if planning_recovery and (expected_playbook in {"techops_issue_remediation", "sentry_issue_remediation"} or failure_path.is_file()
                 or prior["identity"].get("State") not in {
                     "awaiting_input", "ready_for_implementation", "completed", "blocked"}):
             failure_path = artifact_root / "finalization_failure.json"
-            if expected_playbook == "techops_issue_remediation" and not failure_path.is_file():
+            if expected_playbook in {"techops_issue_remediation", "sentry_issue_remediation"} and not failure_path.is_file():
                 raise ValueError("planning_recovery_requires_terminal_invocation")
             try:
                 receipt = json.loads(failure_path.read_text())
             except (OSError, ValueError) as error:
-                if expected_playbook == "techops_issue_remediation":
+                if expected_playbook in {"techops_issue_remediation", "sentry_issue_remediation"}:
                     raise ValueError("planning_recovery_requires_terminal_invocation") from error
                 raise
-            if expected_playbook == "techops_issue_remediation" and not isinstance(receipt, dict):
+            if expected_playbook in {"techops_issue_remediation", "sentry_issue_remediation"} and not isinstance(receipt, dict):
                 raise ValueError("planning_recovery_requires_terminal_invocation")
             proof_matches = receipt.get("packet_sha256") == hashlib.sha256(
                 (artifact_root / "finalization_packet.json").read_bytes()).hexdigest()
@@ -2551,7 +2551,8 @@ def _reentry_source(
             terminal_failure = receipt.get("phase") == "terminal" and receipt.get("terminal_failure") is True
             if (receipt.get("status") != "failed" or (receipt.get("stage") != "workflow" and not terminal_failure)
                     or not proof_matches
-                    or (expected_playbook == "techops_issue_remediation" and not receipt.get("packet_snapshot"))):
+                    or (expected_playbook in {"techops_issue_remediation", "sentry_issue_remediation"}
+                        and not receipt.get("packet_snapshot"))):
                 raise ValueError("planning_recovery_requires_terminal_invocation")
         if prior["identity"]["Lifecycle"] != "planning" and not failed_delivery:
             raise ValueError("remediation_reentry_requires_planning_run")
@@ -2569,8 +2570,10 @@ def _reentry_source(
         if handles and terminal_observation_errors(closure.get("terminal_observations"), handles,
                                                    require_completed=False, allow_inactive_message=True):
             raise ValueError("prior_worker_runtime_closure_required")
-        if any(row.get("Last dispatch operation") == "send_message"
-               for row in closure.get("terminal_observations", []) if isinstance(row, dict)):
+        native_sentry = (planning_recovery and expected_playbook == "sentry_issue_remediation"
+                         and json.loads((artifact_root / "role_bindings.json").read_text()).get("parent_context"))
+        if native_sentry or any(row.get("Last dispatch operation") == "send_message"
+                                for row in closure.get("terminal_observations", []) if isinstance(row, dict)):
             try:
                 from worker_runtime_evidence import dispatch_audit_errors
             except ModuleNotFoundError:
@@ -2729,6 +2732,39 @@ def resolve_bindings(playbook: str, runtime_agents: Path | None) -> dict[str, ob
     }
 
 
+def _archive_handoff_view(directory: Path, destination: Path, artifact_root: Path,
+                          report: Path, files: dict[str, Path]) -> None:
+    """Keep canonical bytes intact while giving historical links stable destinations."""
+    if report.is_symlink() or not report.is_file():
+        return
+    try:
+        report_text = report.read_text()
+    except UnicodeError:
+        return
+    def rebase(match: re.Match) -> str:
+        target = match.group(1).strip("<>")
+        path = Path(target)
+        if not path.is_absolute():
+            return match.group(0)
+        path = path.resolve()
+        if not path.is_relative_to(artifact_root):
+            return match.group(0)
+        relative = path.relative_to(artifact_root).as_posix()
+        archived = files.get(relative, destination / relative)
+        value = str(archived)
+        return "](" + ("<" + value + ">" if " " in value else value) + ")"
+    content = ("> Historical navigation view. The original handoff is preserved unchanged.\n\n"
+               + re.sub(r"\]\((<[^>]+>|[^)]+)\)", rebase, report_text))
+    view = directory / "handoff_history.md"
+    suffix = 2
+    while view.exists():
+        if view.read_text() == content:
+            return
+        view = directory / f"handoff_history.{suffix}.md"
+        suffix += 1
+    view.write_text(content)
+
+
 def _archive_recovery(artifact_root: Path, run_id: str) -> Path:
     """Snapshot distinct bytes once; publish the run manifest atomically."""
     runs = archive_root(artifact_root)
@@ -2775,6 +2811,11 @@ def _archive_recovery(artifact_root: Path, run_id: str) -> Path:
             else:
                 with target.open("xb") as stream:
                     stream.write(data)
+        files = {entry["path"]: (destination / entry["snapshot"]).resolve() for entry in entries}
+        report = next((source for source, entry in zip(sources, entries)
+                       if entry["path"] == "handoff_response.md"), None)
+        if report:
+            _archive_handoff_view(staging, destination, artifact_root.resolve(), report, files)
         (staging / "archive_manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
         staging.rename(destination)
     finally:
@@ -2923,7 +2964,12 @@ def _archive_existing_run(
             target = (artifact_root / "input_snapshots" / "directories" / key / source.name).resolve()
             shutil.copytree(destination / source.relative_to(artifact_root.resolve()), target, symlinks=True)
             relocated[str(source)] = str(target)
+        _archive_handoff_view(destination, destination, artifact_root.resolve(),
+                              destination / "handoff_response.md", {})
     except Exception:
+        for view in destination.glob("handoff_history*.md"):
+            if view.name not in original_names:
+                view.unlink()
         for name in moved + (["input_snapshots"] if "input_snapshots" not in original_names else []):
             active = artifact_root / name
             if active.is_dir() and not active.is_symlink():
@@ -2987,7 +3033,7 @@ def prepare_run(
             "feature_delivery", "sentry_issue_remediation", "techops_issue_remediation"}):
         raise ValueError("remediation_reentry_requires_supported_playbook_continuation")
     if planning_recovery and (not continuation or playbook not in {
-            "feature_delivery", "techops_issue_remediation"} or remediation_reentry):
+            "feature_delivery", "techops_issue_remediation", "sentry_issue_remediation"} or remediation_reentry):
         raise ValueError("planning_recovery_requires_supported_playbook_continuation")
     if approval_reference and not (remediation_reentry or planning_recovery):
         raise ValueError("approval_reference_requires_reentry_or_recovery")
@@ -3081,7 +3127,7 @@ def prepare_run(
     if input_manifest is not None and input_data is not None:
         raise ValueError("run_input_manifest_sources_conflict")
     if ((continuation and playbook == "feature_delivery"
-         or planning_recovery and playbook == "techops_issue_remediation")
+         or planning_recovery and playbook in {"techops_issue_remediation", "sentry_issue_remediation"})
             and input_manifest is None and input_data is None):
         saved_inputs = artifact_root / RUN_INPUTS_FILENAME
         if not saved_inputs.is_file():
@@ -3229,7 +3275,8 @@ def prepare_run(
             elif (playbook == "techops_issue_remediation" and provider_session is not None
                     and previous_run_bindings.get("parent_context")):
                 unactivated_failure = _recover_unactivated_remediation(artifact_root, previous_run_bindings)
-    if planning_recovery and (workflow_objective, requested_outcome) != ("implementation_planning", "implementation_plan"):
+    if (planning_recovery and playbook != "sentry_issue_remediation"
+            and (workflow_objective, requested_outcome) != ("implementation_planning", "implementation_plan")):
         raise ValueError("planning_recovery_requires_implementation_planning")
     if prior and goal_defaults_used:
         validated_supplied["inputs"] = [row for row in validated_supplied["inputs"] if row["Input ID"] not in {"RUN-GOAL-001", "RUN-GOAL-002"}]
@@ -3292,6 +3339,10 @@ def prepare_run(
         for name in ("pre_release_check.json", "finalization_failure.json", "runtime_closure.json", "run_budget.json",
                      "runtime_dispatches.json", "activation_receipts.json"):
             (artifact_root / name).unlink(missing_ok=True)
+        if planning_recovery and playbook == "sentry_issue_remediation":
+            for name in ("normalized_evidence.md", "fix_design_result.json", "implementation_plan.md",
+                         "clarification_brief.md", "handoff_response.md", "handoff_delivery.json"):
+                (artifact_root / name).unlink(missing_ok=True)
     record = artifact_root / "work_record.md"
     if continuation:
         if not record.is_file():
@@ -3749,7 +3800,9 @@ def prepare_run(
             resolved_runtime_agents, manifest, manifest_path,
         )
         if prior:
-            for field in ("work_item", "decisions", "claims", "actions", "evidence"):
+            fields = ("work_item",) if planning_recovery and playbook == "sentry_issue_remediation" else (
+                "work_item", "decisions", "claims", "actions", "evidence")
+            for field in fields:
                 packet[field] = prior[field]
             # Incomplete context findings remain in the archived response for owner revalidation.
             if (planning_recovery and playbook == "feature_delivery" and any(

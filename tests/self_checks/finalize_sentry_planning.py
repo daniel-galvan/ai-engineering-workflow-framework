@@ -194,7 +194,9 @@ def self_test() -> None:
             "--coordinator-model-effort", "Not exposed / Not exposed", "--framework-revision", framework_revision,
             "--framework-status", framework_status, "--repository", f"Execution={execution_repository}",
             *[arg for spec in completed_specs for arg in ("--completed-worker", spec)],
-            *[arg for spec in trace_specs for arg in ("--worker-trace", spec)]], capture_output=True, text=True)
+            *[arg for spec in trace_specs for arg in ("--worker-trace",
+                spec.replace("evidence-topology=", "sentry_current_state_investigator=")
+                    .replace("fix-design=", "sentry_solution_architect="))]], capture_output=True, text=True)
         assert cli.returncode == 0, cli.stdout + cli.stderr
         plan_line = next(line for line in cli.stdout.splitlines() if line.startswith('- Implementation plan:'))
         published_plan = Path(re.search(r'created at (.*?/runs/_published_plans/[0-9a-f]{64}/implementation_plan\.md);', plan_line).group(1))

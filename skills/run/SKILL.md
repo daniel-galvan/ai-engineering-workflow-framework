@@ -152,6 +152,8 @@ invocation: run package preflight first, then the required status projection, be
    item. Substitute the returned `artifact_root` for the flat item path
    in the commands below, playbook instructions, and worker assignments.
    Preparation and publication expose review links at the item root and keep history in the returned `archive_root`.
+   When an archived run has a `handoff_history*.md`, use that navigation view for its archived artifact links; the
+   original handoff remains unchanged as a receipt and may contain paths to the active run.
    Continue and planning recovery select the existing layout automatically. Never move the files or use the root
    review links as worker output paths. The shared layout does not migrate flat items.
    All run-created files, including temporary command output, diagnostic files, and recovery files, must stay inside
@@ -473,18 +475,18 @@ to report-bearing comments; collect those under the TechOps playbook's evidence 
    An ordinary continuation cannot reopen a completed Feature Delivery planning execution or bypass exhausted
    finalization attempts. A staged packet's completed Workflow outcome is not terminal execution while its matching
    work record is still in progress; continue that same run through the remaining handoff gates.
-   For explicitly authorized Feature Delivery planning recovery, or TechOps recovery after a
+   For explicitly authorized Feature Delivery planning recovery, or TechOps or Sentry recovery after a
    terminal workflow failure, reconcile prior actual worker rows and fresh Coordinator closure first, then pass
    `--continuation --planning-recovery` with
    `--approval-reference <recovery authorization>`.
    Let preparation bind the current native chat automatically; omit the optional `--provider-session` assertion.
-   TechOps recovery requires a hash-verified workflow-failure receipt and packet snapshot even when the packet state is
-   `blocked`; that state alone is insufficient. When no updated TechOps input manifest is supplied, preparation reuses
-   the saved `run_inputs.json`.
+   TechOps and Sentry recovery require a hash-verified workflow-failure receipt and packet snapshot even when the packet
+   state is `blocked`; that state alone is insufficient. When no updated input manifest is supplied, preparation
+   reuses the saved `run_inputs.json`. Sentry rechecks evidence with fresh workers; prior outputs remain history.
    Planning recovery is untimeboxed unless the user supplies a timebox. Omit both `--started-at` and
    `--timebox-minutes` otherwise; do not invent a deadline or explicit goal overrides. Use the playbook defaults.
-   Preparation preserves the prior invocation under `runs/`, starts a new planning identity, and clears current
-   execution/closure rows. The archived retry counters remain intact. This is not implementation approval.
+   Preparation preserves the prior invocation in the selected archive, starts a new planning identity, and clears
+   current execution/closure rows. The archived retry counters remain intact. This is not implementation approval.
    When prior Feature Delivery context was blocked or failed, its provisional rows remain in the preserved response
    but are not copied into the new packet. The context owner revalidates them; other completed findings are retained.
    If a recovery was prepared accidentally and has no native dispatch, use `scripts/restore_prepared_recovery.py`

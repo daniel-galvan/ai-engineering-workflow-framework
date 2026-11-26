@@ -234,6 +234,9 @@ rules](../contracts/workflow_execution.md#worker-wait-and-termination-semantics)
 5. wait for all result envelopes and complete fan-in; and
 6. report the recovered profile status and next gate.
 
+After a terminal planning failure, use the launcher's authorized planning recovery instead. It preserves the failed
+run and starts a new planning identity; fresh workers recheck the current inputs and do not accept old outputs as proof.
+
 The missing implementation approval blocks delivery workers only. It must not block the remaining planning workers
 required to complete deep diagnosis and fix design. If the required graph cannot start, stop as `not_executed`. If it
 starts but required activation or fan-in remains incomplete, stop as `blocked`; do not use a generic workflow or claim

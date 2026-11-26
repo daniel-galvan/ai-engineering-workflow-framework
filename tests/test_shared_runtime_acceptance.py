@@ -32,11 +32,15 @@ CASES = {
 class SharedRuntimeAcceptance(unittest.TestCase):
     def test_missing_worker_status_gives_safe_collection_guidance(self):
         from scripts.worker_runtime_evidence import blocked_collector_result
+        from scripts.provider_runtime import targeted_wait_projection_source
         reason = "terminal_inventory_unverified:terminal_observation_not_terminal:/root/worker"
         result = blocked_collector_result(ValueError(reason))
         self.assertEqual(result["reason"], reason)
         self.assertIn("status-only", result["next_action"])
         self.assertIn("Do not send workers status pings", result["next_action"])
+        missing = blocked_collector_result(ValueError("terminal_provider_inventory_required"), {"/root/worker": CHILD})
+        self.assertEqual(missing["status_projections"], [targeted_wait_projection_source(CHILD)])
+        self.assertIn("Do not send workers status pings", missing["next_action"])
         self.assertNotIn("next_action", blocked_collector_result(ValueError("worker_trace_session_mismatch")))
 
     def test_export_status_failure_returns_the_exact_supported_projection(self):

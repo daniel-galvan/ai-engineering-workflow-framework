@@ -376,13 +376,15 @@ class PackagedLifecycle(unittest.TestCase):
                 return result.stdout
 
             preflight = json.loads(command("run_preflight.py"))
-            for name, result_key, expected_state, recover in (
-                ("sentry_deterministic_finalization.json", "fix_design_result", "ready_for_implementation", False),
-                ("sentry_runtime_regressions.json", "valid_awaiting_fix_design_result", "awaiting_input", False),
-                ("sentry_deterministic_finalization.json", "fix_design_result", "ready_for_implementation", True),
-                ("sentry_runtime_regressions.json", "valid_awaiting_fix_design_result", "awaiting_input", True)):
-                case = expected_state + ("-recovered" if recover else "")
-                with self.subTest(state=expected_state, recover=recover), patch.dict(os.environ, {
+            fresh_outcomes = {}
+            for name, result_key, expected_state, recover, planning_recovery in (
+                ("sentry_deterministic_finalization.json", "fix_design_result", "ready_for_implementation", False, False),
+                ("sentry_runtime_regressions.json", "valid_awaiting_fix_design_result", "awaiting_input", False, False),
+                ("sentry_deterministic_finalization.json", "fix_design_result", "ready_for_implementation", True, False),
+                ("sentry_runtime_regressions.json", "valid_awaiting_fix_design_result", "awaiting_input", True, False),
+                ("sentry_runtime_regressions.json", "valid_awaiting_fix_design_result", "awaiting_input", False, True)):
+                case = expected_state + ("-recovered" if recover else "") + ("-planning-recovery" if planning_recovery else "")
+                with self.subTest(state=expected_state, recover=recover, planning_recovery=planning_recovery), patch.dict(os.environ, {
                         "CODEX_THREAD_ID": "00000000-0000-0000-0000-000000000001",
                         "CODEX_HOME": str(Path(directory) / "native" / case)}):
                     repository = Path(directory) / case
@@ -411,6 +413,45 @@ class PackagedLifecycle(unittest.TestCase):
                         "--work-item", "ITEM-1", "--playbook", "sentry_issue_remediation",
                         "--input-manifest", inputs, *(["--shared-layout"] if shared_layout else [])))
                     root = Path(run["artifact_root"])
+                    if planning_recovery:
+                        prior_id = run["run_id"]
+                        assignment = root / "prior_assignment.json"
+                        assignment.write_text(json.dumps({"objective": "Inspect the synthetic issue"}))
+                        guarded = json.loads(command("validate_worker_runtime.py", "--activation-packet-bundle",
+                            run["activation_packet_bundle"]["path"], "--expected-agent", "sentry_current_state_investigator",
+                            "--expected-bundle-sha256", run["activation_packet_bundle"]["sha256"],
+                            "--assignment", assignment, "--dispatch-file", root / "prior_activation.txt"))
+                        prior_start = datetime.fromisoformat(run["runtime_evidence"]["run_started_at"].replace("Z", "+00:00"))
+                        def prior_event(seconds, kind, **payload):
+                            return {"timestamp": (prior_start + timedelta(seconds=seconds)).isoformat(),
+                                    "type": kind, "payload": payload}
+                        prior_handle = "/root/prior_evidence"
+                        prior_thread = "00000000-0000-0000-0000-000000000997"
+                        with parent.open("a") as stream:
+                            for row in (
+                                prior_event(1, "response_item", type="function_call", namespace="collaboration",
+                                    name="spawn_agent", arguments=json.dumps({"task_name": "prior_evidence",
+                                        "message": guarded["activation_message"], **guarded["launch_arguments"]})),
+                                prior_event(1, "event_msg", item={"type": "SubAgentActivity", "kind": "started",
+                                    "agent_path": prior_handle, "agent_thread_id": prior_thread}),
+                                prior_event(2, "event_msg", item={"type": "SubAgentActivity", "kind": "completed",
+                                    "agent_path": prior_handle}),
+                                prior_event(3, "response_item", type="function_call", namespace="collaboration",
+                                    name="list_agents", call_id="prior-status", arguments="{}"),
+                                prior_event(4, "response_item", type="function_call_output", call_id="prior-status",
+                                    output=json.dumps({"agents": [{"agent_name": prior_handle,
+                                        "agent_status": {"completed": "Done"}}]}))):
+                                stream.write(json.dumps(row) + "\n")
+                        command("finalize_work_record.py", "--packet", root / "finalization_packet.json",
+                            "--workflow-failure", "Synthetic planning failure", "--provider-session", parent,
+                            "--parent-thread-id", parent_id, expected=2)
+                        self.assertEqual(json.loads((root / "finalization_failure.json").read_text())["runtime_closure"],
+                                         "terminal")
+                        run = json.loads(command("prepare_run.py", "--execution-repository", repository,
+                            "--work-item", "ITEM-1", "--playbook", "sentry_issue_remediation", "--continuation",
+                            "--planning-recovery", "--approval-reference", "Resume synthetic planning"))
+                        self.assertNotEqual(run["run_id"], prior_id)
+                        self.assertTrue((Path(run["archived_prior_run"]) / "finalization_failure.json").is_file())
                     fixture = json.loads((package / "tests/fixtures" / name).read_text())
                     fix = fixture[result_key]
                     fix["worker_handle"] = "/root/fix_design"
@@ -527,6 +568,12 @@ class PackagedLifecycle(unittest.TestCase):
                     packet = json.loads((root / "finalization_packet.json").read_text())
                     self.assertEqual(packet["identity"]["State"], expected_state)
                     self.assertEqual((root / "implementation_plan.md").exists(), expected_state == "ready_for_implementation")
+                    outcome = tuple(packet["identity"][key] for key in
+                                    ("State", "Workflow outcome", "Engineering outcome"))
+                    if not recover and not planning_recovery:
+                        fresh_outcomes[expected_state] = outcome
+                    if planning_recovery:
+                        self.assertEqual(outcome, fresh_outcomes[expected_state])
                     if shared_layout:
                         self.assertEqual((root.parent / "work_record.md").read_bytes(),
                                          (root / "work_record.md").read_bytes())
