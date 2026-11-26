@@ -1096,8 +1096,12 @@ def parent_context_audit(source: Path, *, artifact_root: Path | None = None,
                          framework_root: Path | None = None,
                          require_preflight_order: bool = False,
                          audit_script_dir: Path | None = None,
-                         audit_previous_collector: Path | None = None) -> dict:
+                         audit_previous_collector: Path | None = None,
+                         terminal_at: str | None = None) -> dict:
     """Audit current-turn operations without importing messages or previous analytical content."""
+    if terminal_at is not None and not expected_turn_id:
+        raise ValueError("parent_terminal_boundary_requires_turn")
+    terminal = timestamp(terminal_at) if terminal_at is not None else None
     try:
         from runtime_checks import _tool_operations, background_memory_paths, context_trace_errors
     except ModuleNotFoundError:
@@ -1157,6 +1161,9 @@ def parent_context_audit(source: Path, *, artifact_root: Path | None = None,
                 if not line.endswith("\n"):
                     break  # The native provider may still be appending its last event.
                 raise
+            if (terminal is not None and turn == expected_turn_id and row.get("type") in {"event_msg", "response_item"}
+                    and timestamp(row["timestamp"]) > terminal):
+                continue
             payload = row.get("payload", {})
             if row.get("type") == "turn_context":
                 if expected_turn_id and turn == expected_turn_id and payload.get("turn_id") != expected_turn_id:

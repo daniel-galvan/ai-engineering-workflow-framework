@@ -852,6 +852,13 @@ def main() -> int:
                         if rejection_hash:
                             quarantine = []
                             contract = packet.get("worker_contract") or {}
+                            current_path = args.activation_packet_bundle.parent / "finalization_packet.json"
+                            current = json.loads((recovery_packet_path or current_path).read_text())
+                            worker = contract.get("worker") or contract.get("worker_id")
+                            accepted = bool(contract.get("result_hash_required") and worker and any(
+                                row.get("Worker") == worker and row.get("Outcome") in (
+                                    {"complete", "blocked"} if current.get("identity", {}).get("Lifecycle") == "remediation"
+                                    else {"complete"}) for row in current.get("worker_results", []) if isinstance(row, dict)))
                             outputs = [contract.get(field) for field in ("output", "result")]
                             if packet.get("agent") == "documenter":
                                 outputs.append(packet["finalization_packet"])
@@ -860,6 +867,8 @@ def main() -> int:
                                 root = args.activation_packet_bundle.resolve().parent
                                 if target.resolve().parent != root or target.is_symlink():
                                     raise ValueError("recovery_output_outside_current_run")
+                                if accepted and target.resolve() != current_path.resolve():
+                                    continue
                                 if target.exists():
                                     rejected = target.with_name(target.stem + ".rejected" + target.suffix)
                                     if rejected.is_symlink():
@@ -870,8 +879,6 @@ def main() -> int:
                                     if rejected.is_symlink() or rejected.exists() and rejected.read_bytes() != target.read_bytes():
                                         raise ValueError("recovery_rejected_output_conflict")
                                     quarantine.append((target, rejected))
-                            current_path = args.activation_packet_bundle.parent / "finalization_packet.json"
-                            current = json.loads((recovery_packet_path or current_path).read_text())
                             for target, rejected in quarantine:
                                 if target.resolve() == current_path.resolve():
                                     rejected.write_bytes(target.read_bytes())

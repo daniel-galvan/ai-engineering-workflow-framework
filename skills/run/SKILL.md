@@ -447,6 +447,11 @@ to report-bearing comments; collect those under the TechOps playbook's evidence 
    After a published control failure before worker dispatch, use ordinary `--continuation` with the unchanged inputs.
    Preparation preserves the original failure and closure, verifies fresh native zero-dispatch evidence, and clears
    the active failure for every playbook. Keep the existing Run ID and pending gate; this grants no new permissions.
+   After a terminal `worker_result_source_missing` failure, an explicitly requested same-chat continuation may also
+   restore quarantined accepted worker files when preparation verifies their original trace, staged bytes, matching
+   packet and closed native runtime. It preserves the failure and closure and keeps the Run ID. If verification fails,
+   stop and report the missing evidence. Merge any already-audited corrected result through the normal merger before
+   continuing with the next pending gate; do not accept a rejected response or repeat completed work by assumption.
    Activation, result acceptance, finalization, and successful publication recheck the bound parent turn.
    A new forbidden read blocks success; report it through the packaged workflow-failure path and collect closure.
    Runtime collection must use the bound parent identity and exact native record, including on failure paths.

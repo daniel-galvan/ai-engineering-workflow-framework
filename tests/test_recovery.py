@@ -92,6 +92,56 @@ class V6Recovery(unittest.TestCase):
         messages = json.loads(Path(continued["activation_packet_bundle"]["path"]).read_text())["packets"]
         self.assertTrue(all(row["run_id"] == envelope["run_id"] for row in messages.values()))
 
+    def test_accepted_result_can_be_recovered_and_merged_after_quarantine(self):
+        from scripts.accepted_result_recovery import quarantined_accepted_artifacts
+        run = self.prepare()
+        root = Path(run["artifact_root"])
+        packet_path = Path(run["finalization_packet"])
+        template = json.loads((ROOT / "templates/finalization_packet.json").read_text())
+        result = {"run_id": run["run_id"], "worker_result": {
+            **dict.fromkeys(template["worker_results"][0], "Current-run evidence"),
+            "Worker": "issue-evidence", "Outcome": "complete"}, "evidence": [
+                {**dict.fromkeys(template["evidence"][0], "Current issue"), "Evidence ID": "E-ISS-1"}],
+            "integration_decision": {"decision": "not_required", "reason": "One component", "evidence_refs": "E-ISS-1"}}
+        trace_path, _ = stage_worker_response(run, "current_state_investigator", result)
+        merge_result(packet_path, "current_state_investigator", trace=trace_path)
+        contract = json.loads((root / "role_bindings.json").read_text())["worker_contracts"]["current_state_investigator"]
+        for field in ("output", "result"):
+            path = Path(contract[field])
+            path.rename(path.with_name(path.stem + ".rejected" + path.suffix))
+        restored = quarantined_accepted_artifacts(root)
+        for path, data in restored.items():
+            path.write_bytes(data)
+        merge_result(packet_path, "current_state_investigator", trace=trace_path)
+        self.assertEqual(json.loads(packet_path.read_text())["worker_results"][0], result["worker_result"])
+
+    def test_continuation_restores_verified_artifacts_and_preserves_failure(self):
+        run = self.prepare()
+        root = Path(run["artifact_root"])
+        bindings_path = root / "role_bindings.json"
+        bindings = json.loads(bindings_path.read_text())
+        parent = {"provider_session": str(self.root / "parent.jsonl"), "parent_thread_id": PARENT,
+                  "turn_id": "previous", "input_paths": []}
+        bindings["parent_context"] = parent
+        bindings_path.write_text(json.dumps(bindings))
+        failure = b'{"status":"failed","errors":["worker_result_source_missing:issue-evidence"]}'
+        closure = b'{"terminal_observations":[]}'
+        (root / "finalization_failure.json").write_bytes(failure)
+        (root / "runtime_closure.json").write_bytes(closure)
+        expected = {root / "output.md": b"accepted output", root / "result.json": b"accepted result"}
+        verified = {"artifacts": expected, "terminal_at": START,
+                    "failure_bytes": failure, "closure_bytes": closure}
+        with patch("scripts.accepted_result_recovery.terminal_quarantine_recovery", return_value=verified), \
+             patch("scripts.provider_runtime.parent_context_audit", return_value={**parent, "status": "passed", "errors": []}) as audit:
+            continued = self.prepare(continuation=True)
+        self.assertEqual(continued["run_id"], run["run_id"])
+        self.assertEqual({path: path.read_bytes() for path in expected}, expected)
+        self.assertEqual(Path(continued["recovered_failure"]).read_bytes(), failure)
+        self.assertFalse((root / "finalization_failure.json").exists())
+        self.assertFalse((root / "runtime_closure.json").exists())
+        self.assertEqual(audit.call_args_list[1].kwargs["terminal_at"], START)
+        self.assertNotIn("terminal_at", audit.call_args_list[0].kwargs)
+
     def test_fresh_archive_preserves_recorded_workers_without_importing_their_status(self):
         prior = self.prepare()
         root = Path(prior["artifact_root"])
@@ -443,6 +493,29 @@ class V6Recovery(unittest.TestCase):
         self.assertFalse(output.exists())
         self.assertEqual(preserved.read_text(), "New rejected output")
         self.assertEqual(archived.read_text(), "Earlier rejected output")
+
+    def test_corrected_activation_preserves_previously_accepted_role_artifacts(self):
+        run = self.prepare()
+        rejected = self.rejected_trace(run)
+        bundle = run["activation_packet_bundle"]
+        contract = json.loads(Path(bundle["path"]).read_text())["packets"]["current_state_investigator"]["worker_contract"]
+        packet_path = Path(run["finalization_packet"])
+        current = json.loads(packet_path.read_text())
+        current["worker_results"] = [{"Worker": contract.get("worker") or contract["worker_id"], "Outcome": "complete"}]
+        packet_path.write_text(json.dumps(current))
+        paths = [Path(contract[field]) for field in ("output", "result")]
+        for path in paths:
+            path.write_text("previously accepted")
+        assignment = self.root / "correction.json"
+        assignment.write_text(json.dumps({"objective": "Correct the rejected follow-up"}))
+        result = self.command("validate_worker_runtime.py", "--activation-packet-bundle", bundle["path"],
+            "--expected-agent", "current_state_investigator", "--expected-bundle-sha256", bundle["sha256"],
+            "--assignment", assignment, "--dispatch-file", Path(run["artifact_root"]) / "correction.txt",
+            "--rejected-trace", rejected, "--provider-handle", HANDLE, "--last-dispatch-at", DISPATCH,
+            "--provider-status", "completed")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        for path in paths:
+            self.assertEqual(path.read_text(), "previously accepted")
 
     def test_fresh_replacement_preserves_rejected_activity_and_can_merge_current_result(self):
         run = self.prepare()

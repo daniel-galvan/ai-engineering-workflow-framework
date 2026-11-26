@@ -66,6 +66,13 @@ class ParentContext(unittest.TestCase):
         self.source.write_text("".join(json.dumps(row) + "\n" for row in self.rows))
         return parent_context_audit(self.source, **kwargs)
 
+    def test_terminal_boundary_does_not_import_later_handoff_operations(self):
+        self.rows.append(self.call("exec_command", cmd="printf '<oai-mem-citation>'"))
+        self.assertIn("forbidden_context_reference:memory_citation", self.audit()["errors"])
+        self.assertEqual(self.audit(expected_turn_id=TURN, terminal_at="2026-10-01T00:00:01Z")["status"], "passed")
+        self.assertIn("forbidden_context_reference:memory_citation",
+                      self.audit(expected_turn_id=TURN, terminal_at="2026-10-01T00:00:02Z")["errors"])
+
     def test_native_preflight_proves_only_the_bound_package_selection(self):
         from scripts.provider_runtime import native_preflight_observed
         root = self.root.resolve() / "framework"

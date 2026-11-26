@@ -62,6 +62,67 @@ class AcceptedResultRecovery(unittest.TestCase):
     def authorize(self):
         return recovery.authorize(self.root, self.role, self.handle, "idle")
 
+    def test_quarantined_accepted_artifacts_require_matching_authenticated_trace(self):
+        bindings = self.read("role_bindings.json")
+        bindings["worker_contracts"][self.role]["result_hash_required"] = True
+        self.write("role_bindings.json", bindings)
+        trace = self.read("trace.json")
+        trace.update({"run_id": "ITEM-1", "worker": self.role, "thread_id": "child",
+                      "spawn": {"provider_handle": self.handle}, "audit": {"status": "passed"}})
+        self.write("trace.json", trace)
+        (self.root / "result.json").rename(self.root / "result.rejected.json")
+        (self.root / "output.md").rename(self.root / "output.rejected.md")
+        with patch("scripts.runtime_checks.result_artifact_errors", return_value=[]):
+            artifacts = recovery.quarantined_accepted_artifacts(self.root)
+            self.assertEqual(artifacts[self.root / "result.json"], (self.root / "staged.json").read_bytes())
+            self.assertEqual(artifacts[self.root / "output.md"], b"Accepted evidence")
+            for path, data in artifacts.items():
+                path.write_bytes(data)
+            self.assertEqual(recovery.quarantined_accepted_artifacts(self.root), artifacts)
+            (self.root / "result.json").unlink()
+            (self.root / "result.rejected.json").write_text("tampered")
+            with self.assertRaisesRegex(ValueError, "accepted_artifact_evidence_unverified"):
+                recovery.quarantined_accepted_artifacts(self.root)
+
+    def test_terminal_quarantine_recovery_requires_native_failure_and_closed_workers(self):
+        bindings = self.read("role_bindings.json")
+        bindings["worker_contracts"][self.role]["result_hash_required"] = True
+        parent = self.root / "parent.jsonl"
+        package = self.root / "package"
+        bindings.update({"run_id": "ITEM-1", "parent_context": {"provider_session": str(parent), "parent_thread_id": "parent", "turn_id": "turn"},
+                         "framework_package": {"root": str(package)}})
+        self.write("role_bindings.json", bindings)
+        trace = self.read("trace.json")
+        trace.update({"run_id": "ITEM-1", "worker": self.role, "thread_id": "child",
+                      "spawn": {"provider_handle": self.handle}, "audit": {"status": "passed"}})
+        self.write("trace.json", trace)
+        (self.root / "result.json").rename(self.root / "result.rejected.json")
+        (self.root / "output.md").rename(self.root / "output.rejected.md")
+        failure = self.read("finalization_failure.json")
+        failure.update({"errors": ["worker_result_source_missing:issue-evidence"], "observed_at": "2026-11-02T20:00:00Z"})
+        self.write("finalization_failure.json", failure)
+        ledger = self.read("runtime_dispatches.json")
+        ledger["timing"] = {"open_worker_intervals": 0}
+        self.write("runtime_dispatches.json", ledger)
+        observations = self.read("runtime_closure.json")["terminal_observations"]
+        command = ["bash", "-lc", "python3 " + str(package / "scripts/finalize_work_record.py")
+                   + " --packet " + str((self.root / "finalization_packet.json").resolve())
+                   + " --workflow-failure worker_result_source_missing:issue-evidence"]
+        rows = [{"type": "session_meta", "payload": {"id": "parent"}},
+                {"type": "turn_context", "payload": {"turn_id": "turn"}},
+                {"type": "event_msg", "timestamp": "2026-11-02T20:00:01Z", "payload": {"type": "item_completed",
+                 "item": {"type": "CommandExecution", "command": command, "status": "failed", "exit_code": 2}}}]
+        parent.write_text("".join(json.dumps(row) + "\n" for row in rows))
+        with patch("scripts.runtime_checks.result_artifact_errors", return_value=[]), \
+             patch("scripts.worker_runtime_evidence._native_terminal_observations", return_value=observations):
+            result = recovery.terminal_quarantine_recovery(self.root)
+            self.assertEqual(result["terminal_at"], "2026-11-02T20:00:01Z")
+            self.assertEqual(len(result["artifacts"]), 2)
+            rows[-1]["payload"]["item"]["exit_code"] = 0
+            parent.write_text("".join(json.dumps(row) + "\n" for row in rows))
+            with self.assertRaisesRegex(ValueError, "accepted_artifact_failure_unverified"):
+                recovery.terminal_quarantine_recovery(self.root)
+
     def test_authorizes_only_terminal_bound_accepted_result_once(self):
         grant = self.authorize()
         self.assertEqual(grant["handle"], self.handle)

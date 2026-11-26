@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import shlex
 from pathlib import Path
 
 
@@ -17,6 +18,167 @@ ROLES = {"current_state_investigator", "dependency_analyst", "repository_integra
 
 def digest(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def quarantined_accepted_artifacts(root: Path) -> dict[Path, bytes]:
+    """Identify missing accepted files only from matching, audited worker evidence."""
+    try:
+        from runtime_checks import result_artifact_errors, trace_errors, trace_identity_errors
+        from merge_techops_result import TABLES
+    except ModuleNotFoundError:
+        from scripts.runtime_checks import result_artifact_errors, trace_errors, trace_identity_errors
+        from scripts.merge_techops_result import TABLES
+    root = root.resolve()
+    try:
+        packet = json.loads((root / "finalization_packet.json").read_text())
+        bindings = json.loads((root / "role_bindings.json").read_text())
+        restored = {}
+        for agent, contract in bindings.get("worker_contracts", {}).items():
+            if not isinstance(contract, dict) or not contract.get("result_hash_required"):
+                continue
+            worker = contract.get("worker") or contract.get("worker_id")
+            outcomes = {"complete", "blocked"} if bindings.get("lifecycle") == "remediation" else {"complete"}
+            rows = [row for row in packet.get("worker_results", []) if row.get("Worker") == worker
+                    and row.get("Outcome") in outcomes]
+            target = Path(contract["result"])
+            if not rows:
+                continue
+            if len(rows) != 1 or target.is_symlink() or target.resolve().parent != root:
+                raise ValueError("accepted_artifact_evidence_unverified")
+            matches = []
+            for path in root.glob("*trace*.json"):
+                if path.is_symlink():
+                    continue
+                trace = json.loads(path.read_text())
+                if (trace.get("run_id") != packet["identity"]["Run ID"] or trace.get("worker") != agent
+                        or trace.get("audit", {}).get("status") != "passed"):
+                    continue
+                artifact = trace.get("result_artifact", {})
+                staged = Path(artifact.get("path", ""))
+                if not staged.is_file() or digest(staged) != artifact.get("sha256"):
+                    continue
+                previous = json.loads(staged.read_text())
+                if previous.get("worker_result") != rows[0]:
+                    continue
+                if any(any(next((current for current in packet.get(table, []) if current.get(key) == row.get(key)), None) != row
+                           for row in previous.get(table, [])) for table, key in TABLES.items()):
+                    continue
+                handle, thread = trace.get("spawn", {}).get("provider_handle"), trace.get("thread_id")
+                if (trace_errors(trace, require_freshness=True)
+                        or trace_identity_errors(trace, root, agent, handle, thread)
+                        or result_artifact_errors(trace, bindings, root, agent)):
+                    continue
+                pair = {}
+                mismatched = False
+                for field, stage_field, hash_field in (("result", "path", "sha256"),
+                                                       ("output", "output_path", "output_sha256")):
+                    destination, source = Path(contract[field]), Path(artifact[stage_field])
+                    if destination.is_symlink() or destination.resolve().parent != root or digest(source) != artifact[hash_field]:
+                        raise ValueError("accepted_artifact_evidence_unverified")
+                    data = source.read_bytes()
+                    copies = destination.parent.glob(destination.stem + ".rejected*" + destination.suffix)
+                    quarantined = any(not copy.is_symlink() and copy.is_file() and copy.read_bytes() == data for copy in copies)
+                    if destination.exists():
+                        if destination.read_bytes() != data:
+                            mismatched = True
+                    elif not quarantined:
+                        raise ValueError("accepted_artifact_evidence_unverified")
+                    if quarantined:
+                        pair[destination] = data
+                if pair and mismatched:
+                    raise ValueError("accepted_artifact_evidence_unverified")
+                if pair:
+                    matches.append(pair)
+            if matches and any(match != matches[0] for match in matches):
+                raise ValueError("accepted_artifact_evidence_unverified")
+            if matches:
+                restored.update(matches[0])
+        if not restored:
+            raise ValueError("accepted_artifact_recovery_not_needed")
+        return restored
+    except (OSError, KeyError, TypeError, AttributeError, json.JSONDecodeError) as error:
+        raise ValueError("accepted_artifact_evidence_unverified") from error
+
+
+def terminal_quarantine_recovery(root: Path) -> dict:
+    """Verify a terminal failure and its native finalizer before permitting same-run repair."""
+    try:
+        from planning_contracts import terminal_closure_dispatch_errors
+        from provider_runtime import timestamp
+        from worker_runtime_evidence import dispatch_audit_errors, _native_terminal_observations
+    except ModuleNotFoundError:
+        from scripts.planning_contracts import terminal_closure_dispatch_errors
+        from scripts.provider_runtime import timestamp
+        from scripts.worker_runtime_evidence import dispatch_audit_errors, _native_terminal_observations
+    root = root.resolve()
+    try:
+        failure_path, closure_path = root / "finalization_failure.json", root / "runtime_closure.json"
+        failure_bytes, closure_bytes = failure_path.read_bytes(), closure_path.read_bytes()
+        failure, closure = json.loads(failure_bytes), json.loads(closure_bytes)
+        packet_path = root / "finalization_packet.json"
+        packet_bytes = packet_path.read_bytes()
+        packet = json.loads(packet_bytes)
+        bindings = json.loads((root / "role_bindings.json").read_text())
+        ledger = json.loads((root / "runtime_dispatches.json").read_text())
+        snapshot = Path(failure["packet_snapshot"])
+        handles = sorted(ledger["thread_mappings"])
+        observations = closure["terminal_observations"]
+        errors = failure.get("errors", [])
+        if not (failure.get("status") == "failed" and failure.get("stage") == "workflow"
+                and failure.get("reported_by") == "Coordinator" and failure.get("runtime_closure") == "terminal"
+                and failure.get("run_id") == bindings.get("run_id") == packet["identity"]["Run ID"]
+                and len(errors) == 1 and str(errors[0]).startswith("worker_result_source_missing:")
+                and not snapshot.is_symlink() and snapshot.resolve().parent == root
+                and snapshot.read_bytes() == packet_bytes
+                and digest(snapshot) == failure.get("snapshot_sha256") == failure.get("packet_sha256")
+                and handles and not ledger.get("rejected_results") and ledger.get("timing", {}).get("open_worker_intervals") == 0
+                and len(observations) == len(handles)
+                and not terminal_closure_dispatch_errors(packet_path, observations, historical_recovery=True)
+                and not dispatch_audit_errors({"runtime_audits": []}, packet_path, closure_only=True, historical_recovery=True)
+                and _native_terminal_observations(ledger, handles, require_terminal=False) == observations):
+            raise ValueError("accepted_artifact_failure_unverified")
+        parent = bindings["parent_context"]
+        session = Path(parent["provider_session"])
+        expected_script = Path(bindings["framework_package"]["root"]) / "scripts/finalize_work_record.py"
+        events, turn = [], None
+        with session.open() as source:
+            header = json.loads(next(source))
+            if header.get("type") != "session_meta" or header.get("payload", {}).get("id") != parent["parent_thread_id"]:
+                raise ValueError("accepted_artifact_failure_unverified")
+            for line in source:
+                row = json.loads(line)
+                payload = row.get("payload", {})
+                if row.get("type") == "turn_context":
+                    turn = payload.get("turn_id")
+                item = payload.get("item", {})
+                command = item.get("command", [])
+                if (turn != parent["turn_id"] or row.get("type") != "event_msg"
+                        or payload.get("type") != "item_completed" or item.get("type") != "CommandExecution"
+                        or item.get("status") != "failed" or item.get("exit_code") != 2
+                        or not isinstance(command, list) or len(command) != 3 or command[1] not in {"-c", "-lc"}):
+                    continue
+                try:
+                    args = shlex.split(command[2])
+                    observed, finished = timestamp(failure["observed_at"]), timestamp(row["timestamp"])
+                    if (len(args) == 6 and Path(args[0]).name in {"python", "python3"}
+                            and Path(args[1]) == expected_script and args[2:4] == ["--packet", str(packet_path)]
+                            and args[4:] == ["--workflow-failure", errors[0]]
+                            and 0 <= (finished - observed).total_seconds() <= 60):
+                        events.append(row["timestamp"])
+                except (ValueError, KeyError, TypeError):
+                    continue
+        if len(events) != 1:
+            raise ValueError("accepted_artifact_failure_unverified")
+        artifacts = quarantined_accepted_artifacts(root)
+        failed_worker = errors[0].split(":", 1)[1].split(";", 1)[0].strip()
+        if not any((contract.get("worker") or contract.get("worker_id")) == failed_worker
+                   and Path(contract.get("result", "")) in artifacts
+                   for contract in bindings.get("worker_contracts", {}).values()):
+            raise ValueError("accepted_artifact_failure_unverified")
+        return {"artifacts": artifacts, "terminal_at": events[0],
+                "failure_bytes": failure_bytes, "closure_bytes": closure_bytes}
+    except (OSError, KeyError, TypeError, AttributeError, StopIteration, json.JSONDecodeError) as error:
+        raise ValueError("accepted_artifact_failure_unverified") from error
 
 
 def authorize(root: Path, role: str, handle: str, status: str) -> dict:

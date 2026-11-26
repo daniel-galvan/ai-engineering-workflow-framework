@@ -3266,6 +3266,17 @@ def prepare_run(
         previous_parent = previous_run_bindings.get("parent_context", {})
         if provider_session is None and previous_parent:
             provider_session = Path(previous_parent["provider_session"])
+    terminal_recovery = None
+    failure_path = artifact_root / "finalization_failure.json"
+    if continuation and previous_run_bindings and failure_path.is_file():
+        failure = json.loads(failure_path.read_text())
+        if (isinstance(failure, dict) and len(failure.get("errors", [])) == 1
+                and str(failure["errors"][0]).startswith("worker_result_source_missing:")):
+            try:
+                from accepted_result_recovery import terminal_quarantine_recovery
+            except ModuleNotFoundError:
+                from scripts.accepted_result_recovery import terminal_quarantine_recovery
+            terminal_recovery = terminal_quarantine_recovery(artifact_root)
     parent_context = None
     if provider_session:
         try:
@@ -3331,7 +3342,8 @@ def prepare_run(
                 related_run_thread_ids=(tuple(previous_parent["related_run_thread_ids"])
                                         if "related_run_thread_ids" in previous_parent else None),
                 prior_dispatch_ledger_present=previous_parent.get("prior_run_dispatch_ledger_present"),
-                audit_script_dir=pinned_root / "scripts" if pinned_root else None)
+                audit_script_dir=pinned_root / "scripts" if pinned_root else None,
+                terminal_at=terminal_recovery["terminal_at"] if terminal_recovery else None)
             if previous_context["status"] != "passed":
                 if not _can_defer_reviewer_parent_audit(artifact_root, previous_context, remediation_reentry):
                     raise ValueError("continuation_parent_context_nonconformant:" + ";".join(previous_context["errors"]))
@@ -3376,7 +3388,9 @@ def prepare_run(
             except ModuleNotFoundError:
                 from scripts.provider_runtime import closed_zero_dispatch_run_id
                 from scripts.worker_runtime_evidence import dispatch_audit_errors
-            if (provider_session is not None and previous_run_bindings.get("parent_context")
+            if terminal_recovery:
+                unactivated_failure = (failure_path, terminal_recovery["failure_bytes"], terminal_recovery["closure_bytes"])
+            elif (provider_session is not None and previous_run_bindings.get("parent_context")
                     and closed_zero_dispatch_run_id(artifact_root) == previous_run_bindings.get("run_id")):
                 errors = dispatch_audit_errors({"runtime_audits": []}, existing_packet, closure_only=True)
                 if errors:
@@ -4018,6 +4032,19 @@ def prepare_run(
             raise ValueError("remediation_closure_snapshot_conflict")
         if not recovered_closure.exists():
             recovered_closure.write_bytes(closure_bytes)
+        if terminal_recovery:
+            created = []
+            try:
+                for path, data in sorted(terminal_recovery["artifacts"].items(), key=lambda item: item[0].suffix == ".json"):
+                    if path.exists() and not path.is_symlink() and path.read_bytes() == data:
+                        continue
+                    with path.open("xb") as output:
+                        created.append(path)
+                        output.write(data)
+            except (OSError, ValueError):
+                for path in created:
+                    path.unlink(missing_ok=True)
+                raise
         closure_path.unlink()
         failure_path.unlink()
     review_links(artifact_root, stale_names=previous_review_names)
