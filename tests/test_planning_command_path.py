@@ -283,8 +283,8 @@ class PlanningCommandPath(unittest.TestCase):
                 item = main_repository.resolve() / ".thoughts" / "DEMO-1"
                 self.assertEqual(root, item / "run")
                 self.assertEqual(Path(run["archive_root"]), item / "archive")
-                self.assertEqual({path.name for path in item.iterdir()}, {"run", "work_record.md"})
-                self.assertEqual((item / "work_record.md").resolve(), root / "work_record.md")
+                self.assertEqual({path.name for path in item.iterdir()}, {"run"})
+                self.assertTrue((root / "work_record.md").is_file())
             if planning_recovery:
                 original_id = run["run_id"]
                 if playbook == "feature_delivery":
@@ -1023,10 +1023,10 @@ class PlanningCommandPath(unittest.TestCase):
                 command("worker_runtime_evidence.py", *collector, "--worker-session", child,
                         "--agent", "documenter", "--trace", trace)
                 command("worker_runtime_evidence.py", *collector, "--pending-closure", pending_closure)
-            before_review_links = {path.name for path in item.iterdir()} if shared_layout else None
+            item_entries_before_check = {path.name for path in item.iterdir()} if shared_layout else None
             command("finalize_work_record.py", *finalize, "--check-packet")
             if shared_layout:
-                self.assertEqual({path.name for path in item.iterdir()}, before_review_links)
+                self.assertEqual({path.name for path in item.iterdir()}, item_entries_before_check)
             command("finalize_work_record.py", *finalize, "--pre-release")
             targeted_planning_closure = playbook == "feature_delivery" and plan_action == "create_draft"
             if playbook == "feature_delivery" and not targeted_planning_closure:
@@ -1094,6 +1094,15 @@ class PlanningCommandPath(unittest.TestCase):
                 append(parent, "response_item", type="custom_tool_call_output", call_id="progress",
                        output=[{"type": "input_text", "text": "Script completed\n"}])
             response = root / "handoff_response.md"
+            if shared_layout and planning_recovery and start_next_run:
+                proposed = root / "independent-response.md"
+                proposed.write_bytes(response.read_bytes())
+                delivered_plan = item / "implementation_plan.md"
+                self.assertFalse(delivered_plan.exists())
+                verified = command("finalize_work_record.py", "--packet", packet_path, "--verify-response", proposed)
+                self.assertEqual(json.loads(verified)["status"], "verified")
+                self.assertTrue(delivered_plan.is_file())
+                self.assertFalse(delivered_plan.is_symlink())
             emitted = command("finalize_work_record.py", "--packet", packet_path, "--publish-response", response)
             self.assertEqual(emitted.encode(), response.read_bytes())
             if unreviewed_asset:
@@ -1108,18 +1117,15 @@ class PlanningCommandPath(unittest.TestCase):
                 saved = finalizer.published_plan_path(terminal)
                 self.assertEqual(saved.read_bytes(), original)
                 if shared_layout:
-                    self.assertEqual((item / "implementation_plan.md").resolve(), plan)
-                    self.assertEqual({path.name for path in item.iterdir()},
-                                     {"archive", "run", "work_record.md", "implementation_plan.md"}
-                                     | ({"asset_manifest.json"} if playbook == "feature_delivery" else set()))
+                    self.assertEqual({path.name for path in item.iterdir()}, {"archive", "run", "implementation_plan.md"})
+                    self.assertFalse((item / "implementation_plan.md").is_symlink())
+                    self.assertTrue((item / "implementation_plan.md").read_text().startswith("---\n"))
                     self.assertEqual(saved.parent.parent, item / "archive" / "_published_plans")
-                    if playbook == "feature_delivery":
-                        self.assertTrue((item / "asset_manifest.json").is_file())
                     receipt_link = re.search(r"\[Workflow state snapshot\]\(([^)]+)\)", record_text)[1]
                     self.assertTrue(Path(receipt_link).is_file())
                 self.assertEqual((saved.parent / "run_inputs.json").read_bytes(), (root / "run_inputs.json").read_bytes())
-                self.assertIn(str((item if shared_layout else root) / "implementation_plan.md"), emitted)
-                self.assertIn(str((item if shared_layout else root) / "work_record.md"), emitted)
+                self.assertIn(str(root / "implementation_plan.md"), emitted)
+                self.assertIn(str(root / "work_record.md"), emitted)
                 self.assertNotIn(str(saved), emitted)
                 if playbook == "feature_delivery":
                     companions = ["asset_manifest.json"]
@@ -1127,7 +1133,7 @@ class PlanningCommandPath(unittest.TestCase):
                         companions.append("clarification_brief.md")
                     for name in companions:
                         self.assertEqual((saved.parent / name).read_bytes(), (root / name).read_bytes())
-                        self.assertIn(f"]({(item if shared_layout else root) / name})", emitted)
+                        self.assertIn(f"]({root / name})", emitted)
                 raw_packet = json.loads(packet_path.read_text())
                 finalizer.verify_recovery_record(packet_path, root / "work_record.md", raw_packet, receipt, package)
                 plan.write_bytes(b"A later run's plan\n")
@@ -1251,12 +1257,51 @@ class PlanningCommandPath(unittest.TestCase):
                         self.assertIn(str(source.relative_to(repository)), candidate["files"])
                         self.assertEqual(json.loads(Path(resumed["finalization_packet"]).read_text())["worker_results"], [])
                         assignment = root / "candidate-assignment.json"
-                        assignment.write_text(json.dumps({"objective": "Assess the approved candidate",
-                                                          "input_paths": list(candidate["snapshot_files"])}))
+                        instructions = resumed["worker_contracts"]["implementer"]["instructions"]
+                        self.assertIn("Inspect the candidate via the source checkout and Git diff", instructions)
+                        self.assertIn("activation guard verifies the snapshot hashes", instructions)
+                        assignment.write_text(json.dumps({"objective": "Assess the approved candidate"}))
                         bundle = resumed["activation_packet_bundle"]
-                        command("validate_worker_runtime.py", "--activation-packet-bundle", bundle["path"],
-                                "--expected-bundle-sha256", bundle["sha256"], "--expected-agent", "implementer",
-                                "--assignment", assignment)
+                        guard = ("--activation-packet-bundle", bundle["path"], "--expected-bundle-sha256",
+                                 bundle["sha256"], "--expected-agent", "implementer", "--assignment", assignment)
+                        dispatch = root / "candidate-dispatch.txt"
+                        activation = json.loads(command("validate_worker_runtime.py", *guard, "--dispatch-file", dispatch))
+                        approved = source.read_bytes()
+                        source.write_bytes(approved + b"# checkout drift before worker launch\n")
+                        blocked = command("validate_worker_runtime.py", *guard, "--dispatch-file",
+                                          root / "candidate-dispatch-retry.txt", expected=2)
+                        self.assertIn("recovered_candidate_source_checkout_changed", blocked)
+                        source.write_bytes(approved)
+                        command("validate_worker_runtime.py", *guard, "--dispatch-file", dispatch)
+                        task = "candidate_implementer"
+                        handle, thread = "/root/" + task, str(UUID(int=921))
+                        append(parent, "response_item", type="function_call", namespace="collaboration",
+                               name="spawn_agent", arguments=json.dumps({"task_name": task,
+                               "message": activation["activation_message"], **activation["launch_arguments"]}))
+                        append(parent, "event_msg", item={"type": "SubAgentActivity", "kind": "started",
+                               "agent_path": handle, "agent_thread_id": thread})
+                        completed[handle] = thread
+                        statuses[handle] = "running"
+                        inventory()
+                        runtime = resumed["runtime_evidence"]
+                        command("worker_runtime_evidence.py", "--provider-session", parent, "--parent-thread-id", parent_id,
+                                "--started-at", runtime["run_started_at"], "--ledger", runtime["ledger"])
+                        edit_guard = ("--before-source-change", resumed["finalization_packet"],
+                                      "--implementer-handle", handle, "--provider-status", "running")
+                        source.write_bytes(approved + b"# changes after the worker started\n")
+                        command("validate_worker_runtime.py", *guard, "--dispatch-file",
+                                root / "candidate-dispatch-followup.txt")
+                        blocked = command("validate_worker_runtime.py", *edit_guard, expected=2)
+                        self.assertIn("recovered_candidate_source_checkout_changed", blocked)
+                        source.write_bytes(approved)
+                        allowed = command("validate_worker_runtime.py", *edit_guard)
+                        append(parent, "event_msg", type="item_completed", item={
+                            "type": "CommandExecution", "status": "completed", "exit_code": 0,
+                            "command": ["/bin/bash", "-lc", shlex.join(["python3",
+                                str(package / "scripts" / "validate_worker_runtime.py"), *map(str, edit_guard)])],
+                            "aggregated_output": allowed})
+                        source.write_bytes(approved + b"# authorized worker edit\n")
+                        command("validate_worker_runtime.py", *edit_guard)
                         return commands
                     stale = command("prepare_run.py", "--execution-repository", repository,
                         "--work-item", "DEMO-1", "--playbook", playbook, "--continuation",
@@ -1511,9 +1556,20 @@ class PlanningCommandPath(unittest.TestCase):
                             "result": result})}])
                     statuses[handle] = "completed"
                     inventory()
-                    trace = root / (worker + "-remediation-trace.json")
-                    command("worker_runtime_evidence.py", *remediation_collector, "--worker-session", child,
-                        "--agent", agent, "--trace", trace)
+                    requested = root / (worker + "-remediation-trace.json")
+                    collision = recover_context_block and agent == "implementer"
+                    if collision:
+                        history = json.dumps({"run_id": stopped_run_id, "audit": {"status": "rejected"}})
+                        requested.write_text(history)
+                    exported = json.loads(command("worker_runtime_evidence.py", *remediation_collector,
+                        "--worker-session", child, "--agent", agent, "--trace", requested))
+                    trace = Path(exported["trace"])
+                    self.assertEqual(json.loads(trace.read_text())["run_id"], run["run_id"])
+                    if collision:
+                        self.assertNotEqual(trace, requested)
+                        self.assertEqual(requested.read_text(), history)
+                    else:
+                        self.assertEqual(trace, requested)
                     merged = subprocess.run([sys.executable, str(package / "scripts/merge_techops_result.py"),
                         "--packet", str(packet_path), "--agent", agent, "--trace", str(trace)], cwd=package,
                         capture_output=True, text=True, timeout=60)
@@ -1532,10 +1588,10 @@ class PlanningCommandPath(unittest.TestCase):
                     run["activation_packet_bundle"]["path"], "--expected-agent", "documenter",
                     "--expected-bundle-sha256", run["activation_packet_bundle"]["sha256"],
                     "--assignment", doc_assignment, "--dispatch-file", doc_activation))
-                doc_handle, doc_thread = "/root/handoff", str(UUID(int=799))
+                doc_handle, doc_thread = "/root/remediation_handoff", str(UUID(int=799))
                 append(parent, "response_item", type="function_call", namespace="collaboration",
                     name="spawn_agent", call_id="remediation-spawn-documenter",
-                    arguments=json.dumps({"task_name": "handoff", "message": doc_guard["activation_message"],
+                    arguments=json.dumps({"task_name": doc_handle.rsplit("/", 1)[-1], "message": doc_guard["activation_message"],
                         **doc_guard["launch_arguments"]}))
                 append(parent, "event_msg", item={"type": "SubAgentActivity", "kind": "started",
                     "agent_path": doc_handle, "agent_thread_id": doc_thread})
@@ -1626,15 +1682,15 @@ class PlanningCommandPath(unittest.TestCase):
                     "--coordinator-model-effort", "Not exposed / Not exposed", "--framework-revision",
                     preflight["framework_revision"], "--framework-status", "clean")
                 if blocked_runtime_snapshot:
-                    inventory(omit_handles={"/root/handoff"})
+                    inventory(omit_handles={doc_handle})
                     blocked_args = ("--blocked-closure", closure, "--blocker",
-                        "post-dispatch provider inventory omitted /root/handoff and targeted status could not be verified")
+                        f"post-dispatch provider inventory omitted {doc_handle} and targeted status could not be verified")
                     missing_probe = command("worker_runtime_evidence.py", *remediation_collector,
                         *blocked_args, expected=2)
-                    self.assertIn("targeted_worker_status_failure_evidence_required:/root/handoff", missing_probe)
+                    self.assertIn(f"targeted_worker_status_failure_evidence_required:{doc_handle}", missing_probe)
                     unsupported = "targeted-status-unverifiable"
                     append(parent, "response_item", type="function_call", name="mcp__codex_app__read_thread",
-                           call_id=unsupported, arguments=json.dumps({"threadId": completed["/root/handoff"]}))
+                           call_id=unsupported, arguments=json.dumps({"threadId": doc_thread}))
                     append(parent, "response_item", type="function_call_output", call_id=unsupported,
                            output=json.dumps({"status": "completed"}))
                     unsupported_closure = root / "runtime_closure-unverifiable.json"
@@ -1644,20 +1700,20 @@ class PlanningCommandPath(unittest.TestCase):
                     self.assertEqual(json.loads(unsupported_receipt)["status"], "recorded")
                     unverifiable_row = json.loads(unsupported_closure.read_text())["runtime_closure"][0]
                     self.assertEqual(unverifiable_row["Runtime status"], "Blocked")
-                    self.assertIn("targeted read_thread was unverifiable for /root/handoff",
+                    self.assertIn(f"targeted read_thread was unverifiable for {doc_handle}",
                                   unverifiable_row["Closure evidence or blocker"])
                     self.assertIn("targeted_status_metadata_unavailable",
                                   unverifiable_row["Closure evidence or blocker"])
                     returned = "targeted-status-returned"
                     append(parent, "response_item", type="function_call", name="mcp__codex_app__read_thread",
-                           call_id=returned, arguments=json.dumps({"threadId": completed["/root/handoff"]}))
+                           call_id=returned, arguments=json.dumps({"threadId": doc_thread}))
                     dispatch_at = max(row["Last dispatch at"] for row in json.loads(
                         Path(remediation_collector[-1]).read_text())["events"]
-                        if row.get("Provider handle") == "/root/handoff")
+                        if row.get("Provider handle") == doc_handle)
                     dispatch_time = datetime.fromisoformat(dispatch_at.replace("Z", "+00:00"))
                     append(parent, "response_item", type="function_call_output", call_id=returned,
                         output=json.dumps({"schemaVersion": 1,
-                            "thread": {"id": completed["/root/handoff"], "status": {"type": "idle"}},
+                            "thread": {"id": doc_thread, "status": {"type": "idle"}},
                             "turns": [{"id": str(UUID(int=803)), "status": "completed",
                                 "startedAt": (dispatch_time + timedelta(milliseconds=1)).timestamp(),
                                 "completedAt": (dispatch_time + timedelta(milliseconds=2)).timestamp()}]}))
@@ -1666,7 +1722,7 @@ class PlanningCommandPath(unittest.TestCase):
                     self.assertIn("worker_runtime_terminal_receipt_available: use --closure", returned_probe)
                     probe = "targeted-status-unavailable"
                     append(parent, "response_item", type="function_call", name="mcp__codex_app__read_thread",
-                           call_id=probe, arguments=json.dumps({"threadId": completed["/root/handoff"]}))
+                           call_id=probe, arguments=json.dumps({"threadId": doc_thread}))
                     append(parent, "response_item", type="function_call_output", call_id=probe,
                            output=json.dumps({"error": "permission_denied"}))
                     blocked_receipt = json.loads(command("worker_runtime_evidence.py", *remediation_collector,
@@ -1676,7 +1732,7 @@ class PlanningCommandPath(unittest.TestCase):
                     self.assertEqual(len(closure_rows), 1)
                     self.assertEqual(closure_rows[0]["Runtime status"], "Blocked")
                     self.assertEqual(closure_rows[0]["Remaining active handles"], "Unknown")
-                    self.assertIn("/root/handoff", closure_rows[0]["Closure evidence or blocker"])
+                    self.assertIn(doc_handle, closure_rows[0]["Closure evidence or blocker"])
                     blocked = command("finalize_work_record.py", *finalization, "--blocked-runtime-snapshot")
                     self.assertIn("TechOps remediation blocked work record: saved; runtime release unverified", blocked)
                     record_text = (root / "work_record.md").read_text()
@@ -1684,29 +1740,29 @@ class PlanningCommandPath(unittest.TestCase):
                     self.assertIn("| Engineering outcome | solved |", record_text)
                     self.assertIn("worker_runtime_release_unavailable", record_text)
                 elif targeted_runtime_observation:
-                    inventory(omit_handles={"/root/handoff"})
+                    inventory(omit_handles={doc_handle})
                     command("worker_runtime_evidence.py", *remediation_collector, "--pending-closure", closure)
                     command("finalize_work_record.py", *finalization, "--check-packet")
                     command("finalize_work_record.py", *finalization, "--pre-release")
-                    inventory(omit_handles={"/root/handoff"})
+                    inventory(omit_handles={doc_handle})
                     ledger = json.loads(Path(remediation_collector[-1]).read_text())
                     dispatch_at = max(row["Last dispatch at"] for row in ledger["events"]
-                                      if row.get("Provider handle") == "/root/handoff")
+                                      if row.get("Provider handle") == doc_handle)
                     dispatch_time = datetime.fromisoformat(dispatch_at.replace("Z", "+00:00"))
                     started_at = dispatch_time + timedelta(milliseconds=1)
                     completed_at = dispatch_time + timedelta(milliseconds=2)
                     targeted = "targeted-status-terminal"
                     append(parent, "response_item", type="function_call", name="mcp__codex_app__read_thread",
-                           call_id=targeted, arguments=json.dumps({"threadId": completed["/root/handoff"]}))
+                           call_id=targeted, arguments=json.dumps({"threadId": doc_thread}))
                     append(parent, "response_item", type="function_call_output", call_id=targeted,
                         output=json.dumps({"schemaVersion": 1,
-                            "thread": {"id": completed["/root/handoff"], "status": {"type": "idle"}},
+                            "thread": {"id": doc_thread, "status": {"type": "idle"}},
                             "turns": [{"id": str(UUID(int=802)), "status": "completed",
                                 "startedAt": started_at.timestamp(), "completedAt": completed_at.timestamp()}]}))
                     command("worker_runtime_evidence.py", *remediation_collector, "--closure", closure)
                     receipt = json.loads(closure.read_text())
                     handoff_observation = next(row for row in receipt["terminal_observations"]
-                        if row["Provider handle"] == "/root/handoff")
+                        if row["Provider handle"] == doc_handle)
                     self.assertEqual(handoff_observation["Status source"], "read_thread")
                     self.assertEqual(handoff_observation["Latest turn status"], "completed")
                     self.assertEqual(handoff_observation["Thread status"], "idle")
@@ -1724,7 +1780,7 @@ class PlanningCommandPath(unittest.TestCase):
                     command("worker_runtime_evidence.py", *remediation_collector, "--closure", closure)
                     receipt = json.loads(closure.read_text())
                     self.assertEqual({row["Provider handle"] for row in receipt["terminal_observations"]},
-                        {"/root/implement", "/root/review", "/root/validate", "/root/handoff"})
+                                     {"/root/implement", "/root/review", "/root/validate", doc_handle})
                     command("finalize_work_record.py", *finalization)
                 remediation_response = root / "handoff_response.md"
                 emitted = command("finalize_work_record.py", "--packet", packet_path,
@@ -1825,6 +1881,7 @@ class PlanningCommandPath(unittest.TestCase):
                 if shared_layout:
                     self.assertEqual(Path(fresh["artifact_root"]), root)
                     self.assertEqual(archive.parent, history_root)
+                    self.assertEqual({path.name for path in item.iterdir()}, {"archive", "run", "implementation_plan.md"})
                     self.assertFalse((item / "implementation_plan.md").is_symlink())
                 for name, content in saved.items():
                     self.assertEqual((archive / name).read_bytes(), content)

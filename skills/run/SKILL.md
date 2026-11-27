@@ -163,12 +163,13 @@ do not start CI that runs a full suite without the user's specific request. Pass
    When the user explicitly requests the shared layout, pass `--shared-layout` on the first fresh run for a new
    item. Substitute the returned `artifact_root` for the flat item path
    in the commands below, playbook instructions, and worker assignments.
-   Preparation and publication expose review links at the item root and keep history in the returned `archive_root`.
+   Handoffs link to the verified files in `artifact_root`. The publish-response command places finished engineering
+   deliverables at the item root as regular files. Keep all working files and validation receipts in `run/` and
+   history in `archive/`. Use the active plan in `artifact_root` for approval and remediation re-entry.
    When an archived run has a `handoff_history*.md`, use that navigation view for its archived artifact links; the
    original handoff remains unchanged as a receipt and may contain paths to the active run.
    Use `work_record_history*.md` for archived work-record navigation when present; the original remains unchanged.
-   Continue and planning recovery select the existing layout automatically. Never move the files or use the root
-   review links as worker output paths. The shared layout does not migrate flat items.
+   Continue and planning recovery select the existing layout automatically. Flat items keep their layout.
    All run-created files, including temporary command output, diagnostic files, and recovery files, must stay inside
    the returned artifact root. Never redirect them to `/tmp`, a repository root, or another directory. Before the
    artifact root is prepared, use tool output or this chat's context only; do not create temporary files. Include this
@@ -664,10 +665,12 @@ to report-bearing comments; collect those under the TechOps playbook's evidence 
    A guard run after its worker started does not satisfy the activation barrier: stop further dispatch, record
    `activation_sequence_nonconformant`, set `profile_status: blocked` and `Workflow outcome: blocked`, and reconcile
    already-started workers without claiming the check passed. Preserve a ready plan as `Engineering outcome: plan_only`.
-   If a remediation re-entry supplies `worker_contract.recovered_candidate`, include every exact path in its
-   `snapshot_files` in the Implementer's typed `input_paths`. These are unaccepted candidate inputs; do not merge
-   the rejected result. The Implementer writes a new conformance manifest and applies approved changes only after
-   the source-change guard. The new Reviewer and Tester must review and validate the resulting candidate.
+   If a remediation re-entry supplies `worker_contract.recovered_candidate`, use the activation guard to verify the
+   snapshots. When `source_already_present` is true, assign the verified checkout diff and keep the snapshots as
+   Coordinator evidence. Otherwise include every exact path in `snapshot_files` in the Implementer's typed
+   `input_paths`. The Implementer assesses the unaccepted candidate, writes a new conformance manifest and applies
+   approved changes only after the source-change guard. Reviewer and Tester independently check the resulting candidate.
+   The first successful source-change guard for that run rechecks the approved checkout against the candidate.
    Preparation pins the entire unstaged checkout diff without asserting who authored it. Staged or unverifiable
    changes block candidate recovery.
    For a rejected analytical or delivery worker result, including Implementer, Reviewer, and Tester, use one
@@ -966,8 +969,10 @@ to report-bearing comments; collect those under the TechOps playbook's evidence 
    start and ledger arguments plus `--closure <artifact-root>/runtime_closure.json`. This derives canonical Terminal
    observations from the native inventory. Export each worker with that file as `--observation`; the collector selects
    the exact child thread row. Do not reconstruct closure prose or edit provider timestamps.
-   Save each trace directly under the active artifact root.
-   It retains activity from the worker's first dispatch in this run, including binding reads and
+   Request a trace directly under the active artifact root. Use the collector's returned `trace` path for audit,
+   merge, or recovery. The collector retains existing bytes and chooses a new path if the requested name is occupied
+   by different evidence. If no `trace` is returned, address the reported error before using any trace for that worker.
+   The trace retains activity from the worker's first dispatch in this run, including binding reads and
    pre-correction context violations. A later failed required dispatch blocks export and finalization;
    an older completion cannot replace it.
    Keep a rejected trace: the exporter writes its `audit.status: rejected`, exact errors and blocked fan-in receipt
@@ -1417,8 +1422,9 @@ to report-bearing comments; collect those under the TechOps playbook's evidence 
    a validation diagnostic, not part of the canonical report; do not prepend it to the published response.
    Include the first `Workflow-framework handoff:` line when emitted, even on failure; it is part of the report.
    A verified prepared file is not proof that the final chat response retained that line or the remaining bytes.
-   Independent proposed-response files may use `--verify-response`. Only a single terminal LF is optional; internal
-   whitespace, labels and content must match. Do not introduce Markdown hard-break spaces.
+   Independent proposed-response files may use `--verify-response`. Both commands publish finished shared-layout
+   deliverables before recording verified delivery. Only a single terminal LF is optional. Internal whitespace,
+   labels and content must match. Do not introduce Markdown hard-break spaces.
    Host-required background-memory citations belong in separately recorded `--presentation-suffix` text, never in
    task Evidence or the canonical report. Worker JSON may have one trailing host citation block referencing only
    `MEMORY.md`; the exporter parses the strict JSON separately and retains the raw response in provider evidence.

@@ -18,9 +18,9 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 try:
-    from artifact_layout import active_root, archive_root, item_root, review_link_names, review_links
+    from artifact_layout import active_root, archive_root, item_root
 except ModuleNotFoundError:
-    from scripts.artifact_layout import active_root, archive_root, item_root, review_link_names, review_links
+    from scripts.artifact_layout import active_root, archive_root, item_root
 
 try:
     from run_input_manifest import (
@@ -730,6 +730,36 @@ def _prepare_run_inputs(
     return write_manifest(destination, source), destination
 
 
+def _unique_recovery_trace(matches: list[tuple[Path, dict]], *, preferred: Path | None = None) -> tuple[Path, dict] | None:
+    """Identify one result even if a refreshed observation saved a second capture."""
+    if not matches:
+        return None
+
+    first = matches[0][1]
+    worker_evidence = {key: value for key, value in first.items() if key != "status_observation"}
+    if any({key: value for key, value in trace.items() if key != "status_observation"} != worker_evidence
+           for _, trace in matches[1:]):
+        return None
+    if any(trace != first for _, trace in matches[1:]):
+        try:
+            from runtime_checks import terminal_observation_errors
+        except ModuleNotFoundError:
+            from scripts.runtime_checks import terminal_observation_errors
+        handle = first["spawn"]["provider_handle"]
+        turn = {}
+        for _, trace in matches:
+            observation = trace.get("status_observation")
+            if (terminal_observation_errors([observation], [handle], require_completed=first["audit"]["status"] == "passed")
+                    or observation.get("Thread ID") != first["thread_id"]
+                    or observation.get("Last dispatch at") != first["last_dispatch_at"]):
+                return None
+            for field in ("Latest turn ID", "Latest turn started at", "Latest turn completed at", "Latest turn status",
+                          "Last dispatch operation", "Dispatch consumed", "Dispatch consumption evidence"):
+                if (value := observation.get(field)) is not None and turn.setdefault(field, value) != value:
+                    return None
+    return min(matches, key=lambda match: (match[0].resolve() != preferred, match[0]))
+
+
 def _verify_rejected_delivery_candidate(artifact_root: Path, prior: dict, failure: dict, ledger: dict,
                                         *, source_checkout: Path | None = None,
                                         source_already_present: bool = False) -> dict:
@@ -743,15 +773,20 @@ def _verify_rejected_delivery_candidate(artifact_root: Path, prior: dict, failur
     run_id = prior["identity"]["Run ID"]
     matches = []
     for path in artifact_root.glob("trace*.json"):
+        if path.is_symlink() or not path.is_file():
+            continue
         try:
             trace = json.loads(path.read_text())
         except (OSError, ValueError):
             continue
         if trace.get("run_id") == run_id and trace.get("worker") == "implementer" and trace.get("audit", {}).get("status") == "rejected":
             matches.append((path, trace))
-    if len(matches) != 1:
+    receipt = ledger.get("rejected_results", {}).get("implementer", {})
+    preferred = Path(receipt["trace"]).resolve() if receipt.get("trace") else None
+    match = _unique_recovery_trace(matches, preferred=preferred)
+    if match is None:
         raise ValueError("candidate_rejected_trace_required")
-    path, trace = matches[0]
+    path, trace = match
     handle, thread = trace["spawn"]["provider_handle"], trace["thread_id"]
     if ledger.get("thread_mappings", {}).get(handle) != thread:
         raise ValueError("candidate_worker_mapping_mismatch")
@@ -760,7 +795,6 @@ def _verify_rejected_delivery_candidate(artifact_root: Path, prior: dict, failur
     allowed_errors = {identity_errors[0], "worker_fan_in_rejected"} if len(identity_errors) == 1 else set()
     if source_already_present:
         allowed_errors.add("forbidden_context_reference:archived_artifact")
-        receipt = ledger.get("rejected_results", {}).get("implementer", {})
         if (Path(receipt.get("trace", "")).resolve() != path.resolve() or receipt.get("run_id") != run_id
                 or receipt.get("sha256") != hashlib.sha256(path.read_bytes()).hexdigest()
                 or receipt.get("Provider handle") != handle or receipt.get("Last dispatch at") != trace.get("last_dispatch_at")):
@@ -920,12 +954,14 @@ def _recover_candidate_archive(artifact_root: Path, prior: dict, source_checkout
         if hashlib.sha256(data).hexdigest() != rows[0]["sha256"]:
             raise ValueError("candidate_recovery_archive_evidence_invalid")
         return data
-    trace_rows = [row for row in manifest["files"] if isinstance(row.get("path"), str)
-                  and Path(row["path"]).name == row["path"] and row["path"].endswith(".json")
-                  and row.get("sha256") == candidate["trace_sha256"]]
-    if len(trace_rows) != 1:
+    trace_names = [row["path"] for row in manifest["files"] if isinstance(row.get("path"), str)
+                   and Path(row["path"]).name == row["path"] and row["path"].endswith(".json")
+                   and row.get("sha256") == candidate["trace_sha256"]]
+    if not trace_names:
         raise ValueError("candidate_recovery_archive_evidence_invalid")
-    trace = json.loads(archived(trace_rows[0]["path"]))
+    trace = json.loads(archived(trace_names[0]))
+    for name in trace_names[1:]:
+        archived(name)
     original = json.loads(archived("role_bindings.json"))
     original_packet = json.loads(archived("finalization_packet.json"))
     files, revision = candidate["files"], candidate["baseline_revision"]
@@ -1008,7 +1044,7 @@ def _recover_candidate_archive(artifact_root: Path, prior: dict, source_checkout
                 or review_trace.get("result_artifact", {}).get("output_sha256")
                     != hashlib.sha256(review_text.encode()).hexdigest()
                 or Path(review_trace_path).resolve().parent != artifact_root.resolve()
-                or Path(review_trace_path).name != trace_rows[0]["path"]
+                or Path(review_trace_path).name not in trace_names
                 or review_audit.get("Provider status") != "completed"
                 or review_audit.get("Provider handle") != review_trace.get("spawn", {}).get("provider_handle")
                 or review_audit.get("Thread ID") != review_trace.get("thread_id")
@@ -1227,9 +1263,9 @@ def _recover_accepted_candidate(artifact_root: Path, prior: dict, source_checkou
     digest = repair.get("Rejected trace SHA256")
     paths = [path for path in artifact_root.glob("trace*.json")
              if path.is_file() and not path.is_symlink() and hashlib.sha256(path.read_bytes()).hexdigest() == digest]
-    if len(paths) != 1 or repair.get("Attempt") != 1:
+    if not paths or repair.get("Attempt") != 1:
         raise ValueError("candidate_followup_trace_unverified")
-    trace = json.loads(paths[0].read_text())
+    trace = json.loads(min(paths).read_text())
     content = _verified_dispatch_content(trace)
     accepted_audit = next(row for row in prior["runtime_audits"] if row.get("Worker") == "implement")
     accepted_trace = json.loads(Path(accepted_audit["Trace path"]).read_text())
@@ -1604,10 +1640,10 @@ def _recover_terminal_unmerged_review(artifact_root: Path, prior: dict, closure:
                     and any(row.get("Provider handle") == handle and row.get("Thread ID") == trace.get("thread_id")
                             and row.get("Last dispatch at") == trace.get("last_dispatch_at")
                             and row.get("Provider status") == "completed" for row in observations)):
-                matches.append(path)
+                matches.append((path, trace))
         result_rows = [prior.get(field, []) for field in ("workers", "worker_results", "runtime_audits")]
         if (any(not isinstance(rows, list) for rows in result_rows)
-                or len(matches) > 1
+                or matches and _unique_recovery_trace(matches) is None
                 or not matches and (review_trace_found or any(
                     isinstance(row, dict) and row.get("Worker") in {"review", "reviewer"}
                     for rows in result_rows for row in rows))):
@@ -2015,9 +2051,10 @@ def _recover_rejected_correction(artifact_root: Path, prior: dict, closure: dict
                 matches.append((path, trace))
         except (OSError, ValueError, KeyError, TypeError):
             continue
-    if len(matches) != 1:
+    match = _unique_recovery_trace(matches)
+    if match is None:
         raise ValueError("candidate_followup_trace_unverified")
-    path, trace = matches[0]
+    path, trace = match
     content = _verified_dispatch_content(trace)
     if not content:
         raise ValueError("candidate_followup_trace_unverified")
@@ -2088,9 +2125,10 @@ def _recover_unmerged_candidate(artifact_root: Path, prior: dict, closure: dict,
                    and bool(trace.get("last_dispatch_at"))
                    and any(row.get("Provider handle") == trace.get("spawn", {}).get("provider_handle")
                            and row.get("Last dispatch at") == trace.get("last_dispatch_at") for row in observations)]
-        if len(matches) != 1:
+        match = _unique_recovery_trace(matches)
+        if match is None:
             raise ValueError("candidate_followup_trace_unverified")
-        path, trace = matches[0]
+        path, trace = match
         content = _verified_dispatch_content(trace)
         if not content:
             raise ValueError("candidate_followup_trace_unverified")
@@ -2739,6 +2777,22 @@ def _configure_remediation_result_contracts(artifact_root: Path, worker_contract
     for agent, (worker, namespace) in FEATURE_REMEDIATION_WORKERS.items():
         contract = worker_contracts[agent]
         output_path = artifact_root / output_names[agent]
+        if candidate := contract.get("recovered_candidate"):
+            contract["instructions"] += (
+                " Review every changed file in this unaccepted candidate against the approved plan. "
+                "Write new conformance evidence and a new result for independent review and validation. "
+                "The activation guard verifies the snapshot hashes; use its result for snapshot integrity."
+            )
+            if candidate.get("source_already_present") is True:
+                contract["instructions"] += (
+                    " Inspect the candidate via the source checkout and Git diff. The snapshot paths are "
+                    "Coordinator evidence. Do not reset or reapply it. Use the source-change guard for further edits."
+                )
+            else:
+                contract["instructions"] += (
+                    " Use the exact snapshot files in the typed assignment to evaluate the candidate. "
+                    "Obtain source-change authorization before applying any approved changes."
+                )
         if agent in {"reviewer", "tester"}:
             contract["instructions"] += (
                 f" Return the complete {output_path.name} contents in the JSON final answer's output field, "
@@ -2885,6 +2939,12 @@ def _archive_handoff_view(directory: Path, destination: Path, artifact_root: Pat
                          **{str(path.relative_to(artifact_root)): saved for path, saved in companions.items()}}
     except (OSError, ValueError, TypeError, KeyError, UnicodeError):
         pass
+    item = item_root(artifact_root)
+
+    def legacy_alias(path: Path) -> bool:
+        return (item != artifact_root and path.parent == item and path.is_symlink()
+                and path.readlink() == Path("run") / path.name)
+
     def rebase(match: re.Match) -> str:
         target = match.group(1).strip("<>")
         path = Path(target)
@@ -2892,8 +2952,7 @@ def _archive_handoff_view(directory: Path, destination: Path, artifact_root: Pat
             if not record_view or path.name != target:
                 return match.group(0)
             path = artifact_root / path
-        item = item_root(artifact_root)
-        if item != artifact_root and path.parent == item and path.is_symlink() and path.readlink() == Path("run") / path.name:
+        if legacy_alias(path):
             path = artifact_root / path.name
         path = path.resolve()
         if not path.is_relative_to(artifact_root):
@@ -2904,7 +2963,9 @@ def _archive_handoff_view(directory: Path, destination: Path, artifact_root: Pat
         return "](" + ("<" + value + ">" if " " in value else value) + ")"
     content = re.sub(r"\]\((<[^>]+>|[^)]+)\)", rebase, report_text)
     archived_plan = files.get("implementation_plan.md", destination / "implementation_plan.md")
-    for active in (artifact_root / "implementation_plan.md", item_root(artifact_root) / "implementation_plan.md"):
+    active_plan = artifact_root / "implementation_plan.md"
+    old_alias = item / active_plan.name
+    for active in (active_plan, old_alias) if legacy_alias(old_alias) else (active_plan,):
         content = re.sub(re.escape(str(active)) + r"(?![\w./-])", lambda _: str(archived_plan), content)
     original = "work record" if record_view else "handoff"
     content = f"> Historical navigation view. The original {original} is preserved unchanged.\n\n" + content
@@ -3508,7 +3569,6 @@ def prepare_run(
                            "Selected playbook defaults" if goal_defaults_used else "Current user request",
                            str(PLAYBOOK_DEFAULT_GOALS[playbook]["authority"]) if goal_defaults_used else "Explicit user outcome")
     continued_candidate = _continued_candidate(artifact_root, previous_run_bindings) if continuation and not prior else None
-    previous_review_names = review_link_names(artifact_root) if prior or not continuation else set()
     artifact_root.mkdir(parents=True, exist_ok=True)
     archived = None if continuation else _archive_existing_run(
         artifact_root, archive_stale_run, validated_supplied, parent_context,
@@ -3660,13 +3720,7 @@ def prepare_run(
                     ),
                 }
             if recovered_candidate:
-                contract = manifest["worker_contracts"]["implementer"]
-                contract["recovered_candidate"] = recovered_candidate
-                contract["instructions"] += (
-                    " The user-provided candidate is unaccepted input already present in the source checkout. "
-                    "Do not reset or reapply it. Inspect every changed file against the approved plan, make any "
-                    "necessary guarded edits, and produce a new result for independent review and validation."
-                )
+                manifest["worker_contracts"]["implementer"]["recovered_candidate"] = recovered_candidate
             _configure_remediation_result_contracts(artifact_root, manifest["worker_contracts"])
     if playbook == "techops_issue_remediation":
         instructions = {
@@ -3835,20 +3889,7 @@ def prepare_run(
                 },
             }
             if recovered_candidate:
-                contract = manifest["worker_contracts"]["implementer"]
-                contract["recovered_candidate"] = recovered_candidate
-                contract["instructions"] += (
-                    " The recovered candidate is unaccepted input, not a prior accepted worker result. "
-                    "Inspect its assigned snapshot files against the approved plan, write a new current-run "
-                    "conformance manifest, and apply any in-scope changes only after the source guard passes. "
-                    "Produce your own result; Reviewer and Tester must independently check the resulting candidate."
-                )
-                if recovered_candidate.get("source_already_present") is True:
-                    contract["instructions"] += (
-                        " The verified unaccepted candidate is already present in the source checkout. "
-                        "Do not reset or reapply it; inspect it against the approved plan, then make any "
-                        "necessary source changes only after the source-change guard allows them."
-                    )
+                manifest["worker_contracts"]["implementer"]["recovered_candidate"] = recovered_candidate
             _configure_remediation_result_contracts(artifact_root, manifest["worker_contracts"])
     if playbook == "feature_delivery" and workflow_objective == "implementation_planning":
         try:
@@ -4127,7 +4168,6 @@ def prepare_run(
                 raise
         closure_path.unlink()
         failure_path.unlink()
-    review_links(artifact_root, stale_names=previous_review_names)
     return {
         "status": "prepared",
         "lifecycle": resolved_lifecycle,

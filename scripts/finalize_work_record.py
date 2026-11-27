@@ -12,14 +12,14 @@ import shlex
 import subprocess
 import sys
 import tempfile
-from urllib.parse import unquote, urlsplit
+from urllib.parse import quote, unquote, urlsplit
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 try:
-    from artifact_layout import archive_root, item_root, review_links
+    from artifact_layout import archive_root, item_root
 except ModuleNotFoundError:
-    from scripts.artifact_layout import archive_root, item_root, review_links
+    from scripts.artifact_layout import archive_root, item_root
 
 # Same-name aliases preserve compatibility exports and make that intent explicit to static analyzers.
 try:
@@ -266,19 +266,21 @@ except ModuleNotFoundError:
 try:
     from validation.api import checked, validate_package, record_validation_output
     from validation.finalization import validate_normalized_evidence, validate_sentry_artifacts
+    from validation.markdown import _fence_state
     from validation.playbooks import technical_spike_report_errors
 except ModuleNotFoundError:
     from scripts.validation.api import checked, validate_package, record_validation_output
     from scripts.validation.finalization import validate_normalized_evidence, validate_sentry_artifacts
+    from scripts.validation.markdown import _fence_state
     from scripts.validation.playbooks import technical_spike_report_errors
 
 
 try:
     from packet_schema import _validate_shapes, normalize_runtime_closure
-    from work_record_format import expand_work_record
+    from work_record_format import expand_work_record, expand_work_record_with_snapshot, published_plan_artifacts
 except ModuleNotFoundError:
     from scripts.packet_schema import _validate_shapes, normalize_runtime_closure
-    from scripts.work_record_format import expand_work_record
+    from scripts.work_record_format import expand_work_record, expand_work_record_with_snapshot, published_plan_artifacts
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -1271,13 +1273,13 @@ def _blocked_snapshot_label(packet: dict[str, object]) -> str:
     return "Feature Delivery assessment" if goal == "specification assessment" else "Feature Delivery implementation planning"
 
 
-def _retain_exact(path: Path, data: bytes, error: str) -> None:
+def _retain_exact(path: Path, data: bytes, error: str, *, staging_root: Path | None = None) -> None:
     """Publish immutable evidence without leaving a partial file on interruption."""
     if path.is_symlink():
         raise ValueError(error)
     temporary = None
     try:
-        with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as stream:
+        with tempfile.NamedTemporaryFile(dir=staging_root or path.parent, delete=False) as stream:
             temporary = Path(stream.name)
             stream.write(data)
         try:
@@ -1347,6 +1349,89 @@ def _store_published_plan(root: Path, content: bytes, *, source_root: Path | Non
     if bundle:
         retain(directory / ".published_plan_manifest.json", manifest_bytes)
     return digest, bundle
+
+
+def publish_shared_deliverables(root: Path, terminal: dict) -> None:
+    """Publish finished engineering documents without exposing working files at the item root."""
+    item = item_root(root)
+    identity = terminal["identity"]
+    if item == root or identity["Workflow outcome"] != "completed":
+        return
+    names = {
+        "ready_for_implementation": ("implementation_plan.md", REPORT_NAME),
+        "awaiting_input": ("clarification_brief.md", REPORT_NAME),
+        "completed": ("spike_report.md", REPORT_NAME),
+    }.get(identity["State"], ())
+    linked = {_artifact_link(value, root).rsplit("](", 1)[1][:-1].strip("<>")
+              for value in terminal["handoff"]["artifacts"]}
+    sources = [root / name for name in names if str(root / name) in linked]
+    if not sources:
+        return
+    if item.is_symlink() or root.is_symlink():
+        raise ValueError("shared_layout_directory_symlink")
+    run_id = re.sub(r"[^A-Za-z0-9._-]", "_", identity["Run ID"])
+    for source in sources:
+        if source.is_symlink() or not source.is_file():
+            raise ValueError("shared_deliverable_source_invalid:" + source.name)
+        content = source.read_bytes()
+        companions = {}
+        if source.name == "implementation_plan.md":
+            frozen, companions = published_plan_artifacts(terminal)
+            if frozen and content != frozen.read_bytes():
+                raise ValueError("publication_recovery_plan_changed")
+
+        def rebase(match: re.Match) -> str:
+            target = match["target"].strip("<>")
+            try:
+                parts = urlsplit(target)
+            except ValueError:
+                return match[0]
+            if parts.scheme or parts.netloc or not parts.path:
+                return match[0]
+            path = Path(unquote(parts.path))
+            if path.is_absolute() and not path.is_relative_to(root):
+                return match[0]
+            relative = path.relative_to(root) if path.is_absolute() else path
+            reference = root / relative
+            archived = companions.get(reference)
+            if (archived is None and reference != source and relative.parts and ".." not in relative.parts
+                    and reference.is_file()
+                    and not any((root / parent).is_symlink() for parent in (*relative.parents, relative))):
+                evidence = reference.read_bytes()
+                archived = archive_root(root) / "_published_files" / hashlib.sha256(evidence).hexdigest() / reference.name
+                if any((item / parent).is_symlink() for parent in archived.relative_to(item).parents):
+                    raise ValueError("shared_deliverable_reference_invalid:" + reference.name)
+                archived.parent.mkdir(parents=True, exist_ok=True)
+                _retain_exact(archived, evidence, "shared_deliverable_reference_invalid", staging_root=root)
+            if archived is None and path.is_absolute():
+                return match[0]
+            destination = (quote(archived.relative_to(item).as_posix()) + target[len(parts.path):]
+                           if archived else f"{root.name}/{target}")
+            return match["prefix"] + (f"<{destination}>" if match["target"].startswith("<") else destination)
+
+        link = re.compile(r"(?P<prefix>!?\[[^]\n]*\]\(\s*|^\s*\[[^]\n]+\]:[ \t]*)"
+                          r"(?P<target><[^>\n]+>|[^\s)]+)", re.M)
+        document = content.decode("utf-8")
+        sections = []
+        start = offset = 0
+        fence = None
+        for line in document.splitlines(keepends=True):
+            previous = fence
+            fence, _ = _fence_state(line.rstrip("\r\n"), fence)
+            if previous is None and fence is not None:
+                sections.append(link.sub(rebase, document[start:offset]))
+                start = offset
+            offset += len(line)
+            if previous is not None and fence is None:
+                sections.append(document[start:offset])
+                start = offset
+        sections.append(document[start:] if fence else link.sub(rebase, document[start:]))
+        data = "".join(sections).encode()
+        target = item / source.name
+        if target.is_symlink() or (target.exists() and (not target.is_file() or target.read_bytes() != data)):
+            target = item / f"{source.stem}.{run_id}{source.suffix}"
+        _retain_exact(target, data, "shared_deliverable_path_conflict:" + target.name, staging_root=root)
+        print(f"Published deliverable: {target}", file=sys.stderr)
 
 
 def finalize(
@@ -1497,8 +1582,7 @@ def finalize(
     if packet_ready:
         try:
             packet["runtime_receipt"] = str(closure_path.resolve().relative_to(record_path.parent.resolve()))
-            packet["handoff_root_paths"] = True
-            review_links(packet_path.parent, check_only=True)
+            packet["handoff_root_paths"] = "artifact_root"
             if not pre_release and not errors:
                 _snapshot_published_plan(packet, record_path.parent.resolve())
             rendered = render_compact(packet)
@@ -1549,7 +1633,6 @@ def finalize(
         if not pre_release:
             temporary.replace(record_path)
             published = True
-            review_links(packet_path.parent)
         if result:
             if not pre_release and not check_only and register_delivery:
                 register_pending_delivery(packet_path, result.split("Workflow-framework validation: passed\n", 1)[1])
@@ -2058,7 +2141,7 @@ def failure_handoff(packet_path: Path, reason: str) -> str:
                            ("Plugin package / version", "Framework commit / status", "Playbook / version")
                            if identity.get(key)) or "Not available"
     provisional = {
-        "handoff_root_paths": True,
+        "handoff_root_paths": "artifact_root",
         "identity": {"State": "blocked", "Engineering state": "unknown", "Workflow outcome": "blocked",
                      "Engineering outcome": "blocked"},
         "runtime_closure": [], "finalization": {"Durable artifact root": str(root)},
@@ -2239,10 +2322,8 @@ def _save_failure_handoff(packet_path: Path, report: str) -> str:
                 finally:
                     temporary.unlink(missing_ok=True)
         digest, bundle = _store_published_plan(packet_path.parent, plan.read_bytes())
-        report = report.replace(str(plan), str(item_root(packet_path.parent) / "implementation_plan.md"))
     content = (report.rstrip("\n") + "\n").encode()
     (packet_path.parent / "handoff_failure.md").write_bytes(content)
-    review_links(packet_path.parent, artifacts=tuple(re.findall(r"\]\(([^)]+)\)", report)))
     if status.get("status") == "failed":
         _demote_failed_planning_packet(packet_path, status)
         _bind_failed_planning_packet(packet_path, status)
@@ -2285,8 +2366,9 @@ def verify_recovery_record(packet_path: Path, record: Path, packet: dict, closur
     _reconcile_runtime_state(derived, closure["runtime_closure"])
     # Finalization time is presentation metadata; all engineering fields must derive from the passed packet.
     derived["runtime_receipt"] = "runtime_closure.json"
-    if snapshot.get("handoff_root_paths") is True:
-        derived["handoff_root_paths"] = True
+    link_mode = snapshot.get("handoff_root_paths")
+    if link_mode is True or link_mode == "artifact_root":
+        derived["handoff_root_paths"] = link_mode
     if "published_plan_sha256" in snapshot:
         derived["published_plan_sha256"] = snapshot["published_plan_sha256"]
         if "published_plan_bundle_sha256" in snapshot:
@@ -2426,7 +2508,8 @@ def main() -> int:
     parser.add_argument("--framework-status", choices=("clean", "dirty"))
     parser.add_argument("--evidence-artifact", type=Path)
     parser.add_argument("--verify-response", type=Path)
-    parser.add_argument("--publish-response", type=Path, help="Verify and emit the prepared response without rewriting it")
+    parser.add_argument("--publish-response", type=Path,
+                        help="Verify and emit the prepared response and publish any shared-layout deliverables")
     parser.add_argument("--presentation-prefix", type=Path, help="UTF-8 text required before the canonical report")
     parser.add_argument("--presentation-suffix", type=Path, help="UTF-8 text required after the canonical report")
     parser.add_argument("--recover-presentation", action="store_true",
@@ -2467,6 +2550,7 @@ def main() -> int:
                                                     package_workspace=Path(workspace.name))
                         if args.recover_presentation else None)
             _, status = _finalization_status(packet_path)
+            terminal = None
             if status.get("status") == "failed":
                 source = packet_path.parent / "handoff_failure.md"
                 if source.samefile(args.verify_response) and not args.publish_response:
@@ -2485,7 +2569,7 @@ def main() -> int:
                 record = args.record or packet_path.parent / "work_record.md"
                 if record.resolve().parent != packet_path.parent:
                     raise ValueError("handoff_record_outside_current_run")
-                expanded = expand_work_record(record.read_text(), packet_path.parent)
+                expanded, terminal = expand_work_record_with_snapshot(record.read_text(), packet_path.parent)
                 recorded_id = re.search(r"^\| Run ID \| ([^|]+) \|$", expanded, re.M)
                 current_id = json.loads(packet_path.read_text())["identity"]["Run ID"]
                 if not recorded_id or recorded_id[1].strip() != current_id:
@@ -2515,6 +2599,8 @@ def main() -> int:
                 verify_presentation(canonical, proposed)
                 proposed = prefix + canonical + suffix
             verify_presentation(canonical, proposed, prefix, suffix)
+            if terminal:
+                publish_shared_deliverables(packet_path.parent, terminal)
             receipt = {"status": "verified", "run_id": json.loads(packet_path.read_text())["identity"]["Run ID"],
                        "canonical_sha256": hashlib.sha256(canonical).hexdigest(),
                        "presentation_prefix": prefix.decode("utf-8"),

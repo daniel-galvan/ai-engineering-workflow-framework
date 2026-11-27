@@ -1695,6 +1695,32 @@ class ContextOperationAudit(unittest.TestCase):
         packet_path.symlink_to(target)
         self.assertIn("forbidden_context_reference:session_log", runtime.trace_errors(trace))
 
+    def test_truncated_current_metadata_does_not_count_as_a_session_read(self):
+        bindings = self.root / "role_bindings.json"
+        trace = self.instruction_read_trace([str(bindings)])
+        metadata = json.loads(bindings.read_text())
+        session = "/Users/example/.codex/sessions/current.jsonl"
+        metadata["parent_context"] = {"provider_session": session, "notes": "buffer " * 80}
+        content = json.dumps(metadata, indent=2) + "\n"
+        bindings.write_text(content)
+        cutoff = content.index(session) + len("/Users/example/.codex/sessions/current")
+        stdout = ("Warning: truncated output (original token count: 3000)\nTotal output lines: 50\n\n"
+                  + content[:cutoff] + "…2000 tokens truncated…" + content[-120:])
+        source = ('const r = await tools.exec_command(' + json.dumps({"cmd": "cat " + str(bindings)})
+                  + '); text(r.output);')
+        blocks = [{"type": "input_text", "text": value} for value in
+                  ("Script completed\nWall time 0.2 seconds\nOutput:\n", stdout)]
+        call = self.paired(source, blocks)
+        for row in call:
+            row["call_id"] = "metadata"
+        trace["tool_trace"].extend(call)
+        self.assertEqual(runtime.trace_errors(trace), [])
+        blocks[1]["text"] = stdout + "\n" + session
+        self.assertIn("forbidden_context_reference:session_log", runtime.trace_errors(trace))
+        blocks[1]["text"] = stdout
+        call[0]["input"] += ' text(await tools.exec_command(' + json.dumps({"cmd": "cat " + session}) + '));'
+        self.assertIn("forbidden_context_reference:session_log", runtime.trace_errors(trace))
+
     def test_published_plan_link_in_current_record_is_metadata_not_an_archive_read(self):
         trace = self.instruction_read_trace()
         packet_path = self.root / 'finalization_packet.json'

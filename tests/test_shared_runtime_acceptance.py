@@ -1024,16 +1024,24 @@ class SharedRuntimeAcceptance(unittest.TestCase):
                                                           trace["last_dispatch_at"]), [])
             observation = root / "observation.json"
             observation.write_text(json.dumps(fixture[7]))
+            requested = root / "rejected.trace.json"
+            previous = json.dumps({"run_id": "prior-run", "audit": {"status": "passed"}})
+            requested.write_text(previous)
             arguments = [str(preparation.ROOT / "scripts/worker_runtime_evidence.py"),
                 "--provider-session", str(root / "parent.jsonl"), "--parent-thread-id", PARENT,
                 "--started-at", run["runtime_evidence"]["run_started_at"], "--ledger", run["runtime_evidence"]["ledger"],
                 "--worker-session", str(root / "child.jsonl"), "--observation", str(observation),
-                "--agent", role, "--trace", str(root / "rejected.trace.json")]
+                "--agent", role, "--trace", str(requested)]
             output = io.StringIO()
             with patch.object(sys, "argv", arguments), patch.object(collector, "read_runtime_events", return_value=ledger), \
                  patch.object(collector, "export_worker_trace", return_value=trace), redirect_stdout(output):
                 self.assertEqual(collector.main(), 2, output.getvalue())
-            guidance = json.loads(output.getvalue())["recovery_required"]
+            rejection = json.loads(output.getvalue())
+            guidance = rejection["recovery_required"]
+            self.assertEqual(guidance["rejected_trace"], rejection["trace"])
+            self.assertNotEqual(Path(rejection["trace"]), requested)
+            self.assertEqual(json.loads(Path(rejection["trace"]).read_text()), trace)
+            self.assertEqual(requested.read_text(), previous)
             self.assertEqual(guidance["agent"], role)
             self.assertEqual(guidance["provider_handle"], trace["spawn"]["provider_handle"])
             self.assertIn("corrected activation", guidance["next_action"])

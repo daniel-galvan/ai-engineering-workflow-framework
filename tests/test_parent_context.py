@@ -714,6 +714,10 @@ class ParentContext(unittest.TestCase):
             self.rows[-1] = self.call("exec_command", cmd=thread_command, workdir=str(self.root))
             self.assertEqual(self.audit(artifact_root=artifact_root, related_run_thread_ids=(),
                                         runtime_evidence=runtime)["status"], "passed")
+            incomplete = shlex.join(base_command() + ["--worker-thread-id", CHILD, "--agent", "current_state_investigator"])
+            self.rows[-1] = self.call("exec_command", cmd=incomplete, workdir=str(self.root))
+            self.assertEqual(self.audit(artifact_root=artifact_root, related_run_thread_ids=(),
+                                        runtime_evidence=runtime)["status"], "passed")
             invalid_thread_command = shlex.join(base_command() + ["--worker-thread-id", prior_thread, "--agent",
                 "current_state_investigator", "--trace", str(artifact_root / "trace.json")])
             self.rows[-1] = self.call("exec_command", cmd=invalid_thread_command, workdir=str(self.root))

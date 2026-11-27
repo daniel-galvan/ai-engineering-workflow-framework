@@ -820,16 +820,19 @@ class TechOpsCorrections(unittest.TestCase):
             digest = hashlib.sha256(plan.read_bytes()).hexdigest()
             archive = root / "runs" / "planning"
             archive.mkdir(parents=True)
-            planning = {"identity": {"Run ID": "planning"},
-                        "reentry": {"Approved plan SHA256": digest, "Approval reference": "approved"},
+            planning = {"identity": {"Run ID": "planning", "Lifecycle": "planning",
+                                     "State": "ready_for_implementation", "Workflow outcome": "completed"},
                         "work_item": {"ID": "ITEM-1"}, "techops_checks": {}, "reproduction": {},
                         "integration_decision": {}, "playbook_selection": {}, "worker_results": [],
                         "claims": [{"Claim ID": "CL-1", "value": "verified"}],
                         "actions": [], "decisions": [], "evidence": []}
             data = json.dumps(planning).encode()
             (archive / "finalization_packet.json").write_bytes(data)
-            (archive / "archive_manifest.json").write_text(json.dumps({"run_id": "planning", "files": [{
-                "path": "finalization_packet.json", "snapshot": "finalization_packet.json", "sha256": hashlib.sha256(data).hexdigest()}]}))
+            (archive / "implementation_plan.md").write_bytes(plan.read_bytes())
+            (archive / "archive_manifest.json").write_text(json.dumps({"run_id": "planning", "files": [
+                {"path": "finalization_packet.json", "snapshot": "finalization_packet.json",
+                 "sha256": hashlib.sha256(data).hexdigest()},
+                {"path": "implementation_plan.md", "snapshot": "implementation_plan.md", "sha256": digest}]}))
             packet = {**copy.deepcopy(planning), "identity": {"Run ID": "delivery", "Lifecycle": "remediation"},
                       "reentry": {"Prior run ID": "planning", "Prior artifacts": str(archive), "Approval reference": "approved",
                                   "Approved plan": str(plan), "Approved plan SHA256": digest},
@@ -934,13 +937,21 @@ class TechOpsCorrections(unittest.TestCase):
                 trace_path.write_text("tampered")
                 with self.assertRaisesRegex(ValueError, "remediation_recovery_evidence_unverified"):
                     prepare._recover_terminal_reviewer_failure(root, packet, closure, root)
-                passed = {**trace, "audit": {"status": "passed", "errors": []}}
+                observations[0]["Last dispatch at"] = "2026-10-01T00:00:00Z"
+                passed = {**trace, "audit": {"status": "passed", "errors": []},
+                          "last_dispatch_at": observations[0]["Last dispatch at"],
+                          "status_observation": {**observations[0], "Status source": "list_agents",
+                                                 "Observed at": "2026-10-01T00:00:01Z"}}
                 trace_path.write_text(json.dumps(passed))
                 ledger.pop("rejected_results")
                 (root / "runtime_dispatches.json").write_text(json.dumps(ledger))
                 with patch("scripts.runtime_checks.trace_errors", return_value=[]):
+                    refreshed = root / "trace_review_refresh.json"
+                    refreshed.write_text(json.dumps({**passed, "status_observation": {
+                        **passed["status_observation"], "Observed at": "2026-10-01T00:00:02Z"}}))
                     result, saved = prepare._recover_terminal_unmerged_review(root, packet, closure, root)
                     self.assertEqual((result, saved), (candidate, planning))
+                    refreshed.unlink()
                     trace_path.unlink()
                     result, saved = prepare._recover_terminal_unmerged_review(root, packet, closure, root)
                     self.assertEqual((result, saved), (candidate, planning))

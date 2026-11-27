@@ -213,7 +213,36 @@ def result_artifact_errors(trace: dict, bindings: dict, root: Path, role: str,
     return []
 
 
-def activation_message(packet: dict, assignment: dict, *, packet_snapshot_hash: str | None = None) -> str:
+def _verify_recovered_candidate_checkout(candidate: dict, checkout: str) -> None:
+    """Require the approved starting checkout before activation or its first edit."""
+    source_already_present = candidate.get("source_already_present") is True
+    try:
+        def git(*args):
+            return subprocess.run(["git", "-C", checkout, "-c", "core.fsmonitor=false", *args],
+                                  check=True, capture_output=True, text=True, timeout=30).stdout.strip()
+        if source_already_present:
+            try:
+                from recovery_candidate import verify_checkout_snapshot
+            except ModuleNotFoundError:
+                from scripts.recovery_candidate import verify_checkout_snapshot
+            try:
+                verify_checkout_snapshot(Path(checkout), candidate["baseline_revision"], candidate["files"])
+                if candidate.get("provenance") == "user-provided":
+                    modes = candidate["modes"]
+                    if (not isinstance(modes, dict) or set(modes) != set(candidate["files"])
+                            or any((Path(checkout) / name).stat().st_mode & 0o777 != mode
+                                   for name, mode in modes.items())):
+                        raise ValueError("candidate_mode_changed")
+            except (ValueError, KeyError, TypeError) as error:
+                raise ValueError("recovered_candidate_source_checkout_changed") from error
+        elif git("rev-parse", "HEAD") != candidate["baseline_revision"] or git("status", "--porcelain"):
+            raise ValueError("recovered_candidate_source_checkout_changed")
+    except (OSError, subprocess.SubprocessError, KeyError, TypeError, AttributeError) as error:
+        raise ValueError("recovered_candidate_source_checkout_unverified") from error
+
+
+def activation_message(packet: dict, assignment: dict, *, packet_snapshot_hash: str | None = None,
+                       verify_candidate_checkout: bool = True) -> str:
     """Serialize the binding once; assignments cannot override prepared outputs or policy."""
     if (not isinstance(assignment, dict) or not isinstance(assignment.get("objective"), str)
             or not assignment["objective"].strip()
@@ -224,8 +253,9 @@ def activation_message(packet: dict, assignment: dict, *, packet_snapshot_hash: 
     candidate = (packet.get("worker_contract") or {}).get("recovered_candidate")
     if candidate:
         files = candidate.get("snapshot_files")
+        source_already_present = candidate.get("source_already_present") is True
         if (candidate.get("status") != "unaccepted" or not isinstance(files, dict) or not files
-                or not set(files).issubset(assignment.get("input_paths", []))):
+                or (not source_already_present and not set(files).issubset(assignment.get("input_paths", [])))):
             raise ValueError("recovered_candidate_assignment_required")
         root = Path(packet["finalization_packet"]).resolve().parent
         for name, digest in files.items():
@@ -234,35 +264,8 @@ def activation_message(packet: dict, assignment: dict, *, packet_snapshot_hash: 
                     or not path.is_file() or path.is_symlink() or not isinstance(digest, str)
                     or hashlib.sha256(path.read_bytes()).hexdigest() != digest):
                 raise ValueError("recovered_candidate_snapshot_changed")
-        receipts_path = root / "activation_receipts.json"
-        try:
-            receipts = json.loads(receipts_path.read_text()) if receipts_path.exists() else {}
-            previous = any(row.get("run_id") == packet["run_id"] and row.get("agent") == packet["agent"]
-                           for row in receipts.values())
-            if not previous:
-                checkout = packet["coordinator_execution"]["source_checkout"]
-                def git(*args):
-                    return subprocess.run(["git", "-C", checkout, "-c", "core.fsmonitor=false", *args],
-                                          check=True, capture_output=True, text=True, timeout=30).stdout.strip()
-                if candidate.get("source_already_present") is True:
-                    try:
-                        from recovery_candidate import verify_checkout_snapshot
-                    except ModuleNotFoundError:
-                        from scripts.recovery_candidate import verify_checkout_snapshot
-                    try:
-                        verify_checkout_snapshot(Path(checkout), candidate["baseline_revision"], candidate["files"])
-                        if candidate.get("provenance") == "user-provided":
-                            modes = candidate["modes"]
-                            if (not isinstance(modes, dict) or set(modes) != set(candidate["files"])
-                                    or any((Path(checkout) / name).stat().st_mode & 0o777 != mode
-                                           for name, mode in modes.items())):
-                                raise ValueError("candidate_mode_changed")
-                    except (ValueError, KeyError, TypeError) as error:
-                        raise ValueError("recovered_candidate_source_checkout_changed") from error
-                elif git("rev-parse", "HEAD") != candidate["baseline_revision"] or git("status", "--porcelain"):
-                    raise ValueError("recovered_candidate_source_checkout_changed")
-        except (OSError, subprocess.SubprocessError, KeyError, TypeError, AttributeError) as error:
-            raise ValueError("recovered_candidate_source_checkout_unverified") from error
+        if verify_candidate_checkout:
+            _verify_recovered_candidate_checkout(candidate, packet["coordinator_execution"]["source_checkout"])
     for source in assignment.get("input_paths", []):
         path = Path(source)
         if path.name == "AGENTS.md":
@@ -434,7 +437,8 @@ def delivery_start_errors(path: Path, implementer_handle: str, provider_status: 
         manifest_path = path.parent / "role_bindings.json"
         manifest = json.loads(manifest_path.read_text()) if manifest_path.is_file() else {}
         if manifest.get("runtime_evidence"):
-            errors.extend(_feature_delivery_activation_errors(path, manifest, implementer_handle, provider_status))
+            errors.extend(_feature_delivery_activation_errors(path, manifest, implementer_handle, provider_status,
+                                                              authorize_edit=require_conformance and not errors))
         else:
             errors.extend(_legacy_delivery_activation_errors(packet, implementer_handle))
         return errors
@@ -469,7 +473,7 @@ def _legacy_delivery_activation_errors(packet: dict, implementer_handle: str) ->
 
 
 def _feature_delivery_activation_errors(path: Path, manifest: dict, implementer_handle: str,
-                                        implementer_status: str) -> list[str]:
+                                        implementer_status: str, *, authorize_edit: bool = False) -> list[str]:
     """Verify remediation role launches from the prepared provider stream, not editable packet rows."""
     try:
         if (manifest.get("playbook") not in {"feature_delivery", "techops_issue_remediation", "sentry_issue_remediation"}
@@ -532,8 +536,22 @@ def _feature_delivery_activation_errors(path: Path, manifest: dict, implementer_
                 "agent": handle.rsplit("/", 1)[-1], "binding_agent": role, "provider_handle": handle,
                 "dispatch_file": proof.get("dispatch_file"),
                 "dispatch_file_sha256": proof.get("dispatch_file_sha256")}}
-            if not proof.get("dispatch_file") or not _verified_dispatch_content(trace):
+            content = _verified_dispatch_content(trace) if proof.get("dispatch_file") else None
+            if not content:
                 return ["worker_dispatch_assignment_unverified:" + role]
+            if authorize_edit and handle == implementer_handle:
+                activation = json.loads(content.split("\n", 2)[1])
+                worker_contract = activation.get("worker_contract") or {}
+                if candidate := worker_contract.get("recovered_candidate"):
+                    try:
+                        from recovery_candidate import source_guard_observations
+                    except ModuleNotFoundError:
+                        from scripts.recovery_candidate import source_guard_observations
+                    sessions = [*map(Path, current["identity_sessions"]), source]
+                    guard = Path(worker_contract["before_source_change_guard"])
+                    if not any(allowed for session in sessions for _, allowed in source_guard_observations(
+                            session, current["parent_thread_id"], current["run_started_at"], guard, path)):
+                        _verify_recovered_candidate_checkout(candidate, activation["coordinator_execution"]["source_checkout"])
             selected[worker] = handle
             handles.append(handle)
         if len(handles) != len(set(handles)):
@@ -972,7 +990,8 @@ def _verified_dispatch_content(trace: dict) -> str | None:
         header, assignment_text = content.split("\nTyped assignment:\n", 1)
         snapshot = re.search(r"\nCoordinator handoff packet SHA256: ([0-9a-f]{64})$", header)
         assignment = json.loads(assignment_text)
-        expected = activation_message(packet, assignment, packet_snapshot_hash=snapshot.group(1) if snapshot else None)
+        expected = activation_message(packet, assignment, packet_snapshot_hash=snapshot.group(1) if snapshot else None,
+                                      verify_candidate_checkout=not receipts_path.exists())
         return content if expected == content else None
     except (OSError, ValueError, TypeError, KeyError, IndexError, AttributeError):
         return None
@@ -2210,17 +2229,25 @@ def _labeled_packet_outputs(trace: dict, root: Path | None) -> dict[str, tuple[s
     return result
 
 
+def _matches_truncated_output(printed: str, content: str) -> bool:
+    match = re.fullmatch(r"Warning: truncated output \(original token count: \d+\)\n"
+                         r"Total output lines: \d+\n\n([\s\S]+)…\d+ tokens truncated…([\s\S]+)", printed)
+    return bool(match and len(match[1]) + len(match[2]) < len(content)
+                and content.startswith(match[1]) and content.endswith(match[2]))
+
+
 def _read_output_prefixes(trace: dict, assigned: list[str], root: Path | None,
                           allowed_instructions: set[Path]) -> tuple[set[tuple[str, ...]], dict[str, list[str]]]:
     if root is None:
         return set(), {}
     calls, outputs = set(), set()
     metadata_references = {}
-    exact_cat_outputs, exact_reentry_outputs, packet_projections = {}, {}, {}
+    exact_cat_outputs, exact_reentry_outputs, packet_projections, metadata_cats = {}, {}, {}, {}
     for row in trace.get("tool_trace", []):
         if not isinstance(row, dict) or not row.get("call_id"):
             continue
-        for name, arguments in _tool_operations(row):
+        operations = _tool_operations(row)
+        for name, arguments in operations:
             if name != "exec_command":
                 continue
             try:
@@ -2262,6 +2289,9 @@ def _read_output_prefixes(trace: dict, assigned: list[str], root: Path | None,
             except (OSError, ValueError, TypeError, UnicodeError, KeyError):
                 continue
             exact_cat_outputs.setdefault(row["call_id"], set()).add(content)
+            if len(operations) == len(paths) == 1 and paths[0].name in {
+                    "role_bindings.json", "runtime_dispatches.json", "finalization_packet.json"}:
+                metadata_cats[row["call_id"]] = content
     strict_projections = set(packet_projections) | set(_labeled_packet_outputs(trace, root)) | set(_pretty_packet_reads(trace, root))
     for index, row in enumerate(trace.get("tool_trace", [])):
         if not isinstance(row, dict):
@@ -2334,6 +2364,12 @@ def _read_output_prefixes(trace: dict, assigned: list[str], root: Path | None,
                 if result in exact_reentry_outputs.get(row.get("call_id"), []):
                     outputs.add(("tool_trace", str(index), "output"))
         if row.get("type") == "custom_tool_call_output" and isinstance(row.get("output"), list):
+            blocks = row["output"]
+            metadata_cat = metadata_cats.get(row.get("call_id"))
+            if (metadata_cat is not None and len(blocks) == 2 and all(isinstance(block, dict) for block in blocks)
+                    and re.fullmatch(r"Script completed\nWall time [^\n]+\nOutput:\n", blocks[0].get("text", ""))
+                    and isinstance(blocks[1].get("text"), str) and _matches_truncated_output(blocks[1]["text"], metadata_cat)):
+                outputs.add(("tool_trace", str(index), "output", "1", "text"))
             for item_index, item in enumerate(row["output"]):
                 if not isinstance(item, dict) or not isinstance(item.get("text"), str):
                     continue
@@ -2399,11 +2435,7 @@ def _metadata_batch_references(trace: dict, root: Path | None) -> dict[tuple[str
                     continue
                 content = target.read_text()
                 printed = block["text"].split("\n", 1)[1]
-                printed = re.sub(r"^Warning: truncated output \(original token count: \d+\)\n"
-                                 r"Total output lines: \d+\n\n", "", printed, count=1)
-                truncated = re.fullmatch(r"([\s\S]*)…\d+ tokens truncated…([\s\S]*)", printed)
-                if (truncated and not (content.startswith(truncated[1]) and content.endswith(truncated[2]))
-                        or not truncated and printed != content):
+                if printed != content and not _matches_truncated_output(printed, content):
                     continue
                 values = [value for _, value in _trace_strings(json.loads(content))
                           if value.startswith(("/", ".thoughts/"))

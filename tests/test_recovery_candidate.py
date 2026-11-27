@@ -334,6 +334,9 @@ class CandidateRecoveryTest(unittest.TestCase):
         root = self.root / "run"
         root.mkdir()
         initial = {"tracked.txt": b"one\nthree\n", "new.txt": b"new\n"}
+        thread = "00000000-0000-0000-0000-000000000003"
+        dispatch_at = "2026-10-01T00:00:00Z"
+        self.rows[0]["payload"]["id"] = thread
         self.rows[1]["payload"]["item"]["changes"] = {
             str(self.repo / "tracked.txt"): {"type": "update", "unified_diff": "@@ -1,2 +1,2 @@\n one\n-three\n+four\n"}}
         self.write_session()
@@ -348,18 +351,26 @@ class CandidateRecoveryTest(unittest.TestCase):
                    "run_id": "delivery", "packet_snapshot": str(snapshot), "snapshot_sha256": digest, "packet_sha256": digest,
                    "errors": ["parent_context_nonconformant:example"]}
         (root / "finalization_failure.json").write_text(json.dumps(failure))
-        ledger = {"thread_mappings": {"/root/worker": "worker"}, "timing": {"open_worker_intervals": 0}}
+        ledger = {"thread_mappings": {"/root/worker": thread}, "timing": {"open_worker_intervals": 0}}
         (root / "runtime_dispatches.json").write_text(json.dumps(ledger))
         candidate = {"status": "unaccepted", "baseline_revision": self.revision}
         bindings = {"recovered_candidate": candidate, "parent_context": {"provider_session": str(self.session),
                     "parent_thread_id": "parent"}, "runtime_evidence": {"run_started_at": "start"}}
         (root / "role_bindings.json").write_text(json.dumps(bindings))
-        trace = {"run_id": "delivery", "worker": "implementer", "audit": {"status": "passed"}, "thread_id": "worker",
-                 "last_dispatch_at": "time",
+        trace = {"run_id": "delivery", "worker": "implementer", "audit": {"status": "passed"}, "thread_id": thread,
+                 "last_dispatch_at": dispatch_at,
                  "trace_retrieval": str(self.session), "spawn": {"provider_handle": "/root/worker"}}
-        (root / "trace_implementer.json").write_text(json.dumps(trace))
-        observations = [{"Provider handle": "/root/worker", "Provider status": "completed", "Thread ID": "worker",
-                         "Last dispatch at": "time"}]
+        observations = [{"Provider handle": "/root/worker", "Provider status": "completed", "Thread ID": thread,
+                         "Last dispatch at": dispatch_at, "Status source": "list_agents",
+                         "Observed at": "2026-10-01T00:00:01Z"}]
+        from scripts.worker_runtime_evidence import _save_worker_trace
+        requested = root / "trace_implementer.json"
+        first = {**trace, "status_observation": observations[0]}
+        refreshed = {**trace, "status_observation": {**observations[0], "Observed at": "2026-10-01T00:00:02Z",
+                     "Status source": "wait_threads", "Provider status": "idle", "Thread status": "idle",
+                     "Latest turn started at": dispatch_at, "Latest turn status": "completed", "Latest turn ID": "turn"}}
+        _save_worker_trace(requested, first)
+        self.assertNotEqual(_save_worker_trace(requested, refreshed), requested)
         dispatch = {"worker_contract": {"recovered_candidate": candidate, "before_source_change_guard": "/guard"},
                     "coordinator_execution": {"source_checkout": str(self.repo)}}
         content = "Coordinator initialization: complete\n" + json.dumps(dispatch) + "\nTyped assignment:\n{}"
@@ -374,6 +385,16 @@ class CandidateRecoveryTest(unittest.TestCase):
             result = prepare._recover_unmerged_candidate(root, prior, {"terminal_observations": observations}, self.repo)
             self.assertEqual(result["_contents"], {"tracked.txt": b"one\nfour\n", "new.txt": b"new\n"})
             self.assertTrue(result["unmerged_parent_failure"])
+            conflicting = _save_worker_trace(requested, {**refreshed, "tool_trace": [{"type": "function_call"}]})
+            with self.assertRaisesRegex(ValueError, "candidate_followup_trace_unverified"):
+                prepare._recover_unmerged_candidate(root, prior, {"terminal_observations": observations}, self.repo)
+            conflicting.unlink()
+            for field, value in (("Latest turn ID", "other-turn"), ("Thread ID", "wrong-thread")):
+                conflicting = _save_worker_trace(requested, {**refreshed, "status_observation": {
+                    **refreshed["status_observation"], field: value}})
+                with self.assertRaisesRegex(ValueError, "candidate_followup_trace_unverified"):
+                    prepare._recover_unmerged_candidate(root, prior, {"terminal_observations": observations}, self.repo)
+                conflicting.unlink()
             (self.repo / "tracked.txt").write_text("tampered\n")
             with self.assertRaisesRegex(ValueError, "candidate_content_changed"):
                 prepare._recover_unmerged_candidate(root, prior, {"terminal_observations": observations}, self.repo)
@@ -540,7 +561,7 @@ class CandidateRecoveryTest(unittest.TestCase):
         bindings = {"execution_repository": str(self.repo), "source_checkout": str(self.repo),
                     "parent_context": parent, "runtime_evidence": {"run_started_at": "start"},
                     "worker_runtime_guard": "/guard"}
-        archive("first", {"trace_first.json": base_trace, "role_bindings.json": bindings,
+        archive("first", {"trace_first.json": base_trace, "trace_copy.json": base_trace, "role_bindings.json": bindings,
                           "finalization_packet.json": {"identity": {"Run ID": "first"}, "reentry": {"Approved plan SHA256": "plan"}}})
         base = {"prior_run_id": "first", "status": "unaccepted", "baseline_revision": self.revision,
                 "trace_sha256": hashlib.sha256(json.dumps(base_trace).encode()).hexdigest(), "files": hashes(before),
@@ -806,7 +827,7 @@ class CandidateRecoveryTest(unittest.TestCase):
                   "run_id": "new-run", "agent": "implementer", "coordinator_execution": {"source_checkout": str(self.repo)},
                   "worker_contract": {"recovered_candidate": {"status": "unaccepted", "baseline_revision": self.revision,
                       "files": hashes, "snapshot_files": files, "source_already_present": True}}}
-        assignment = {"objective": "review and complete", "input_paths": list(files)}
+        assignment = {"objective": "review and complete"}
         self.assertIn("unaccepted", activation_message(packet, assignment))
         (self.repo / "tracked.txt").write_text("tampered")
         with self.assertRaisesRegex(ValueError, "recovered_candidate_source_checkout_changed"):
@@ -818,6 +839,9 @@ class CandidateRecoveryTest(unittest.TestCase):
         (self.repo / "extra.txt").unlink()
         self.git("add", "tracked.txt")
         with self.assertRaisesRegex(ValueError, "recovered_candidate_source_checkout_changed"):
+            activation_message(packet, assignment)
+        Path(next(iter(files))).write_text("tampered snapshot")
+        with self.assertRaisesRegex(ValueError, "recovered_candidate_snapshot_changed"):
             activation_message(packet, assignment)
 
     def test_preparation_supplies_unaccepted_snapshot_to_implementer(self):
@@ -1042,6 +1066,15 @@ class CandidateRecoveryTest(unittest.TestCase):
                                              guard, packet, "/root/worker", self.repo, ["tracked.txt", "new.txt"])
         write_parent(action)
         self.assertIsNone(check())
+        for path in (parent, self.session):
+            with path.open("a") as stream:
+                stream.write("{")
+        self.assertIsNone(check())
+        with parent.open("a") as stream:
+            stream.write("\n")
+        with self.assertRaisesRegex(ValueError, "candidate_authorization_evidence_unavailable"):
+            check()
+        self.write_session()
         malformed = {"type": "event_msg", "timestamp": "2026-01-01T00:00:01.5Z", "payload": {
             "type": "item_completed", "item": {"type": "CommandExecution",
                 "command": ["bash", "-lc", "printf 'unclosed"], "status": "completed"}}}

@@ -312,6 +312,37 @@ def _recorded_recovery_identity(path: Path, expected_agent: str | None) -> tuple
     return handle, dispatch, status
 
 
+def _candidate_worker_started(root: Path, packet: dict) -> bool:
+    """Require a native spawn bound to the current candidate before allowing edited source."""
+    if not (root / "activation_receipts.json").is_file():
+        return False
+    try:
+        from provider_runtime import read_runtime_events, validate_prepared_provider_source
+        from runtime_checks import live_dispatch_binding
+    except ModuleNotFoundError:
+        from scripts.provider_runtime import read_runtime_events, validate_prepared_provider_source
+        from scripts.runtime_checks import live_dispatch_binding
+    bindings = json.loads((root / "role_bindings.json").read_text())
+    if not (parent := bindings.get("parent_context")):
+        return False
+    contract = bindings["runtime_evidence"]
+    source, thread, started = Path(parent["provider_session"]), parent["parent_thread_id"], contract["run_started_at"]
+    validate_prepared_provider_source(bindings, source, thread, started)
+    native = read_runtime_events(source, thread, started, tuple(Path(path) for path in contract.get("identity_sessions", [])))
+    for event in native["events"]:
+        if event.get("Operation") != "spawn_agent":
+            continue
+        proof = live_dispatch_binding(event, packet["agent"], root, packet["run_id"], native["timing"]["observed_until"])
+        if not proof.get("dispatch_file"):
+            continue
+        content = _verified_dispatch_content({"run_id": packet["run_id"], "spawn": {**proof, "agent": packet["agent"]}})
+        if content:
+            dispatched = json.loads(content.split("\n", 2)[1])
+            if (dispatched.get("worker_contract") or {}).get("recovered_candidate") == packet["worker_contract"]["recovered_candidate"]:
+                return True
+    return False
+
+
 def delivery_dependency_errors(root: Path, agent: str, bindings: dict) -> list[str]:
     """Require coordinator-accepted upstream results before starting a delivery worker."""
     if bindings.get("lifecycle") != "remediation" or agent not in {"reviewer", "tester"}:
@@ -815,7 +846,15 @@ def main() -> int:
                     packet_snapshot_hash = None
                     if args.dispatch_file and args.expected_agent == "documenter" and not rejection_hash and not refresh:
                         packet_snapshot_hash = hashlib.sha256(Path(packet["finalization_packet"]).read_bytes()).hexdigest()
-                    message = activation_message(packet, assignment, packet_snapshot_hash=packet_snapshot_hash)
+                    candidate_started = False
+                    if (packet.get("worker_contract") or {}).get("recovered_candidate"):
+                        if rejection_hash:
+                            _recorded_recovery_identity(args.rejected_trace, args.expected_agent)
+                            candidate_started = True
+                        else:
+                            candidate_started = _candidate_worker_started(args.activation_packet_bundle.resolve().parent, packet)
+                    message = activation_message(packet, assignment, packet_snapshot_hash=packet_snapshot_hash,
+                                                 verify_candidate_checkout=not candidate_started)
                     if args.expected_agent == "documenter":
                         current_path = Path(packet["finalization_packet"])
                         current = json.loads((recovery_packet_path or current_path).read_text())

@@ -13,43 +13,100 @@ from scripts import finalize_work_record as finalizer
 
 
 class CompactWorkRecord(unittest.TestCase):
-    def test_shared_layout_exposes_declared_results_without_removing_other_links(self):
-        from scripts.artifact_layout import review_link_names, review_links
+    def test_shared_handoff_uses_canonical_paths_and_preserves_legacy_receipt_rendering(self):
         with tempfile.TemporaryDirectory() as directory:
-            item = Path(directory) / ".thoughts" / "ITEM-1"
+            item = (Path(directory) / ".thoughts" / "ITEM-1").resolve()
             root = item / "run"
             root.mkdir(parents=True)
-            (root / "summary.md").write_text("[Details](details.md)")
-            (root / "details.md").write_text("Current result")
-            (root / "finalization_packet.json").write_text(json.dumps({
-                "handoff": {"artifacts": ["summary.md"]}}))
-            unrelated = item / "unrelated.md"
-            unrelated.symlink_to(Path("run") / "unrelated.md")
-            review_links(root)
-            self.assertEqual((item / "details.md").read_text(), "Current result")
-            self.assertTrue(unrelated.is_symlink())
-            previous = review_link_names(root)
-            (root / "summary.md").unlink()
-            (root / "details.md").unlink()
-            (root / "finalization_packet.json").write_text(json.dumps({"handoff": {"artifacts": []}}))
-            review_links(root, stale_names=previous)
-            self.assertFalse((item / "summary.md").is_symlink())
-            self.assertFalse((item / "details.md").is_symlink())
-            self.assertTrue(unrelated.is_symlink())
+            packet = self.packet(root)
+            packet["handoff"]["implementation_plan"] = "implementation_plan.md"
+            packet["handoff"]["artifacts"].append("details.md")
+            for mode, destination in (("artifact_root", root), (True, item)):
+                with self.subTest(mode=mode):
+                    packet["handoff_root_paths"] = mode
+                    handoff = finalizer.render_handoff(packet)
+                    for name in ("implementation_plan.md", "details.md", "work_record.md"):
+                        self.assertIn(f"]({destination / name})", handoff)
+            self.assertEqual({path.name for path in item.iterdir()}, {"run"})
 
-    def test_candidate_can_validate_unpublished_link_but_terminal_record_requires_link(self):
-        from scripts.validation.references import _artifact_path
+    def test_shared_publication_keeps_working_files_and_preserves_a_conflicting_user_file(self):
         with tempfile.TemporaryDirectory() as directory:
-            item = Path(directory) / ".thoughts" / "ITEM-1"
+            item = (Path(directory) / ".thoughts" / "ITEM-1").resolve()
+            root = item / "run"
+            root.mkdir(parents=True)
+            packet = self.packet(root, "feature_delivery")
+            plan = root / "implementation_plan.md"
+            plan.write_text("[Evidence](asset_manifest.json#review) and [Notes][work].\n\n"
+                            "[work]: notes.md\n")
+            (root / "asset_manifest.json").write_text("{}")
+            (root / "notes.md").write_text("Current notes")
+            (root / "work_record.md").write_text("Current record")
+            packet["handoff"]["artifacts"].extend([plan.name, "asset_manifest.json"])
+            personal = item / plan.name
+            personal.write_text("User plan")
+            packet["identity"].update({"Workflow outcome": "completed", "State": "awaiting_input"})
+            finalizer.publish_shared_deliverables(root, packet)
+            self.assertEqual({path.name for path in item.iterdir()}, {"run", plan.name})
+            packet["identity"]["State"] = "ready_for_implementation"
+            finalizer._snapshot_published_plan(packet, root)
+            finalizer.publish_shared_deliverables(root, packet)
+            finalizer.publish_shared_deliverables(root, packet)
+            delivered = item / "implementation_plan.fixture-run.md"
+            self.assertEqual({path.name for path in item.iterdir()}, {"run", "archive", plan.name, delivered.name})
+            self.assertEqual(personal.read_text(), "User plan")
+            self.assertFalse(delivered.is_symlink())
+            archive = finalizer.published_plan_path(packet).parent.relative_to(item)
+            self.assertIn(f"]({archive}/asset_manifest.json#review)", delivered.read_text())
+            self.assertIn(f"[work]: {archive}/notes.md", delivered.read_text())
+            self.assertIn("](asset_manifest.json#review)", plan.read_text())
+
+    def test_shared_final_reports_keep_linked_evidence_after_run_changes(self):
+        from scripts.prepare_run import _archive_existing_run
+
+        for deliverable, state in (("specification_assessment.md", "awaiting_input"), ("spike_report.md", "completed")):
+            with self.subTest(deliverable=deliverable), tempfile.TemporaryDirectory() as directory:
+                item = (Path(directory) / ".thoughts" / "ITEM-1").resolve()
+                root = item / "run"
+                root.mkdir(parents=True)
+                packet = self.packet(root)
+                packet["identity"].update({"Workflow outcome": "completed", "State": state})
+                packet["handoff"]["artifacts"].append(deliverable)
+                evidence = root / "evidence.txt"
+                evidence.write_text("Prior evidence")
+                outside = item / "user-notes.md"
+                outside.write_text("User notes")
+                example = f"````markdown\n[Example](evidence.txt)\n```\n[Example](<{evidence}>)\n````\n"
+                example += "~~~markdown\n[Example](evidence.txt)\n~~~\n"
+                (root / deliverable).write_text(
+                    f"[Absolute](<{evidence}#finding>)\n\n{example}\n"
+                    f"[Relative](\nevidence.txt#finding)\n[User notes](<{outside}>)\n")
+                (root / "role_bindings.json").write_text(json.dumps({"run_id": "ITEM-1-first"}))
+                finalizer.publish_shared_deliverables(root, packet)
+                document = (item / deliverable).read_text()
+                targets = re.findall(r"\[(?:Absolute|Relative)\]\(\s*<?([^>\s]+)#finding", document)
+                self.assertEqual(len(targets), 2)
+                self.assertIn(example, document)
+                self.assertIn(f"[User notes](<{outside}>)", document)
+                self.assertEqual({path.name for path in item.iterdir()}, {"run", "archive", deliverable, outside.name})
+                _archive_existing_run(root, False, fresh_start=True)
+                self.assertFalse(evidence.exists())
+                evidence.write_text("New run evidence")
+                for target in targets:
+                    self.assertEqual((item / target).read_text(), "Prior evidence")
+
+    def test_candidate_requires_the_actual_artifact_path(self):
+        from scripts.validation.references import current_artifact_errors
+        with tempfile.TemporaryDirectory() as directory:
+            item = (Path(directory) / ".thoughts" / "ITEM-1").resolve()
             root = item / "run"
             root.mkdir(parents=True)
             plan = root / "implementation_plan.md"
             plan.write_text("Plan")
-            visible = item / plan.name
-            self.assertEqual(_artifact_path(str(visible), root / "candidate.md"), plan.resolve())
-            self.assertEqual(_artifact_path(str(visible), root / "work_record.md"), visible.resolve())
-            visible.symlink_to(Path("run") / "missing.md")
-            self.assertNotEqual(_artifact_path(str(visible), root / "candidate.md"), plan.resolve())
+            candidate = root / "candidate.md"
+            missing = item / plan.name
+            errors = current_artifact_errors([{"Path": str(missing)}], candidate, str(root))
+            self.assertIn("escapes the current artifact root", errors[0])
+            self.assertEqual(current_artifact_errors([{"Path": str(plan)}], candidate, str(root)), [])
 
     def test_handoff_discloses_unreviewed_assets(self):
         with tempfile.TemporaryDirectory() as directory:

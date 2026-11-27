@@ -133,6 +133,9 @@ class RuntimeLifecycleContract(unittest.TestCase):
         published = self.command('finalize_work_record.py', '--packet', packet, '--publish-response', response)
         self.assertEqual(published.encode(), response.read_bytes())
         self.assertEqual(json.loads((root / 'handoff_delivery.json').read_text())['status'], 'verified')
+        if root.name == 'run':
+            self.assertIn(f'](<{root / "handoff_failure.md"}>)', published)
+            self.assertLessEqual({path.name for path in root.parent.iterdir()}, {'run', 'archive'})
 
     def workspace(self, directory):
         root = Path(directory).resolve()

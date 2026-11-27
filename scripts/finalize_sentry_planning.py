@@ -17,9 +17,9 @@ from io import StringIO
 from pathlib import Path
 
 try:
-    from artifact_layout import item_root, review_links
+    from artifact_layout import item_root
 except ModuleNotFoundError:
-    from scripts.artifact_layout import item_root, review_links
+    from scripts.artifact_layout import item_root
 
 try:
     from finalize_work_record import finalize, register_pending_delivery, _store_published_plan
@@ -1139,14 +1139,12 @@ def finalize_standard_sentry(
             name: (artifact_root / name).read_bytes() if (artifact_root / name).is_file() else None
             for name in output_names
         }
-        review_links(artifact_root, check_only=True)
         try:
             for name, content in candidates.items():
                 if content is None:
                     (artifact_root / name).unlink(missing_ok=True)
                 else:
                     _replace_file(artifact_root / name, content)
-            review_links(artifact_root)
             package_errors = prepared_package_errors(artifact_root)
             if package_errors:
                 raise ValueError(";".join(package_errors))
@@ -1154,7 +1152,6 @@ def finalize_standard_sentry(
             validation = record_validation_output(artifact_root / "work_record.md")
             register_pending_delivery(artifact_root / "finalization_packet.json",
                                       validation.split("Workflow-framework validation: passed\n", 1)[1])
-            review_links(artifact_root)
         except Exception:
             for name, content in originals.items():
                 target = artifact_root / name
@@ -1162,7 +1159,6 @@ def finalize_standard_sentry(
                     target.unlink(missing_ok=True)
                 else:
                     _replace_file(target, content)
-            review_links(artifact_root)
             raise
         print(validation, end="")
 

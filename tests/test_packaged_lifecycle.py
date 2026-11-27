@@ -575,24 +575,24 @@ class PackagedLifecycle(unittest.TestCase):
                     if planning_recovery:
                         self.assertEqual(outcome, fresh_outcomes[expected_state])
                     if shared_layout:
-                        self.assertEqual((root.parent / "work_record.md").read_bytes(),
-                                         (root / "work_record.md").read_bytes())
-                        if expected_state == "ready_for_implementation":
-                            self.assertEqual((root.parent / "implementation_plan.md").read_bytes(),
-                                             (root / "implementation_plan.md").read_bytes())
+                        self.assertLessEqual({path.name for path in root.parent.iterdir()}, {"run", "archive"})
                     response = root / "handoff_response.md"
                     emitted = command("finalize_work_record.py", "--packet", root / "finalization_packet.json",
                                       "--publish-response", response)
                     self.assertEqual(emitted.encode(), response.read_bytes())
-                    visible = root.parent if shared_layout else root
+                    if shared_layout:
+                        name = ("implementation_plan.md" if expected_state == "ready_for_implementation"
+                                else "clarification_brief.md")
+                        self.assertEqual({path.name for path in root.parent.iterdir()} - {"archive", "run"}, {name})
+                        self.assertFalse((root.parent / name).is_symlink())
                     for name in ("work_record.md", "normalized_evidence.md",
                                  "implementation_plan.md" if expected_state == "ready_for_implementation" else "clarification_brief.md"):
-                        self.assertIn(f"]({visible / name})", emitted)
-                        self.assertTrue((visible / name).is_file())
+                        self.assertIn(f"]({root / name})", emitted)
+                        self.assertTrue((root / name).is_file())
                     self.assertNotIn("_published_plans", emitted)
                     self.assertNotIn("fix_design_result.json", emitted)
                     if expected_state == "ready_for_implementation":
-                        self.assertIn(f"created at [implementation_plan.md]({visible / 'implementation_plan.md'})", emitted)
+                        self.assertIn(f"created at [implementation_plan.md]({root / 'implementation_plan.md'})", emitted)
                     self.assertEqual(json.loads((root / "handoff_delivery.json").read_text())["status"], "verified")
                     if recover:
                         self.assertEqual(rejected.read_bytes(), rejected_bytes)

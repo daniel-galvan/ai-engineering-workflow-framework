@@ -10,27 +10,35 @@ from datetime import datetime
 from pathlib import Path
 
 
-def verify_edit_authorization(parent_session: Path, parent_id: str, worker_session: Path, worker_id: str,
-                              started_at: str, guard: Path, packet: Path, handle: str,
-                              repository: Path, paths: list[str]) -> None:
-    """Require a successful native source guard before each recorded candidate edit."""
-    def timestamp(value):
-        result = datetime.fromisoformat(value.replace("Z", "+00:00"))
-        if result.tzinfo is None:
-            raise ValueError("candidate_timestamp_invalid")
-        return result
+def _candidate_timestamp(value):
+    result = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    if result.tzinfo is None:
+        raise ValueError("candidate_timestamp_invalid")
+    return result
 
-    def rows(path, identity):
-        with path.open() as stream:
-            header = json.loads(next(stream))
-            if header.get("type") != "session_meta" or header.get("payload", {}).get("id") != identity:
-                raise ValueError("candidate_session_identity_mismatch")
-            return [json.loads(line) for line in stream]
 
+def _candidate_session_rows(path: Path, identity: str):
+    with path.open() as stream:
+        header = json.loads(next(stream, ""))
+        if header.get("type") != "session_meta" or header.get("payload", {}).get("id") != identity:
+            raise ValueError("candidate_session_identity_mismatch")
+        for line in stream:
+            try:
+                yield json.loads(line)
+            except json.JSONDecodeError:
+                if line.endswith("\n"):
+                    raise
+                break  # The provider may still be appending the last event.
+
+
+def source_guard_observations(parent_session: Path, parent_id: str, started_at: str,
+                              guard: Path, packet: Path, handle: str | None = None) -> list[tuple[datetime, bool]]:
+    """Read native results for the run's exact source-change guard."""
     try:
-        start = timestamp(started_at)
+        guard, packet = guard.resolve(), packet.resolve()
+        start = _candidate_timestamp(started_at)
         observations = []
-        for row in rows(parent_session, parent_id):
+        for row in _candidate_session_rows(parent_session, parent_id):
             payload = row.get("payload", {})
             item = payload.get("item", {})
             if row.get("type") != "event_msg" or payload.get("type") != "item_completed" or item.get("type") != "CommandExecution":
@@ -43,15 +51,16 @@ def verify_edit_authorization(parent_session: Path, parent_id: str, worker_sessi
             except ValueError:
                 # Unrelated shell syntax must not prevent evidence collection. A
                 # malformed possible guard cannot authorize any later edit.
-                if str(guard) in command[2] and timestamp(row["timestamp"]) >= start:
-                    observations.append((timestamp(row["timestamp"]), False))
+                if str(guard) in command[2] and _candidate_timestamp(row["timestamp"]) >= start:
+                    observations.append((_candidate_timestamp(row["timestamp"]), False))
                 continue
             if (len(tokens) != 8 or Path(tokens[0]).name not in {"python", "python3"}
-                    or Path(tokens[1]) != guard or tokens[2:4] != ["--before-source-change", str(packet)]
-                    or tokens[4:6] != ["--implementer-handle", handle]
+                    or Path(tokens[1]).resolve() != guard or tokens[2] != "--before-source-change"
+                    or Path(tokens[3]).resolve() != packet
+                    or tokens[4] != "--implementer-handle" or (handle is not None and tokens[5] != handle)
                     or tokens[6] != "--provider-status"):
                 continue
-            observed = timestamp(row["timestamp"])
+            observed = _candidate_timestamp(row["timestamp"])
             if observed < start:
                 continue
             try:
@@ -66,14 +75,26 @@ def verify_edit_authorization(parent_session: Path, parent_id: str, worker_sessi
             allowed = (tokens[7] in {"running", "in_progress"} and item.get("status") == "completed"
                        and item.get("exit_code") == 0 and result == {"status": "allowed"})
             observations.append((observed, allowed))
+        return observations
+    except (OSError, json.JSONDecodeError, StopIteration, KeyError, TypeError, AttributeError) as error:
+        raise ValueError("candidate_authorization_evidence_unavailable") from error
+
+
+def verify_edit_authorization(parent_session: Path, parent_id: str, worker_session: Path, worker_id: str,
+                              started_at: str, guard: Path, packet: Path, handle: str,
+                              repository: Path, paths: list[str]) -> None:
+    """Require a successful native source guard before each recorded candidate edit."""
+    try:
+        start = _candidate_timestamp(started_at)
+        observations = source_guard_observations(parent_session, parent_id, started_at, guard, packet, handle)
         edits = []
         expected = {str(repository.resolve() / path) for path in paths}
-        for row in rows(worker_session, worker_id):
+        for row in _candidate_session_rows(worker_session, worker_id):
             payload = row.get("payload", {})
             item = payload.get("item", {})
             if (row.get("type") == "event_msg" and payload.get("type") == "item_completed"
                     and item.get("type") == "FileChange" and expected.intersection(item.get("changes", {}))):
-                edits.append(timestamp(row["timestamp"]))
+                edits.append(_candidate_timestamp(row["timestamp"]))
         if not edits or any(edit < start for edit in edits):
             raise ValueError("candidate_edit_timing_invalid")
         for edit in edits:

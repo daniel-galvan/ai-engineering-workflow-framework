@@ -118,8 +118,13 @@ most one explicit retry, and MUST NOT fan in an unverified worker result.
 
 Active-run artifacts MUST be direct children of the declared durable artifact
 root. In the opt-in shared layout pilot, the durable artifact root is the
-item's `run/` directory. Item-root review links point to files in that root.
-The pilot stores history in sibling `archive/`. Archived directories
+item's `run/` directory. Handoffs link directly to the verified run files.
+After verifying the terminal handoff, publication places finished engineering
+files at the item root: ready implementation plans, clarification briefs,
+specification assessments, and completed Spike reports. Existing files may
+cause publication to use a run-specific filename. Published copies retain links
+to the supporting files captured in `archive/`. Working copies, draft plans,
+work records, and receipts live in `run/`. Archived directories
 (`runs/` in the flat layout) are retention only and MUST NOT be searched or
 used as current-run inputs unless the user explicitly requests continuation
 or recovery.
@@ -1406,12 +1411,11 @@ Existing worktree artifacts MUST NOT be silently moved or reused; continuation r
 explicit migration limitation.
 
 For a successful or failed terminal handoff, the finalizer retains an exact content-addressed plan copy under
-the layout's history directory and presents the active plan at the work-item root. Existing local files referenced by
-relative inline and reference Markdown links inside the run root are retained beside it; their content and the plan
-are checked when the handoff is rendered or recovered. External, missing, symlinked, and outside-run targets are not
-copied. The active plan remains the
-working and approval input. Retained copies are historical evidence, not current-run inputs unless explicitly
-authorized.
+the layout's history directory and links directly to the active plan in the durable artifact root. The finalizer also
+retains local files referenced by relative inline and reference Markdown links inside the run root. It verifies the
+plan and its retained files when rendering or recovering the handoff. External, missing, symlinked, and outside-run
+targets are excluded. The active plan remains the working and approval input. Using retained copies as current-run
+inputs requires explicit authorization.
 
 Before using any execution, primary, additional, source, or destination repository as evidence, record its declared and
 resolved path, repository role, branch or detached state, full revision, clean status, canonical Git identity, and

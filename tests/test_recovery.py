@@ -583,23 +583,24 @@ class V6Recovery(unittest.TestCase):
                             "Observed at": "2026-10-09T20:04:00Z"})
         observation.pop("Binding evidence")
         observation_path.write_text(json.dumps(observation))
-        corrected_path = root / "corrected_issue_evidence_trace.json"
-        exported = self.command("worker_runtime_evidence.py", "--provider-session", parent,
+        collect = ("worker_runtime_evidence.py", "--provider-session", parent,
             "--parent-thread-id", PARENT, "--started-at", START, "--ledger", root / "runtime_dispatches.json",
             "--worker-session", child, "--observation", observation_path,
-            "--agent", "current_state_investigator", "--trace", corrected_path)
+            "--agent", "current_state_investigator", "--trace", rejected_path)
+        exported = self.command(*collect)
         self.assertEqual(exported.returncode, 0, exported.stdout + exported.stderr)
+        corrected_path = Path(json.loads(exported.stdout)["trace"])
+        self.assertEqual(corrected_path.parent, root)
+        self.assertNotEqual(corrected_path, rejected_path)
+        self.assertIn(corrected_path, root.glob("trace*.json"))
         corrected = json.loads(corrected_path.read_text())
         self.assertEqual(corrected["audit"]["status"], "passed")
         self.assertEqual(len(corrected["tool_trace"]), 2)
         self.assertEqual(runtime.trace_errors(corrected, require_freshness=True), [])
         self.assertEqual(rejected_path.read_bytes(), rejected_bytes)
-        overwrite = self.command("worker_runtime_evidence.py", "--provider-session", parent,
-            "--parent-thread-id", PARENT, "--started-at", START, "--ledger", root / "runtime_dispatches.json",
-            "--worker-session", child, "--observation", observation_path,
-            "--agent", "current_state_investigator", "--trace", rejected_path)
-        self.assertEqual(overwrite.returncode, 2)
-        self.assertIn("requires_new_path", overwrite.stdout)
+        retry = self.command(*collect)
+        self.assertEqual(retry.returncode, 0, retry.stdout + retry.stderr)
+        self.assertEqual(json.loads(retry.stdout)["trace"], str(corrected_path))
         self.assertEqual(rejected_path.read_bytes(), rejected_bytes)
         bundle = json.loads(Path(run["activation_packet_bundle"]["path"]).read_text())
         envelope = bundle["packets"]["current_state_investigator"]

@@ -64,7 +64,7 @@ def _explanation_text(item: object) -> str:
 
 
 def _artifact_link(item: object, artifact_root: object, companions: dict[Path, Path] | None = None,
-                   *, active: bool = False) -> str:
+                   *, legacy_aliases: bool = False) -> str:
     value = str(item).strip()
     if value.startswith("[") and "](" in value and value.endswith(")"):
         label, target = value.split("](", 1)
@@ -80,7 +80,7 @@ def _artifact_link(item: object, artifact_root: object, companions: dict[Path, P
     # Use the recorded logical path before following any later run's symlinks.
     companion = companions.get(path) if companions else None
     root = Path(str(artifact_root))
-    destination = str(item_root(root) / path.name if active and path.parent == root
+    destination = str(item_root(root) / path.name if legacy_aliases and path.parent == root
                       else companion or path.resolve())
     if label is None:
         label = f"[{path.name}"
@@ -327,16 +327,18 @@ def render_handoff(packet: dict[str, object]) -> str:
     handoff = packet["handoff"]
     root = Path(str(packet["finalization"]["Durable artifact root"])).resolve()
     published, companions = published_plan_artifacts(packet)
-    active = packet.get("handoff_root_paths") is True
+    mode = packet.get("handoff_root_paths")
+    legacy_aliases = mode is True
+    active = legacy_aliases or mode == "artifact_root"
     plan = str(handoff["implementation_plan"])
     reference = re.fullmatch(r"((?:/.*?/)?implementation_plan\.md)(\s.*)?", plan)
     if active and reference:
-        plan = _artifact_link(reference[1], root, active=True) + (reference[2] or "")
+        plan = _artifact_link(reference[1], root, legacy_aliases=legacy_aliases) + (reference[2] or "")
     elif active:
         markdown = re.fullmatch(r"(\[[^\]]+\])\(<?([^)>]+)>?\)", plan)
         if markdown:
-            plan = _artifact_link(plan, root, active=True)
-        else:
+            plan = _artifact_link(plan, root, legacy_aliases=legacy_aliases)
+        elif legacy_aliases:
             plan = plan.replace(str(root / "implementation_plan.md"), str(item_root(root) / "implementation_plan.md"))
     elif reference:
         original = Path(reference[1])
@@ -388,7 +390,7 @@ def render_handoff(packet: dict[str, object]) -> str:
     recorded = ([str(root / "work_record.md")]
                 if active and (packet.get("runtime_receipt") or (root / "work_record.md").is_file()) else [])
     for item in recorded + handoff["artifacts"]:
-        link = _artifact_link(item, root, None if active else companions, active=active)
+        link = _artifact_link(item, root, None if active else companions, legacy_aliases=legacy_aliases)
         destination = link.rsplit("](", 1)[1][:-1].strip("<>")
         if not active and published and Path(destination) == root / "implementation_plan.md":
             link = _artifact_link(str(published), root)

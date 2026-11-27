@@ -954,10 +954,10 @@ def _redact_current_runtime_collection(command: str, source: Path, thread: str, 
             if set(values) != required:
                 return command
         else:
-            if ("--blocker" in values or not {"--agent", "--trace"}.issubset(values)
+            if ("--blocker" in values
                     or ("--worker-session" in values) == ("--worker-thread-id" in values)
-                    or not re.fullmatch(r"[A-Za-z0-9_.-]+", values["--agent"])
-                    or Path(values["--trace"]).resolve().parent != run_root
+                    or ("--agent" in values and not re.fullmatch(r"[A-Za-z0-9_.-]+", values["--agent"]))
+                    or ("--trace" in values and Path(values["--trace"]).resolve().parent != run_root)
                     or ("--observation" in values
                         and not Path(values["--observation"]).resolve().is_relative_to(run_root))):
                 return command
@@ -987,8 +987,6 @@ def _redact_current_runtime_collection(command: str, source: Path, thread: str, 
                         or (worker_id not in known_children and not prior_worker) or len(worker_ids) != 1
                         or worker_ids[0].casefold() != worker_id.casefold()):
                     return command
-        if "--observation" in values and "--trace" not in values:
-            return command
         args[args.index("--provider-session") + 1] = "<current-parent-session>"
         if "--worker-session" in values:
             args[args.index("--worker-session") + 1] = "<current-run-worker-session>"

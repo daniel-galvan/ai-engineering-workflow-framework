@@ -13,33 +13,41 @@ from scripts import finalize_work_record as finalizer
 
 
 class FreshStartArchival(unittest.TestCase):
-    def test_fresh_shared_run_removes_only_previous_declared_links(self):
-        from scripts.artifact_layout import review_links
+    def test_fresh_shared_runs_leave_user_files_and_legacy_links_at_item_root(self):
         with tempfile.TemporaryDirectory() as directory:
             repository = Path(directory).resolve()
             inputs = {'inputs': [{'Input ID': 'IN-1', 'Input or artifact': 'Issue',
                                   'Source or path': 'User', 'Authority': 'User', 'Status': 'Registered'}]}
+            item = repository / '.thoughts' / 'ITEM-77'
+            item.mkdir(parents=True)
+            personal_plan = item / 'implementation_plan.md'
+            personal_plan.write_text('User material')
+            reserved = item / 'archive'
+            reserved.write_text('User file with reserved name')
+            with self.assertRaisesRegex(ValueError, 'shared_layout_archive_not_directory'):
+                preparation.prepare_run(repository, 'ITEM-77', 'techops_issue_remediation', None, False,
+                                        input_data=inputs, shared_layout=True)
+            self.assertEqual(reserved.read_text(), 'User file with reserved name')
+            self.assertFalse((item / 'run').exists())
+            reserved.unlink()
             run = preparation.prepare_run(repository, 'ITEM-77', 'techops_issue_remediation', None, False,
                                           input_data=inputs, shared_layout=True)
             root = Path(run['artifact_root'])
-            item = root.parent
-            (root / 'worker_report.md').write_text('Prior result')
-            packet_path = root / 'finalization_packet.json'
-            packet = json.loads(packet_path.read_text())
-            packet['handoff']['artifacts'] = ['worker_report.md']
-            packet_path.write_text(json.dumps(packet))
-            review_links(root)
-            unrelated = item / 'personal.md'
-            unrelated.symlink_to(Path('run') / 'personal.md')
+            self.assertEqual(root, item / 'run')
+            self.assertEqual({path.name for path in item.iterdir()}, {'run', personal_plan.name})
+            legacy = item / 'worker_report.md'
+            legacy.symlink_to(Path('run') / legacy.name)
+            (root / legacy.name).write_text('Prior result')
             fresh = preparation.prepare_run(repository, 'ITEM-77', 'techops_issue_remediation', None, False,
                                             input_data=inputs, shared_layout=True)
-            self.assertFalse((item / 'worker_report.md').is_symlink())
-            self.assertTrue(unrelated.is_symlink())
-            self.assertEqual((Path(fresh['archived_prior_run']) / 'worker_report.md').read_text(), 'Prior result')
+            self.assertEqual(personal_plan.read_text(), 'User material')
+            self.assertEqual(legacy.readlink(), Path('run') / legacy.name)
+            self.assertEqual({path.name for path in item.iterdir()}, {'run', 'archive', personal_plan.name, legacy.name})
+            self.assertEqual((Path(fresh['archived_prior_run']) / legacy.name).read_text(), 'Prior result')
 
     def test_historical_handoff_uses_published_plan_when_active_plan_changed(self):
-        for shared in (False, True):
-            with self.subTest(shared=shared), tempfile.TemporaryDirectory() as directory:
+        for shared, legacy in ((False, False), (True, False), (True, True)):
+            with self.subTest(shared=shared, legacy=legacy), tempfile.TemporaryDirectory() as directory:
                 item = (Path(directory) / '.thoughts' / 'ITEM-77').resolve()
                 root = item / 'run' if shared else item
                 root.mkdir(parents=True)
@@ -53,16 +61,24 @@ class FreshStartArchival(unittest.TestCase):
                 (root / snapshot).write_bytes(finalizer.snapshot_bytes(packet))
                 (root / 'work_record.md').write_text('<!-- workflow-state: ' + snapshot + ' -->')
                 (root / 'role_bindings.json').write_text(json.dumps({'run_id': 'ITEM-77-prior'}))
-                visible = item / plan.name
-                if shared:
+                visible = item / plan.name if legacy else plan
+                personal = item / plan.name
+                user_reference = ''
+                if legacy:
                     visible.symlink_to(Path('run') / plan.name)
-                (root / 'handoff_response.md').write_text(f'Plan: {visible}\n[Plan]({visible})\n')
+                elif shared:
+                    personal.write_text('User plan')
+                    user_reference = f'[User plan]({personal})\n'
+                (root / 'handoff_response.md').write_text(f'Plan: {visible}\n[Plan]({visible})\n' + user_reference)
                 plan.write_text('Later edit')
                 archive = Path(_archive_existing_run(root, False, fresh_start=True))
                 view = (archive / 'handoff_history.md').read_text()
                 target = view.split('[Plan](', 1)[1].split(')', 1)[0]
                 self.assertEqual(Path(target).read_text(), 'Published plan')
                 self.assertIn('Plan: ' + target, view)
+                if user_reference:
+                    self.assertIn(user_reference, view)
+                    self.assertEqual(personal.read_text(), 'User plan')
 
     def test_archive_handoff_view_links_to_preserved_evidence(self):
         for recover, shared in ((False, False), (False, True), (True, False), (True, True)):

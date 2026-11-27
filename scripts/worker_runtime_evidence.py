@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import re
 import shlex
 import sys
@@ -654,6 +655,23 @@ def blocked_runtime_closure(ledger: dict, blocker: str) -> dict:
     }]}
 
 
+def _save_worker_trace(requested: Path, trace: dict) -> Path:
+    """Keep published evidence immutable and return the path for this observation."""
+    data = (json.dumps(trace, indent=2) + "\n").encode()
+    alternate = requested.with_name("trace." + hashlib.sha256(data).hexdigest() + ".json")
+    with tempfile.NamedTemporaryFile(dir=requested.parent) as stream:
+        stream.write(data)
+        stream.flush()
+        for path in (requested, alternate):
+            try:
+                os.link(stream.name, path)
+                return path
+            except FileExistsError:
+                if not path.is_symlink() and path.is_file() and path.read_bytes() == data:
+                    return path
+    raise ValueError("worker_trace_output_conflict")
+
+
 def register_worker_audit(packet_path: Path, agent: str, trace_path: Path) -> None:
     """Register passed TechOps/Feature receipts without accepting analytical content."""
     root = packet_path.parent.resolve()
@@ -937,7 +955,8 @@ def main() -> int:
             closure_path.write_text(json.dumps(receipt, indent=2) + "\n")
         packet_path = args.ledger.parent / "finalization_packet.json"
         if args.trace:
-            if args.trace.resolve().parent != args.ledger.resolve().parent:
+            if (args.trace.is_symlink() or args.trace.resolve().parent != args.ledger.resolve().parent
+                    or args.trace.resolve() == args.ledger.resolve()):
                 raise ValueError("worker_trace_outside_current_run")
             run_id = json.loads(packet_path.read_text())["identity"]["Run ID"] if packet_path.is_file() else None
             observation = json.loads(args.observation.read_text()) if args.observation else None
@@ -947,11 +966,7 @@ def main() -> int:
                 observation = next(row for row in observation["terminal_observations"] if row["Thread ID"] == thread)
             trace = export_worker_trace(result, worker_session, args.agent,
                                         observation, run_id=run_id, artifact_root=args.trace.parent)
-            if args.trace.is_file():
-                saved = json.loads(args.trace.read_text())
-                if saved.get("audit", {}).get("status") == "rejected" and saved != trace:
-                    raise ValueError("worker_trace_rejected_evidence_requires_new_path")
-            args.trace.write_text(json.dumps(trace, indent=2) + "\n")
+            args.trace = _save_worker_trace(args.trace, trace)
             try:
                 from runtime_checks import worker_binding
             except ModuleNotFoundError:
@@ -1013,6 +1028,8 @@ def main() -> int:
         return 2
     output = {"status": "recorded", "ledger": str(args.ledger),
               "thread_mappings": result["thread_mappings"], "dispatch_count": len(result["events"])}
+    if args.trace:
+        output["trace"] = str(args.trace)
     if profile_activation is not None:
         output["profile_activation"] = profile_activation
     print(json.dumps(output))
