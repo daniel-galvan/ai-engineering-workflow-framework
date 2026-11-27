@@ -1573,6 +1573,24 @@ class ContextOperationAudit(unittest.TestCase):
                 self.assertIn("forbidden_context_reference:archived_artifact", runtime.context_trace_errors(
                     {"tool_trace": changed["tool_trace"][-2:]}, artifact_root=self.root))
 
+    def test_packet_search_with_context_keeps_archive_guard(self):
+        packet_path = self.root / "finalization_packet.json"
+        archived = self.root / "runs" / "prior"
+        packet = json.loads(packet_path.read_text())
+        packet["recovery"] = {"Prior artifacts": str(archived)}
+        packet_path.write_text(json.dumps(packet, indent=2))
+        locator = json.dumps(str(archived))
+        output = [{"type": "input_text", "text": f'12-    "Prior artifacts": {locator}\n'}]
+        trace = self.dispatch_trace([str(packet_path)])
+        for options in ("-B 2 -A 18", "-B2 -A18"):
+            command = f"rg -n {options} Worker {shlex.quote(str(packet_path))}"
+            call = "const r = await tools.exec_command(" + json.dumps({"cmd": command}) + "); text(r.output);"
+            with self.subTest(options=options):
+                trace["tool_trace"] = self.paired(call, output)
+                self.assertEqual(runtime.context_trace_errors(trace), [])
+                trace["tool_trace"] = self.paired(call.replace(str(packet_path), str(archived / packet_path.name)), output)
+                self.assertIn("forbidden_context_reference:archived_artifact", runtime.context_trace_errors(trace))
+
     def test_packet_read_with_progress_update_keeps_archive_guard(self):
         packet_path = self.root / "finalization_packet.json"
         packet = json.loads(packet_path.read_text())

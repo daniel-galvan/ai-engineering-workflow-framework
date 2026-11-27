@@ -2085,7 +2085,8 @@ def _read_targets(command: str, *, include_json: bool = False) -> list[str]:
                     index += 2
                     continue
                 if token.startswith('-'):
-                    if token not in {'-n', '-i', '-F', '-S', '-l', '--line-number', '--ignore-case', '--fixed-strings'}:
+                    if (token not in {'-n', '-i', '-F', '-S', '-l', '--line-number', '--ignore-case', '--fixed-strings'}
+                            and not re.fullmatch(r'-[ABC][0-9]+', token)):
                         return []
                 elif not pattern:
                     pattern = True

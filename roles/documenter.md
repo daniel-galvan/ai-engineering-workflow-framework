@@ -247,26 +247,24 @@ Summarize:
 
 ## Work Record
 
-The authoritative project record.
-
-Typically:
+The authoritative project record. Use the exact `work_record` path from the activation packet.
 
 ```text
-<execution-repository>/.thoughts/<WORK-ITEM-ID>/work_record.md
+<artifact-root>/work_record.md
 ```
 
 Create the implementation plan after required planning workers complete, fan-in passes, and the accepted design
 proposes readiness. Keep the staged packet in `handoff` until finalization validates the plan:
 
 ```text
-<execution-repository>/.thoughts/<WORK-ITEM-ID>/implementation_plan.md
+<artifact-root>/implementation_plan.md
 ```
 
-The execution repository comes from the canonical run prompt and may itself contain code. Additional repositories and
-runtime-managed worktrees are not artifact roots unless explicitly declared as the execution repository. The work record
-links to the plan before the workflow is marked `ready_for_implementation`.
-Active artifacts are direct children of the declared current-run artifact root; archived `runs/` directories are not
-current inputs unless the run explicitly continues or recovers a prior run.
+Read and write handoff artifacts at the exact absolute paths in the activation packet and assignment. Active artifacts
+are direct children of the declared current-run artifact root.
+Additional repositories and runtime-managed worktrees are not artifact roots unless explicitly declared as the execution
+repository. Link the plan before marking the workflow
+`ready_for_implementation`. Use only assigned current-run inputs, including explicitly prepared recovery inputs.
 
 ---
 
