@@ -259,6 +259,52 @@ class RuntimeLifecycleContract(unittest.TestCase):
     def test_start_end_recover_and_start_again_across_playbooks_and_profiles(self):
         self.lifecycle_across_playbooks(shared_layout=False)
 
+    def test_published_planning_recovery_accepts_decisions_like_fresh_start(self):
+        self.shared_layout = True
+        with tempfile.TemporaryDirectory() as directory:
+            inputs = self.workspace(directory)
+            item = 'DECISION-42'
+            decision = json.dumps({'question': 'Which route should the plan preserve?',
+                                   'answer': 'Preserve the current service route.'})
+            self.new_turn(new_chat=True)
+            self.command('run_preflight.py')
+            self.projection(item)
+            original = self.prepare('feature_delivery', item, 'standard', inputs)
+            self.end_failure(original)
+            root = Path(original['artifact_root'])
+            published = {name: (root / name).read_bytes() for name in
+                         ('handoff_response.md', 'handoff_delivery.json')}
+
+            self.new_turn()
+            self.command('run_preflight.py')
+            self.projection(item)
+            recovered = json.loads(self.command('prepare_run.py', '--execution-repository', self.main,
+                '--work-item', item, '--playbook', 'feature_delivery', '--continuation', '--planning-recovery',
+                '--approval-reference', 'Continue planning'))
+            self.assertNotEqual(recovered['run_id'], original['run_id'])
+
+            def save_decision():
+                result = json.loads(self.command('prepare_run.py', '--execution-repository', self.main,
+                    '--work-item', item, '--record-user-decision', '--input-json', '-', stdin=decision))
+                rows = json.loads((root / 'finalization_packet.json').read_text())['decisions']
+                return next(row for row in rows if row['Decision ID'] == result['decision_id'])
+
+            recovered_decision = save_decision()
+            self.assertEqual(recovered_decision['Status'], 'Confirmed')
+            archive = Path(recovered['archived_prior_run'])
+            manifest = json.loads((archive / 'archive_manifest.json').read_text())
+            snapshots = {entry['path']: archive / entry['snapshot'] for entry in manifest['files']}
+            for name, original_bytes in published.items():
+                self.assertEqual(snapshots[name].read_bytes(), original_bytes)
+                self.assertFalse((root / name).exists())
+
+            self.end_failure(recovered)
+            self.new_turn(new_chat=True)
+            self.command('run_preflight.py')
+            self.projection(item)
+            self.prepare('feature_delivery', item, 'standard', inputs)
+            self.assertEqual(save_decision(), recovered_decision)
+
     def test_shared_start_end_recover_and_start_again_across_playbooks_and_profiles(self):
         self.lifecycle_across_playbooks(shared_layout=True)
 

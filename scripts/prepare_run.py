@@ -3595,11 +3595,12 @@ def prepare_run(
         archived_path = _archive_recovery(artifact_root, prior["identity"]["Run ID"])
         archived = str(archived_path)
         for name in ("pre_release_check.json", "finalization_failure.json", "runtime_closure.json", "run_budget.json",
-                     "runtime_dispatches.json", "activation_receipts.json"):
+                     "runtime_dispatches.json", "activation_receipts.json", "handoff_response.md",
+                     "handoff_delivery.json"):
             (artifact_root / name).unlink(missing_ok=True)
         if planning_recovery and playbook == "sentry_issue_remediation":
             for name in ("normalized_evidence.md", "fix_design_result.json", "implementation_plan.md",
-                         "clarification_brief.md", "handoff_response.md", "handoff_delivery.json"):
+                         "clarification_brief.md"):
                 (artifact_root / name).unlink(missing_ok=True)
     record = artifact_root / "work_record.md"
     if continuation:
