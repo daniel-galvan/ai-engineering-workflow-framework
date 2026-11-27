@@ -19,8 +19,10 @@ from pathlib import Path
 
 try:
     from artifact_layout import active_root, archive_root, item_root
+    from packet_schema import record_user_decision, user_decision_rows
 except ModuleNotFoundError:
     from scripts.artifact_layout import active_root, archive_root, item_root
+    from scripts.packet_schema import record_user_decision, user_decision_rows
 
 try:
     from run_input_manifest import (
@@ -3998,7 +4000,8 @@ def prepare_run(
             f"Before your final answer, run python3 {shlex.quote(contract['response_builder'])} --packet "
             f"{shlex.quote(str(artifact_root / 'finalization_packet.json'))} --agent {shlex.quote(agent)} --response-stdin <<'RESPONSE', "
             "followed by the complete JSON envelope on the next line and RESPONSE on a line by itself. "
-            "Alternatively pipe a Python script with a quoted heredoc into that command; keep its output complete. "
+            "Run the preview as its own tool call. Alternatively pipe a Python script with a quoted heredoc into "
+            "that command; print only the one response JSON object and keep the tool output complete. "
             "For correction of an accepted result, preserve existing rows and add new IDs for changed findings. "
             "Correct reported draft errors and rerun this read-only preview before ending. After a successful preview, "
             f"return only {WORKER_RESPONSE_SUBMITTED} as your final answer. The collector verifies and uses the "
@@ -4054,6 +4057,8 @@ def prepare_run(
                 "work_item", "decisions", "claims", "actions", "evidence")
             for field in fields:
                 packet[field] = prior[field]
+            if planning_recovery and playbook == "sentry_issue_remediation":
+                packet.update(user_decision_rows(prior))
             # Incomplete context findings remain in the archived response for owner revalidation.
             if (planning_recovery and playbook == "feature_delivery" and any(
                     row.get("Worker") == "feature-context" and row.get("Outcome") in {"blocked", "failed"}
@@ -4232,6 +4237,40 @@ def status_projection(execution_repository: Path, work_item: str, provider_sessi
             "projection": related_run_status_projection_source(work_item, parent, ids)}
 
 
+def save_user_decision(execution_repository: Path, work_item: str, payload: dict) -> str:
+    """Persist the Coordinator's current user answer without changing the prepared input manifest."""
+    try:
+        from runtime_checks import prepared_package_errors
+    except ModuleNotFoundError:
+        from scripts.runtime_checks import prepared_package_errors
+    if (set(payload) != {"question", "answer"}
+            or not all(isinstance(value, str) and value.strip() for value in payload.values())):
+        raise ValueError("user_decision_question_and_answer_required")
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", work_item):
+        raise ValueError("invalid_work_item")
+    repository, _ = resolve_repository_paths(execution_repository)
+    root = active_root(repository / ".thoughts" / work_item)
+    packet_path = root / "finalization_packet.json"
+    if (packet_path.is_symlink() or not packet_path.is_file()
+            or any((root / name).exists() for name in
+                   ("finalization_failure.json", "pre_release_check.json", "handoff_delivery.json"))):
+        raise ValueError("user_decision_requires_active_run")
+    errors = prepared_package_errors(root)
+    if errors:
+        raise ValueError(";".join(errors))
+    packet = json.loads(packet_path.read_text())
+    decision = record_user_decision(packet, payload["question"], payload["answer"])
+    with tempfile.NamedTemporaryFile("w", dir=root, delete=False) as stream:
+        temporary = Path(stream.name)
+        json.dump(packet, stream, indent=2)
+        stream.write("\n")
+    try:
+        temporary.replace(packet_path)
+    finally:
+        temporary.unlink(missing_ok=True)
+    return decision
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--execution-repository", type=Path)
@@ -4253,8 +4292,11 @@ def main() -> int:
     parser.add_argument("--archive-stale-run", action="store_true")
     parser.add_argument("--shared-layout", action="store_true",
                         help="Opt a fresh item into run/ and archive/")
-    parser.add_argument("--status-projection", action="store_true",
-                        help="Produce the redacted prior-run status query without changing artifacts")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--status-projection", action="store_true",
+                      help="Produce the redacted prior-run status query without changing artifacts")
+    mode.add_argument("--record-user-decision", action="store_true",
+                      help="Save the exact current user question and answer from --input-json in the prepared packet")
     parser.add_argument("--authorize-prior-parent-thread",
                         help="Authorize status checks for this exact prior parent thread")
     parser.add_argument("--workflow-objective")
@@ -4286,14 +4328,21 @@ def main() -> int:
             print(json.dumps({"status": "blocked", "reason": str(error)}, sort_keys=True))
             return 2
         return 0
-    if not args.execution_repository or not args.work_item or not args.playbook:
-        parser.error("--execution-repository, --work-item, and --playbook are required")
+    if not args.execution_repository or not args.work_item or not (args.playbook or args.record_user_decision):
+        parser.error("--execution-repository, --work-item, and --playbook or --record-user-decision are required")
+    if args.record_user_decision and (args.input_json is None or args.continuation or args.planning_recovery
+                                      or args.remediation_reentry):
+        parser.error("--record-user-decision requires --input-json and runs separately from preparation")
     try:
         input_data = None
         if args.input_json is not None:
             input_data = json.load(sys.stdin) if args.input_json == "-" else json.loads(args.input_json)
         if args.input_json is not None and not isinstance(input_data, dict):
             raise ValueError("run_input_manifest_invalid")
+        if args.record_user_decision:
+            decision = save_user_decision(args.execution_repository, args.work_item, input_data)
+            print(json.dumps({"status": "recorded", "decision_id": decision}, sort_keys=True))
+            return 0
         result = prepare_run(
             args.execution_repository,
             args.work_item,

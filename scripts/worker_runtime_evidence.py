@@ -53,8 +53,9 @@ def blocked_collector_result(error: Exception, thread_mappings: dict | None = No
     if missing_inventory or str(error).startswith(("terminal_inventory_unverified:", "terminal_observation_not_terminal:",
                               "terminal_observation_timestamp_invalid:", "terminal_observation_predates_pre_release:")):
         result["next_action"] = (
-            "Use the documented targeted status-only read_thread or wait_threads projection for each "
-            "unverified worker, then refresh the collector. Do not send workers status pings or no-op "
+            "Refresh the native list_agents inventory when it includes the worker. Otherwise use the documented "
+            "targeted status-only read_thread or wait_threads projection, then rerun the same collector command. "
+            "Do not open session logs. Do not send workers status pings or no-op "
             "follow-ups: those are new dispatches and may invalidate accepted results. If a later message "
             "is already unconsumed, preserve the evidence and use only a supported guarded correction."
         )
@@ -64,8 +65,7 @@ def blocked_collector_result(error: Exception, thread_mappings: dict | None = No
                        if handle in handles and isinstance(thread, str) and UUID.fullmatch(thread)]
         if projections:
             result["status_projections"] = projections
-            result["next_action"] = ("Execute each status_projections entry as functions.exec source without modification, "
-                                     "then rerun the same collector command. " + result["next_action"])
+            result["next_action"] += " Execute each needed status_projections entry as functions.exec source without modification."
     return result
 
 
@@ -214,7 +214,8 @@ def worker_final_response(source: Path, dispatch_at: str, observed_at: str,
     if not attempts:
         raise ValueError("worker_final_response_submission_missing")
     item = attempts[-1]
-    command = item["command"][-1]
+    # These setup lines leave the preview command, inputs and output contract unchanged.
+    command = re.sub(r"\A(?:(?:set -o pipefail|export PYTHONDONTWRITEBYTECODE=1)\n)+", "", item["command"][-1])
     match = re.fullmatch(r"cat\s*<<'([A-Za-z_][A-Za-z0-9_]*)'\s*\|\s*(.*?)\n(.*?)\n\1\s*", command, re.S)
     direct = re.fullmatch(r"([^\n]*?)\s*<<'([A-Za-z_][A-Za-z0-9_]*)'\s*\n(.*?)\n\2\s*", command, re.S)
     generated = re.fullmatch(r"(\S+)\s+-\s*<<'([A-Za-z_][A-Za-z0-9_]*)'\s*\|\s*([^\n]+)\n(.*?)\n\2\s*", command, re.S)
@@ -232,6 +233,8 @@ def worker_final_response(source: Path, dispatch_at: str, observed_at: str,
                     or re.search(r"(?m)^" + re.escape(delimiter) + r"$", body)):
                 raise ValueError
         args = shlex.split(match[2] if match else direct[1] if direct else generated[3])
+        if args[1:2] == ["-B"]:
+            del args[1]
         if (len(args) != 7 or not (args[0] == "python3" or Path(args[0]).resolve() == Path(sys.executable).resolve())
                 or Path(args[1]).resolve() != builder.resolve() or args[2] != "--packet"
                 or Path(args[3]).resolve() != packet_path.resolve() or args[4:6] != ["--agent", agent]
@@ -242,6 +245,9 @@ def worker_final_response(source: Path, dispatch_at: str, observed_at: str,
             warning = ("WARNING: proceeding, even though we could not create PATH aliases: "
                        "Operation not permitted (os error 1)\n")
             output = output.removeprefix(warning)
+            if generated:
+                # The provider combines both streams, including the producer's successful validation diagnostic.
+                output = output.removeprefix(json.dumps({"status": "passed", "errors": []}) + "\n")
         if (not isinstance(output, str) or "Warning: truncated output" in output
                 or not generated and strict_json_loads(match[3] if match else direct[3]) != strict_json_loads(output)):
             raise ValueError

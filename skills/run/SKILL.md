@@ -657,6 +657,8 @@ to report-bearing comments; collect those under the TechOps playbook's evidence 
    Give Documenter the staged packet and accepted worker outputs. Raw accepted or rejected audit traces are
    Coordinator inputs. Give Documenter the needed facts from verified evidence and use the packet's audit rows
    for the handoff. This also applies to a corrected or recovered assignment.
+   Keep `role_bindings.json` and `runtime_dispatches.json` Coordinator-owned. Give workers the typed activation and
+   assigned packet for binding details and current findings.
    If an existing run's pinned worker packet lacks auditable-read guidance, include in the typed objective: use literal
    tool arguments without command-array loops; read current-run metadata separately and avoid truncated output.
    An allowed guard prepares an activation; it does not start a worker. Wait for or report a worker as active only
@@ -820,10 +822,16 @@ to report-bearing comments; collect those under the TechOps playbook's evidence 
    the Draft. Do not publish a completed handoff until the decision gate permits it.
    A blocking `functions.request_user_input` response with empty or missing answers is also unanswered. Do not
    continue dependent work or finalize/publish a completed handoff while it is unanswered. Record the response in the
-   current-run decision record with its source, return it to the owning worker if the result changes, and resume the
-   same run. When the prepared input manifest is frozen, keep its input IDs unchanged and tell the Documenter to record
-   the answer as a decision rather than a new manifest input. If the reply starts a new native parent turn, first follow
-   the existing status-projection and
+   current-run decision record before assigning dependent work. Use the packaged command with the exact user question
+   and answer as two JSON fields. The accepted result returns a Decision ID; cite it when reassigning affected work.
+   ```sh
+   python3 <framework-root>/scripts/prepare_run.py --execution-repository <path> --work-item <ID> \
+     --record-user-decision --input-json - <<'DECISION_JSON'
+   {"question":"<actual question>","answer":"<explicit user answer>"}
+   DECISION_JSON
+   ```
+   Keep the prepared input manifest unchanged and resume the same run. If the reply starts a new native parent turn,
+   first follow the existing status-projection and
    `prepare_run.py --continuation` steps to bind it before the next guarded action. A reply in the already bound turn
    does not require a new preparation. If interactive input tools are unavailable or return no answer, ask visibly and
    leave the run open for
@@ -1351,7 +1359,9 @@ to report-bearing comments; collect those under the TechOps playbook's evidence 
    Fix Design worker before resuming the Documenter; never patch Markdown or technical fields by hand.
    Treat finalizer errors as self-contained received/expected corrections. Do not read or search validator source unless
    an error lacks an expected value or contradicts the documented packet contract.
-   For an unverified Coordinator tool call, use the reported call ID and timestamp to locate the operation.
+   For an unverified Coordinator tool call, use the reported call ID and timestamp with the tool history already in
+   the conversation. Never locate a call by reading or searching a native session log, including the current chat's
+   log. For worker status, refresh the native inventory or execute the collector's emitted projection verbatim.
    For Technical Spike, the emitted canonical handoff already contains the disposition, strongest evidence, unresolved
    decisions, measured budget, next workflow, and artifact links. After successful finalization, send only that block;
    do not add a second summary. If finalization fails, link `finalization_failure.json`; do not claim validation passed.
@@ -1370,6 +1380,9 @@ to report-bearing comments; collect those under the TechOps playbook's evidence 
    the failure report when provider evidence is unavailable. TechOps and Feature Delivery failure reporting also
    reconstruct native inventory from the registered provider ledger and save a Terminal or Blocked closure receipt.
    If the ledger was never collected, the failure collector reuses the prepared parent binding automatically.
+   When a guard returns `workflow_failure_command` for a rejected parent context, run it in the bound chat and follow
+   its publication command. The failure reporter collects closure from recorded provider evidence and records any
+   closure blocker it finds. This is a failure report, with worker dispatch still stopped.
    For an older unbound packet, pass `--provider-session <exact-current-parent-record>` and
    `--parent-thread-id <current-parent-thread-id>` to the failure command. It reconstructs the ledger from native
    dispatches and collects closure against the prepared run start. Missing provider evidence produces a concrete

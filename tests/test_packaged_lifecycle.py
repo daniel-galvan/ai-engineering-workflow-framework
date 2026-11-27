@@ -413,6 +413,11 @@ class PackagedLifecycle(unittest.TestCase):
                         "--work-item", "ITEM-1", "--playbook", "sentry_issue_remediation",
                         "--input-manifest", inputs, *(["--shared-layout"] if shared_layout else [])))
                     root = Path(run["artifact_root"])
+                    if shared_layout:
+                        decision = json.loads(command("prepare_run.py", "--execution-repository", repository,
+                            "--work-item", "ITEM-1", "--record-user-decision", "--input-json",
+                            json.dumps({"question": "Which route should the plan preserve?",
+                                        "answer": "Preserve the current service route."})))
                     if planning_recovery:
                         prior_id = run["run_id"]
                         assignment = root / "prior_assignment.json"
@@ -567,6 +572,10 @@ class PackagedLifecycle(unittest.TestCase):
                     command("finalize_sentry_planning.py", *finalization_args)
                     packet = json.loads((root / "finalization_packet.json").read_text())
                     self.assertEqual(packet["identity"]["State"], expected_state)
+                    if shared_layout:
+                        accepted = next(row for row in packet["decisions"] if row["Decision ID"] == decision["decision_id"])
+                        self.assertEqual(accepted["Status"], "Confirmed")
+                        self.assertIn("Preserve the current service route.", accepted["Decision"])
                     self.assertEqual((root / "implementation_plan.md").exists(), expected_state == "ready_for_implementation")
                     outcome = tuple(packet["identity"][key] for key in
                                     ("State", "Workflow outcome", "Engineering outcome"))

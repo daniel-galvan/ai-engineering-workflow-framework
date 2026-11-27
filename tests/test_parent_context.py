@@ -2570,6 +2570,18 @@ class ParentContext(unittest.TestCase):
         self.rows.append(self.call("exec_command", cmd="cat /repo/.codex/memories/raw_memories.md"))
         self.audit()
         self.assertTrue(any(error.startswith("parent_context_nonconformant") for error in check()))
+        from scripts import validate_worker_runtime
+        output = io.StringIO()
+        args = ["validate_worker_runtime.py", "--activation-packet-bundle", bundle["path"],
+                "--expected-agent", "current_state_investigator", "--expected-bundle-sha256", bundle["sha256"]]
+        with patch.object(sys, "argv", args), redirect_stdout(output):
+            self.assertEqual(validate_worker_runtime.main(), 2)
+        blocked = json.loads(output.getvalue())
+        self.assertEqual(shlex.split(blocked["workflow_failure_command"]), [
+            "python3", str(validate_worker_runtime.ROOT / "scripts/finalize_work_record.py"),
+            "--packet", run["finalization_packet"], "--workflow-failure",
+            "parent_context_nonconformant:forbidden_context_reference:memory_path"])
+        self.assertFalse((Path(run["artifact_root"]) / "finalization_failure.json").exists())
         from scripts.provider_runtime import prepared_parent_context_errors
         details = []
         errors = prepared_parent_context_errors(Path(run["artifact_root"]),

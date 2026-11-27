@@ -855,18 +855,21 @@ def main() -> int:
                             candidate_started = _candidate_worker_started(args.activation_packet_bundle.resolve().parent, packet)
                     message = activation_message(packet, assignment, packet_snapshot_hash=packet_snapshot_hash,
                                                  verify_candidate_checkout=not candidate_started)
+                    root = args.activation_packet_bundle.resolve().parent
+                    repository = item_root(root).parent.parent
+                    assigned = {(repository / path).resolve() for path in assignment.get("input_paths", [])}
+                    control_paths = {(root / name).resolve() for name in ("role_bindings.json", "runtime_dispatches.json")}
+                    if assigned & control_paths:
+                        raise ValueError("coordinator_runtime_metadata_is_not_worker_input: use the typed activation and packet")
                     if args.expected_agent == "documenter":
                         current_path = Path(packet["finalization_packet"])
                         current = json.loads((recovery_packet_path or current_path).read_text())
                         audit_paths = {(current_path.parent / row["Trace path"]).resolve()
                                        for row in current.get("runtime_audits", []) if row.get("Trace path")}
-                        if any((item_root(current_path.parent).parent.parent / path).resolve() in audit_paths
-                               for path in assignment.get("input_paths", [])):
+                        if assigned & audit_paths:
                             raise ValueError("documenter_audit_trace_is_coordinator_input_only: use packet audit rows")
                     if args.rejected_trace:
-                        repository = item_root(Path(packet["finalization_packet"]).parent).parent.parent
-                        if any((repository / path).resolve() == args.rejected_trace.resolve()
-                               for path in assignment.get("input_paths", [])):
+                        if args.rejected_trace.resolve() in assigned:
                             raise ValueError("rejected_trace_is_guard_input_only")
                     expected = dispatch_notice(packet, message, args.dispatch_file) if args.dispatch_file else message
                     if args.activation_message and args.activation_message.read_text() != expected:
@@ -983,6 +986,20 @@ def main() -> int:
         parser.error("choose --activation-packet-bundle, --transition, --trace, or --self-test")
     if errors:
         result.update(status="blocked", errors=errors)
+        context_errors = [error for error in errors if error.startswith("parent_context_nonconformant:")]
+        packet = args.before_source_change
+        if args.activation_packet_bundle:
+            packet = args.activation_packet_bundle.resolve().parent / "finalization_packet.json"
+        if context_errors and packet:
+            result["workflow_failure_command"] = shlex.join([
+                "python3", str(ROOT / "scripts" / "finalize_work_record.py"),
+                "--packet", str(packet.resolve()), "--workflow-failure", "; ".join(context_errors),
+            ])
+            result["next_action"] = (
+                "Stop activation and run workflow_failure_command in the bound chat as a standalone literal tool call. "
+                "The failure reporter collects closure from recorded provider evidence. Do not open session logs. "
+                "Then follow the emitted publication command before attempting recovery."
+            )
         print(json.dumps(result, sort_keys=True))
         return 2
     print(json.dumps(result, sort_keys=True))

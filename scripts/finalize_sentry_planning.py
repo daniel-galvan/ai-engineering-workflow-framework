@@ -24,10 +24,12 @@ except ModuleNotFoundError:
 try:
     from finalize_work_record import finalize, register_pending_delivery, _store_published_plan, snapshot_shared_deliverables
     from normalize_fix_design_result import normalize_artifact_root
+    from packet_schema import user_decision_rows
     from work_record_format import render_compact, snapshot_bytes, snapshot_name
 except ModuleNotFoundError:
     from scripts.finalize_work_record import finalize, register_pending_delivery, _store_published_plan, snapshot_shared_deliverables
     from scripts.normalize_fix_design_result import normalize_artifact_root
+    from scripts.packet_schema import user_decision_rows
     from scripts.work_record_format import render_compact, snapshot_bytes, snapshot_name
 try:
     from run_input_manifest import load_manifest
@@ -673,6 +675,7 @@ def _finalize_standard_sentry_in_place(
         raise ValueError("coordinator_model_effort must use '<model> / <effort>' or 'Not exposed / Not exposed'")
 
     packet = json.loads(packet_path.read_text())
+    confirmed_user_rows = user_decision_rows(packet)
     fix = json.loads(fix_path.read_text())
     manifest = json.loads(manifest_path.read_text())
     run_inputs = _load_run_inputs(artifact_root, packet)
@@ -924,6 +927,8 @@ def _finalize_standard_sentry_in_place(
             "Decision ref": "D-001", "Owner": "Work-item owner", "Status": "Proposed",
         }]
 
+    for table, rows in confirmed_user_rows.items():
+        packet[table].extend(rows)
     if awaiting_input:
         plan_path.unlink(missing_ok=True)
         clarification_path.write_text(render_clarification_brief(fix, run_inputs))

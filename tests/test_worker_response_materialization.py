@@ -165,6 +165,9 @@ class WorkerResponseMaterialization(unittest.TestCase):
             direct[2]['payload']['item']['command'][-1] = (' '.join(command) + " <<'RESPONSE'\n"
                                                           + json.dumps(response) + '\nRESPONSE')
             self.assertEqual(json.loads(submitted(direct)), response)
+            direct[2]['payload']['item']['command'][-1] = direct[2]['payload']['item']['command'][-1].replace(
+                command[0] + ' ', command[0] + ' -B ', 1)
+            self.assertEqual(json.loads(submitted(direct)), response)
             generated_shell = ("python3 - <<'PY' | " + shlex.join(command) + "\n"
                                "import json\nprint(json.dumps(" + repr(response) + "))\nPY")
             generated = subprocess.run(["/bin/bash", "-lc", generated_shell], text=True, capture_output=True)
@@ -173,7 +176,14 @@ class WorkerResponseMaterialization(unittest.TestCase):
             generated_rows[2]['payload']['item']['command'][-1] = generated_shell
             generated_rows[2]['payload']['item']['aggregated_output'] = generated.stdout
             self.assertEqual(json.loads(submitted(generated_rows)), response)
+            prelude = 'set -o pipefail\nexport PYTHONDONTWRITEBYTECODE=1\n'
+            diagnostic = json.dumps({'status': 'passed', 'errors': []}) + '\n'
+            generated_rows[2]['payload']['item']['command'][-1] = prelude + generated_shell
+            generated_rows[2]['payload']['item']['aggregated_output'] = diagnostic + generated.stdout
+            self.assertEqual(json.loads(submitted(generated_rows)), response)
             for unsafe in (generated_shell.replace("python3 - <<'PY'", "sh - <<'PY'"),
+                           'set -o pipefail\ncat /secret\n' + generated_shell,
+                           'export PYTHONPATH=/untrusted\n' + generated_shell,
                            generated_shell + "\ncat /secret",
                            generated_shell.replace("import json\n", "PY\nprintf injected\nimport json\n"),
                            generated_shell.replace("--agent current_state_investigator", "--agent reviewer")):
@@ -182,9 +192,10 @@ class WorkerResponseMaterialization(unittest.TestCase):
                 with self.subTest(command=unsafe[:40]), self.assertRaisesRegex(ValueError, 'submission_invalid'):
                     submitted(changed)
             changed = json.loads(json.dumps(generated_rows))
-            changed[2]['payload']['item']['aggregated_output'] = 'Warning: truncated output\n' + generated.stdout
-            with self.assertRaisesRegex(ValueError, 'submission_invalid'):
-                submitted(changed)
+            for prefix in ('Warning: truncated output\n', '{"status": "blocked", "errors": ["failed"]}\n'):
+                changed[2]['payload']['item']['aggregated_output'] = prefix + generated.stdout
+                with self.assertRaisesRegex(ValueError, 'submission_invalid'):
+                    submitted(changed)
             # A corrected result must validate against the already accepted blocked contribution.
             from scripts.merge_techops_result import validated_result
             bindings = json.loads((packet_path.parent / "role_bindings.json").read_text())

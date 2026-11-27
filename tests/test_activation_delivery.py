@@ -142,6 +142,20 @@ class ActivationDelivery(unittest.TestCase):
         instructions.write_text("# Local instructions\n")
         self.assertEqual(self.command(*args).returncode, 0)
 
+    def test_activation_keeps_coordinator_runtime_files_out_of_assignments(self):
+        assignment = self.root / "assignment.json"
+        dispatch = self.artifacts / "activation_context.txt"
+        args = ("--activation-packet-bundle", self.bundle["path"], "--expected-agent", "current_state_investigator",
+                "--expected-bundle-sha256", self.bundle["sha256"], "--assignment", assignment, "--dispatch-file", dispatch)
+        for path in (self.artifacts / "role_bindings.json",
+                     (self.artifacts / "runtime_dispatches.json").relative_to(self.root.resolve())):
+            with self.subTest(path=path):
+                assignment.write_text(json.dumps({"objective": "Inspect current evidence", "input_paths": [str(path)]}))
+                result = self.command(*args)
+                self.assertIn("coordinator_runtime_metadata_is_not_worker_input", result.stdout)
+                self.assertEqual(result.returncode, 2)
+                self.assertFalse(dispatch.exists())
+
     def test_compact_message_preserves_the_complete_hashed_contract(self):
         assignment = {"objective": "Reverify supplied findings only", "input_paths": []}
         source = self.root / "assignment.json"

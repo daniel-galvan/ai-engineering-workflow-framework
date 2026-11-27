@@ -285,6 +285,20 @@ class PlanningCommandPath(unittest.TestCase):
                 self.assertEqual(Path(run["archive_root"]), item / "archive")
                 self.assertEqual({path.name for path in item.iterdir()}, {"run"})
                 self.assertTrue((root / "work_record.md").is_file())
+                input_bytes = (root / "run_inputs.json").read_bytes()
+                user_answer = "Retain the existing operation name."
+                decision = json.loads(command("prepare_run.py", "--execution-repository", repository,
+                    "--work-item", "DEMO-1", "--record-user-decision", "--input-json",
+                    json.dumps({"question": "What name should this operation use?", "answer": user_answer})))
+                self.assertEqual(decision["status"], "recorded")
+                self.assertEqual((root / "run_inputs.json").read_bytes(), input_bytes)
+                def confirmed_decision():
+                    current = json.loads(packet_path.read_text())
+                    return next(row for row in current["decisions"] if row["Decision ID"] == decision["decision_id"])
+                saved_decision = confirmed_decision()
+                self.assertEqual(saved_decision["Owner"], "User")
+                self.assertEqual(saved_decision["Status"], "Confirmed")
+                self.assertIn(user_answer, saved_decision["Decision"])
             if planning_recovery:
                 original_id = run["run_id"]
                 if playbook == "feature_delivery":
@@ -292,10 +306,10 @@ class PlanningCommandPath(unittest.TestCase):
                     schema = json.loads((package / "templates/finalization_packet.json").read_text())
                     prior["worker_results"] = [{**dict.fromkeys(schema["worker_results"][0], "Provisional"),
                                                 "Worker": "feature-context", "Outcome": "blocked"}]
-                    prior["evidence"] = [{**dict.fromkeys(schema["evidence"][0], "Provisional"),
-                                           "Evidence ID": "E-FC-001"}]
-                    prior["claims"] = [{**dict.fromkeys(schema["claims"][0], "Provisional"),
-                                         "Claim ID": "CL-FC-001", "Evidence refs": "E-FC-001"}]
+                    prior["evidence"].append({**dict.fromkeys(schema["evidence"][0], "Provisional"),
+                                               "Evidence ID": "E-FC-001"})
+                    prior["claims"].append({**dict.fromkeys(schema["claims"][0], "Provisional"),
+                                             "Claim ID": "CL-FC-001", "Evidence refs": "E-FC-001"})
                     prior["evidence"].append({"Evidence ID": "E-IA-001", "Source": str(source),
                         "Summary": "Current counter subtracts one; supplied requirement explicitly expects an increment.",
                         "Confidence": "High", "Uncertainty": "Deployment was not inspected or needed for this local plan.",
@@ -332,6 +346,7 @@ class PlanningCommandPath(unittest.TestCase):
                 if shared_layout:
                     self.assertEqual(Path(run["artifact_root"]), root)
                     self.assertEqual(Path(run["archived_prior_run"]), item / "archive" / original_id)
+                    self.assertEqual(confirmed_decision(), saved_decision)
                 self.assertEqual((Path(run["archived_prior_run"]) / "finalization_packet.json").read_bytes(),
                                  original_packet)
                 if playbook == "feature_delivery":

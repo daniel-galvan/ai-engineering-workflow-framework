@@ -909,8 +909,9 @@ the question only with an explicit user decision already present in current inpu
 that removes the choice. Record nonblocking unknowns as risks; use `blocked` for unavailable indispensable access or
 evidence.
 
-After the response, preserve it as a current-run user decision in the existing decision record. Do not rewrite the
-prepared, hashed run-input manifest. Return the answer to the owning worker for a revised result when it changes that
+After the response, record the exact question and explicit answer in the prepared packet with `prepare_run.py
+--record-user-decision` before dispatching dependent work. Keep the prepared, hashed run-input manifest intact.
+Return the answer and its Decision ID to the owning worker for a revised result when it changes that
 worker's analysis or disposition, then resume the affected gates. If the user defers the decision, retain the open
 decision and proceed only as the selected playbook permits. Questions requiring unavailable access or external evidence
 follow the existing `blocked` path; do not ask the user to decide in place of missing evidence.
