@@ -118,7 +118,7 @@ most one explicit retry, and MUST NOT fan in an unverified worker result.
 
 Active-run artifacts MUST be direct children of the declared durable artifact
 root. In the opt-in shared layout pilot, the durable artifact root is the
-item's `run/` directory. Handoffs link directly to the verified run files.
+item's `run/` directory. Final handoffs link to immutable copies of finished deliverables.
 After verifying the terminal handoff, publication places finished engineering
 files at the item root: ready implementation plans, clarification briefs,
 specification assessments, and completed Spike reports. Existing files may
@@ -1411,7 +1411,7 @@ Existing worktree artifacts MUST NOT be silently moved or reused; continuation r
 explicit migration limitation.
 
 For a successful or failed terminal handoff, the finalizer retains an exact content-addressed plan copy under
-the layout's history directory and links directly to the active plan in the durable artifact root. The finalizer also
+the layout's history directory. A shared terminal handoff links to its immutable published plan. The finalizer also
 retains local files referenced by relative inline and reference Markdown links inside the run root. It verifies the
 plan and its retained files when rendering or recovering the handoff. External, missing, symlinked, and outside-run
 targets are excluded. The active plan remains the working and approval input. Using retained copies as current-run

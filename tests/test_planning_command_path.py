@@ -155,11 +155,11 @@ class PlanningCommandPath(unittest.TestCase):
         self.planning_path("feature_delivery", shared_layout=True, planning_recovery=True, start_next_run=True)
         self.assertEqual(self.planning_outcome, continued)
 
-    def test_shared_layout_techops_continue_and_recover(self):
-        self.planning_path("techops_issue_remediation", shared_layout=True, native_continuation=True)
-        continued = self.planning_outcome
+    def test_shared_layout_techops_publishes_equivalent_fresh_and_recovered_plans(self):
+        self.planning_path("techops_issue_remediation", shared_layout=True)
+        fresh = self.planning_outcome
         self.planning_path("techops_issue_remediation", shared_layout=True, planning_recovery=True)
-        self.assertEqual(self.planning_outcome, continued)
+        self.assertEqual(self.planning_outcome, fresh)
 
     def test_shared_layout_remediation(self):
         for playbook in ("feature_delivery", "techops_issue_remediation"):
@@ -856,6 +856,9 @@ class PlanningCommandPath(unittest.TestCase):
                         "execution": "standard/planning; source changes none; runtime closure pending",
                         "provenance": "plugin ai-engineering-workflows " + preflight["plugin_version"] + "; framework revision "
                             + preflight["framework_revision"] + " (clean); playbook " + playbook + " 0.5.33."}
+                    if shared_layout and playbook == "techops_issue_remediation":
+                        # The ready plan is already identified in the dedicated handoff field.
+                        packet["handoff"]["artifacts"].remove(str(plan))
                     if playbook == "feature_delivery":
                         assets = root / "asset_manifest.json"
                         plan.write_text(plan.read_text() + "\n## Asset Baseline\n\n"
@@ -923,6 +926,8 @@ class PlanningCommandPath(unittest.TestCase):
                     command("worker_runtime_evidence.py", *collector, "--pending-closure", root / "runtime_closure.json")
                     accepted = json.loads(packet_path.read_text())
                     earlier, parent = parent, provider / ("reopened-" + parent_id + ".jsonl")
+                    with earlier.open("a") as stream:
+                        stream.write("{")
                     append(parent, "session_meta", id=parent_id, cwd=str(repository))
                     append(parent, "turn_context", turn_id=str(UUID(int=999)))
                     append(parent, "response_item", role="user", content=[{"type": "input_text", "text":
@@ -1020,8 +1025,11 @@ class PlanningCommandPath(unittest.TestCase):
                 append(parent, "event_msg", item={"type": "SubAgentActivity", "kind": "completed",
                        "agent_path": handle, "agent_thread_id": child_id})
                 inventory()
-                command("worker_runtime_evidence.py", *collector, "--worker-session", child,
-                        "--agent", "documenter", "--trace", trace)
+                previous_trace = trace.read_bytes()
+                collected = json.loads(command("worker_runtime_evidence.py", *collector, "--worker-session", child,
+                                               "--agent", "documenter", "--trace", trace))
+                self.assertEqual(trace.read_bytes(), previous_trace)
+                trace = Path(collected["trace"])
                 command("worker_runtime_evidence.py", *collector, "--pending-closure", pending_closure)
             item_entries_before_check = {path.name for path in item.iterdir()} if shared_layout else None
             command("finalize_work_record.py", *finalize, "--check-packet")
@@ -1124,7 +1132,11 @@ class PlanningCommandPath(unittest.TestCase):
                     receipt_link = re.search(r"\[Workflow state snapshot\]\(([^)]+)\)", record_text)[1]
                     self.assertTrue(Path(receipt_link).is_file())
                 self.assertEqual((saved.parent / "run_inputs.json").read_bytes(), (root / "run_inputs.json").read_bytes())
-                self.assertIn(str(root / "implementation_plan.md"), emitted)
+                finished = finalizer.published_shared_artifacts(terminal)
+                plan_link = finished.get(plan, plan)
+                self.assertIn(str(plan_link), emitted)
+                if shared_layout:
+                    self.assertEqual(plan_link.read_bytes(), (item / plan.name).read_bytes())
                 self.assertIn(str(root / "work_record.md"), emitted)
                 self.assertNotIn(str(saved), emitted)
                 if playbook == "feature_delivery":
@@ -1883,6 +1895,9 @@ class PlanningCommandPath(unittest.TestCase):
                     self.assertEqual(archive.parent, history_root)
                     self.assertEqual({path.name for path in item.iterdir()}, {"archive", "run", "implementation_plan.md"})
                     self.assertFalse((item / "implementation_plan.md").is_symlink())
+                    self.assertFalse(plan.exists())
+                    plan.write_text("New run plan")
+                    self.assertEqual(plan_link.read_bytes(), (item / plan.name).read_bytes())
                 for name, content in saved.items():
                     self.assertEqual((archive / name).read_bytes(), content)
                 for path, content in history.items():

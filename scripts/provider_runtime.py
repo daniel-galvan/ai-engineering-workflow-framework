@@ -490,13 +490,7 @@ def current_parent_session(source: Path | None = None) -> Path | None:
             if header.get("type") != "session_meta" or str(header["payload"].get("id", "")).lower() != identity.lower():
                 continue
             turn, started, latest = None, None, None
-            for line in stream:
-                try:
-                    row = json.loads(line)
-                except json.JSONDecodeError:
-                    if not line.endswith("\n"):
-                        break
-                    raise
+            for row in complete_jsonl_rows(stream):
                 if not isinstance(row, dict):
                     raise ValueError("provider_current_session_metadata_invalid")
                 if row.get("type") == "turn_context":
@@ -1158,13 +1152,7 @@ def parent_context_audit(source: Path, *, artifact_root: Path | None = None,
         related_run_probe_attempts = 0
         verified_related_run_status_probes = 0
         related_run_status_rows = None
-        for line in stream:
-            try:
-                row = json.loads(line)
-            except json.JSONDecodeError:
-                if not line.endswith("\n"):
-                    break  # The native provider may still be appending its last event.
-                raise
+        for row in complete_jsonl_rows(stream):
             if (terminal is not None and turn == expected_turn_id and row.get("type") in {"event_msg", "response_item"}
                     and timestamp(row["timestamp"]) > terminal):
                 continue
@@ -1765,6 +1753,19 @@ def targeted_thread_observation(raw: object, handle: str, thread_id: str, dispat
     return observation
 
 
+def complete_jsonl_rows(stream, *, malformed_error: str | None = None):
+    """Read complete events from a single fragment, tolerating an unfinished final row."""
+    for line in stream:
+        try:
+            yield json.loads(line)
+        except json.JSONDecodeError:
+            if not line.endswith("\n"):
+                break  # The provider may still be appending the last event.
+            if malformed_error:
+                raise ValueError(malformed_error) from None
+            raise
+
+
 def read_runtime_events(
     path: Path, parent_thread_id: str, started_at: str, identity_sessions: tuple[Path, ...] = (),
 ) -> dict:
@@ -1785,8 +1786,7 @@ def read_runtime_events(
                 header = json.loads(next(identity_stream))
                 if header.get("type") != "session_meta" or header.get("payload", {}).get("id") != parent_thread_id:
                     raise ValueError("provider_session_parent_mismatch")
-                for line in identity_stream:
-                    row = json.loads(line)
+                for row in complete_jsonl_rows(identity_stream, malformed_error="provider_session_event_invalid"):
                     if timestamp(row["timestamp"]) < started:
                         continue
                     item = row.get("payload", {}).get("item", {})
@@ -1806,20 +1806,14 @@ def read_runtime_events(
         observed_starts = {}
         observed_until = started
         active, intervals = {}, []
-        def current_run_lines():
+        def current_run_rows():
             for source in identity_sessions:
                 with source.open() as earlier:
                     next(earlier)
-                    yield from earlier
-            yield from stream
+                    yield from complete_jsonl_rows(earlier, malformed_error="provider_session_event_invalid")
+            yield from complete_jsonl_rows(stream, malformed_error="provider_session_event_invalid")
         seen = set()
-        for line in current_run_lines():
-            try:
-                row = json.loads(line)
-            except json.JSONDecodeError:
-                if not line.endswith("\n"):
-                    break  # The provider may still be appending the last event.
-                raise ValueError("provider_session_event_invalid") from None
+        for row in current_run_rows():
             if timestamp(row["timestamp"]) < started:
                 continue
             observed_until = max(observed_until, timestamp(row["timestamp"]))

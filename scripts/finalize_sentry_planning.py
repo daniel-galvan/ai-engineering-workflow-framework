@@ -22,11 +22,11 @@ except ModuleNotFoundError:
     from scripts.artifact_layout import item_root
 
 try:
-    from finalize_work_record import finalize, register_pending_delivery, _store_published_plan
+    from finalize_work_record import finalize, register_pending_delivery, _store_published_plan, snapshot_shared_deliverables
     from normalize_fix_design_result import normalize_artifact_root
     from work_record_format import render_compact, snapshot_bytes, snapshot_name
 except ModuleNotFoundError:
-    from scripts.finalize_work_record import finalize, register_pending_delivery, _store_published_plan
+    from scripts.finalize_work_record import finalize, register_pending_delivery, _store_published_plan, snapshot_shared_deliverables
     from scripts.normalize_fix_design_result import normalize_artifact_root
     from scripts.work_record_format import render_compact, snapshot_bytes, snapshot_name
 try:
@@ -1131,10 +1131,6 @@ def finalize_standard_sentry(
                 snapshot["published_plan_bundle_sha256"] = bundle
             else:
                 snapshot.pop("published_plan_bundle_sha256", None)
-        name = snapshot_name(snapshot)
-        candidates = {name: snapshot_bytes(snapshot), **candidates}
-        candidates["work_record.md"] = render_compact(snapshot).encode()
-        output_names += (name,)
         originals = {
             name: (artifact_root / name).read_bytes() if (artifact_root / name).is_file() else None
             for name in output_names
@@ -1145,6 +1141,17 @@ def finalize_standard_sentry(
                     (artifact_root / name).unlink(missing_ok=True)
                 else:
                     _replace_file(artifact_root / name, content)
+            snapshot_shared_deliverables(artifact_root, snapshot)
+            name = snapshot_name(snapshot)
+            snapshot_path = artifact_root / name
+            content = snapshot_bytes(snapshot)
+            if snapshot_path.is_symlink() or (snapshot_path.exists()
+                                               and (not snapshot_path.is_file() or snapshot_path.read_bytes() != content)):
+                raise ValueError("existing workflow-state snapshot is not an intact regular file")
+            if not snapshot_path.exists():
+                originals[name] = None
+                _replace_file(snapshot_path, content)
+            _replace_file(artifact_root / "work_record.md", render_compact(snapshot).encode())
             package_errors = prepared_package_errors(artifact_root)
             if package_errors:
                 raise ValueError(";".join(package_errors))

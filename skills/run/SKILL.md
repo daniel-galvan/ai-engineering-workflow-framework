@@ -163,8 +163,8 @@ do not start CI that runs a full suite without the user's specific request. Pass
    When the user explicitly requests the shared layout, pass `--shared-layout` on the first fresh run for a new
    item. Substitute the returned `artifact_root` for the flat item path
    in the commands below, playbook instructions, and worker assignments.
-   Handoffs link to the verified files in `artifact_root`. The publish-response command places finished engineering
-   deliverables at the item root as regular files. Keep all working files and validation receipts in `run/` and
+   Final handoffs link to immutable copies of finished deliverables. Publication places the same finished documents
+   at the item root as regular files. Keep all working files and validation receipts in `run/` and
    history in `archive/`. Use the active plan in `artifact_root` for approval and remediation re-entry.
    When an archived run has a `handoff_history*.md`, use that navigation view for its archived artifact links; the
    original handoff remains unchanged as a receipt and may contain paths to the active run.
@@ -671,6 +671,7 @@ to report-bearing comments; collect those under the TechOps playbook's evidence 
    `input_paths`. The Implementer assesses the unaccepted candidate, writes a new conformance manifest and applies
    approved changes only after the source-change guard. Reviewer and Tester independently check the resulting candidate.
    The first successful source-change guard for that run rechecks the approved checkout against the candidate.
+   Guard verification and candidate recovery read the same bound provider log fragments.
    Preparation pins the entire unstaged checkout diff without asserting who authored it. Staged or unverifiable
    changes block candidate recovery.
    For a rejected analytical or delivery worker result, including Implementer, Reviewer, and Tester, use one

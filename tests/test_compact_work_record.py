@@ -7,6 +7,7 @@ import shutil
 import tempfile
 import unittest
 from pathlib import Path
+from urllib.parse import unquote
 
 ROOT = Path(__file__).resolve().parents[1]
 from scripts import finalize_work_record as finalizer
@@ -55,10 +56,40 @@ class CompactWorkRecord(unittest.TestCase):
             self.assertEqual({path.name for path in item.iterdir()}, {"run", "archive", plan.name, delivered.name})
             self.assertEqual(personal.read_text(), "User plan")
             self.assertFalse(delivered.is_symlink())
-            archive = finalizer.published_plan_path(packet).parent.relative_to(item)
+            archive = finalizer.published_plan_path(packet).parent
             self.assertIn(f"]({archive}/asset_manifest.json#review)", delivered.read_text())
             self.assertIn(f"[work]: {archive}/notes.md", delivered.read_text())
             self.assertIn("](asset_manifest.json#review)", plan.read_text())
+
+    def test_shared_plan_handoff_links_to_the_exact_delivered_copy_after_rollover(self):
+        from scripts.prepare_run import _archive_existing_run
+
+        with tempfile.TemporaryDirectory(prefix="shared plan ") as directory:
+            item = (Path(directory) / ".thoughts" / "ITEM-1").resolve()
+            root = item / "run"
+            root.mkdir(parents=True)
+            packet = self.packet(root, "techops_issue_remediation")
+            packet["identity"].update({"State": "ready_for_implementation", "Workflow outcome": "completed"})
+            packet["handoff_root_paths"] = "artifact_root"
+            plan = root / "implementation_plan.md"
+            plan.write_text("First run plan\n")
+            packet["handoff"]["implementation_plan"] = f"created at [Plan]({plan})"
+            (root / "role_bindings.json").write_text(json.dumps({"run_id": "ITEM-1-first"}))
+            finalizer._snapshot_published_plan(packet, root)
+            finalizer.snapshot_shared_deliverables(root, packet)
+            snapshot = finalizer.published_shared_artifacts(packet)[plan]
+            handoff = finalizer.render_handoff(packet)
+            self.assertIn(f"created at [Plan](<{snapshot}>)", handoff)
+            packet["handoff"]["implementation_plan"] = "created at [Plan](./implementation_plan.md)"
+            self.assertEqual(finalizer.render_handoff(packet), handoff)
+            finalizer.publish_shared_deliverables(root, packet)
+            self.assertEqual(snapshot.read_bytes(), (item / plan.name).read_bytes())
+            _archive_existing_run(root, False, fresh_start=True)
+            plan.write_text("Second run plan\n")
+            self.assertEqual(snapshot.read_text(), "First run plan\n")
+            self.assertEqual(finalizer.render_handoff(packet), handoff)
+            with self.assertRaisesRegex(ValueError, "shared_deliverable_source_changed"):
+                finalizer.publish_shared_deliverables(root, packet)
 
     def test_shared_final_reports_keep_linked_evidence_after_run_changes(self):
         from scripts.prepare_run import _archive_existing_run
@@ -81,8 +112,15 @@ class CompactWorkRecord(unittest.TestCase):
                     f"[Absolute](<{evidence}#finding>)\n\n{example}\n"
                     f"[Relative](\nevidence.txt#finding)\n[User notes](<{outside}>)\n")
                 (root / "role_bindings.json").write_text(json.dumps({"run_id": "ITEM-1-first"}))
+                packet["handoff_root_paths"] = "artifact_root"
+                finalizer.snapshot_shared_deliverables(root, packet)
+                saved = finalizer.published_shared_artifacts(packet)[root / deliverable]
+                handoff = finalizer.render_handoff(packet)
+                self.assertIn(f"]({saved})", handoff)
+                self.assertFalse((item / deliverable).exists())
                 finalizer.publish_shared_deliverables(root, packet)
                 document = (item / deliverable).read_text()
+                self.assertEqual(saved.read_text(), document)
                 targets = re.findall(r"\[(?:Absolute|Relative)\]\(\s*<?([^>\s]+)#finding", document)
                 self.assertEqual(len(targets), 2)
                 self.assertIn(example, document)
@@ -91,8 +129,39 @@ class CompactWorkRecord(unittest.TestCase):
                 _archive_existing_run(root, False, fresh_start=True)
                 self.assertFalse(evidence.exists())
                 evidence.write_text("New run evidence")
+                (root / deliverable).write_text("New run report")
+                self.assertEqual(saved.read_text(), document)
                 for target in targets:
                     self.assertEqual((item / target).read_text(), "Prior evidence")
+
+    def test_published_documents_link_to_each_others_finished_copies(self):
+        from scripts.prepare_run import _archive_existing_run
+
+        with tempfile.TemporaryDirectory(prefix="shared report ") as directory:
+            item = Path(directory).resolve() / ".thoughts" / "ITEM-1"
+            root = item / "run"
+            root.mkdir(parents=True)
+            packet = self.packet(root)
+            packet["identity"].update({"Workflow outcome": "completed", "State": "awaiting_input"})
+            report = root / "specification_assessment.md"
+            brief = root / "clarification_brief.md"
+            packet["handoff"]["artifacts"].extend([report.name, brief.name])
+            report.write_text(f"[Clarification]({brief.name}#decision)\n")
+            brief.write_text(f"[Assessment](<{report}>)\n[Evidence](evidence.md)\n")
+            (root / "evidence.md").write_text("Reviewed evidence\n")
+            (root / "role_bindings.json").write_text(json.dumps({"run_id": "ITEM-1-first"}))
+            finalizer.snapshot_shared_deliverables(root, packet)
+            saved = finalizer.published_shared_artifacts(packet)
+            finalizer.publish_shared_deliverables(root, packet)
+            _archive_existing_run(root, False, fresh_start=True)
+
+            def destination(document, label):
+                target = re.search(rf"\[{label}\]\(<?([^)#>]+)", document.read_text())[1]
+                return Path(unquote(target))
+
+            self.assertEqual(destination(item / report.name, "Clarification"), saved[brief])
+            self.assertEqual(destination(saved[brief], "Assessment"), saved[report])
+            self.assertEqual(destination(saved[brief], "Evidence").read_text(), "Reviewed evidence\n")
 
     def test_candidate_requires_the_actual_artifact_path(self):
         from scripts.validation.references import current_artifact_errors

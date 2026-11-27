@@ -718,7 +718,7 @@ class CandidateRecoveryTest(unittest.TestCase):
                       "dispatch_file_sha256": hashlib.sha256(review_dispatch).hexdigest()},
         }
         implement_path = root / "implement.trace.json"
-        review_path = root / "review.trace.json"
+        review_path = root / "review-proof.capture"
         implement_audit = {"Worker": "implement", "Provider handle": "/root/implement",
                            "Provider status": "completed", "Thread ID": "worker",
                            "Last dispatch at": implement_time, "Trace path": str(implement_path)}
@@ -750,7 +750,7 @@ class CandidateRecoveryTest(unittest.TestCase):
             "finalization_packet.json": json.dumps(original_packet).encode(),
             "activation_receipts.json": json.dumps(receipts).encode(),
             "implement.trace.json": json.dumps(implement_trace).encode(),
-            "review.trace.json": json.dumps(review_trace).encode(),
+            "review-proof.capture": json.dumps(review_trace).encode(),
             implement_dispatch_path.name: implement_dispatch,
             review_dispatch_path.name: review_dispatch,
         }
@@ -762,7 +762,7 @@ class CandidateRecoveryTest(unittest.TestCase):
             json.dumps({"run_id": run_id, "files": manifest_rows}))
         candidate = {
             "prior_run_id": run_id, "status": "unaccepted",
-            "trace_sha256": hashlib.sha256(archived_files["review.trace.json"]).hexdigest(),
+            "trace_sha256": hashlib.sha256(archived_files["review-proof.capture"]).hexdigest(),
             "baseline_revision": subprocess.check_output(
                 ["git", "-C", str(repository), "rev-parse", "HEAD"], text=True).strip(),
             "files": hashes, "source_already_present": True,
@@ -1061,11 +1061,28 @@ class CandidateRecoveryTest(unittest.TestCase):
         def write_parent(*events):
             parent.write_text("".join(json.dumps(row) + "\n" for row in [
                 {"type": "session_meta", "payload": {"id": "parent"}}, *events]))
+        bindings = {"parent_context": {"provider_session": str(parent), "parent_thread_id": "parent"},
+                    "runtime_evidence": {"run_started_at": "2026-01-01T00:00:00Z"}}
         def check():
-            return verify_edit_authorization(parent, "parent", self.session, "worker", "2026-01-01T00:00:00Z",
-                                             guard, packet, "/root/worker", self.repo, ["tracked.txt", "new.txt"])
+            return verify_edit_authorization(bindings, self.session, "worker", guard, packet,
+                                             "/root/worker", self.repo, ["tracked.txt", "new.txt"])
         write_parent(action)
         self.assertIsNone(check())
+        earlier = self.root / "earlier-parent.jsonl"
+        earlier.write_bytes(parent.read_bytes())
+        write_parent()
+        with self.assertRaisesRegex(ValueError, "candidate_source_guard_missing"):
+            check()
+        bindings["runtime_evidence"]["identity_sessions"] = [str(earlier)]
+        self.assertIsNone(check())
+        denied = json.loads(json.dumps(action))
+        denied["timestamp"] = "2026-01-01T00:00:01.5Z"
+        denied["payload"]["item"]["exit_code"] = 2
+        write_parent(denied)
+        with self.assertRaisesRegex(ValueError, "candidate_source_guard_missing"):
+            check()
+        del bindings["runtime_evidence"]["identity_sessions"]
+        write_parent(action)
         for path in (parent, self.session):
             with path.open("a") as stream:
                 stream.write("{")
@@ -1111,7 +1128,7 @@ class CandidateRecoveryTest(unittest.TestCase):
         trace = {"run_id": "run", "worker": "implementer", "thread_id": "child",
                  "spawn": {"provider_handle": "/root/worker"}, "trace_retrieval": str(self.session),
                  "audit": {"status": "rejected", "errors": [error, "worker_fan_in_rejected"]}}
-        (root / "trace_worker.json").write_text(json.dumps(trace))
+        (root / "implementer-proof.capture").write_text(json.dumps(trace))
         (root / "implementation_conformance.json").write_text(json.dumps({"files": [{"path": "tracked.txt"}]}))
         (root / "role_bindings.json").write_text(json.dumps({"execution_repository": str(self.repo),
             "parent_context": {"provider_session": str(self.session), "parent_thread_id": "parent"},
@@ -1151,7 +1168,7 @@ class CandidateRecoveryTest(unittest.TestCase):
             (worktree / "tracked.txt").write_bytes(candidate_data)
             trace["last_dispatch_at"] = "dispatch"
             trace["audit"]["errors"] = [error, "worker_fan_in_rejected", "forbidden_context_reference:archived_artifact"]
-            trace_path = root / "trace_worker.json"
+            trace_path = root / "implementer-proof.capture"
             trace_path.write_text(json.dumps(trace))
             receipt = {"trace": str(trace_path), "run_id": "run", "sha256": hashlib.sha256(trace_path.read_bytes()).hexdigest(),
                        "Provider handle": "/root/worker", "Last dispatch at": "dispatch"}

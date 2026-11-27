@@ -159,7 +159,7 @@ def _artifact_handoff_linked(artifact: Path, handoff_targets: set[Path], compani
 
 def feature_asset_record_errors(
     text: str, path: Path, identity: dict[str, str], finalization: dict[str, str],
-    companions: dict[Path, Path],
+    companions: dict[Path, Path], finished: dict[Path, Path] | None = None,
 ) -> list[str]:
     playbook_name = Path(identity.get("Playbook / version", "").split(" / ", 1)[0]).stem
     if (
@@ -219,6 +219,7 @@ def feature_asset_record_errors(
         if line.startswith("- ")
         and (target := _artifact_path(line[2:], path)) is not None
     }
+    handoff_targets.update(source for source, archived in (finished or {}).items() if archived in handoff_targets)
     if not _artifact_handoff_linked(manifest_path.resolve(), handoff_targets, companions):
         errors.append("Feature Delivery Final Handoff must link asset_manifest.json")
     selection = markdown_table(text, "# Playbook Selection")
@@ -300,12 +301,13 @@ def _validate_work_record(path: Path, require_terminal: bool = False, *, allow_u
         )
     text = path.read_text()
     try:
-        from work_record_format import expand_work_record_with_snapshot, published_plan_artifacts
+        from work_record_format import expand_work_record_with_snapshot, published_plan_artifacts, published_shared_artifacts
     except ModuleNotFoundError:
-        from scripts.work_record_format import expand_work_record_with_snapshot, published_plan_artifacts
+        from scripts.work_record_format import expand_work_record_with_snapshot, published_plan_artifacts, published_shared_artifacts
     try:
         text, snapshot = expand_work_record_with_snapshot(text, path.parent)
         companions = published_plan_artifacts(snapshot)[1] if snapshot else {}
+        finished = published_shared_artifacts(snapshot, verify_sources=True) if snapshot else {}
     except (OSError, ValueError, KeyError, TypeError) as error:
         fail(f"{path}: invalid workflow-state snapshot: {error}")
         return ""
@@ -490,7 +492,7 @@ def _validate_work_record(path: Path, require_terminal: bool = False, *, allow_u
                 f"{path}: Active related run None requires a timestamped provider-task and sibling-root check; "
                 "otherwise record Unknown; detection unavailable"
             )
-    for error in feature_asset_record_errors(text, path, identity, finalization, companions):
+    for error in feature_asset_record_errors(text, path, identity, finalization, companions, finished):
         fail(error)
     review_root = Path(finalization.get("Durable artifact root") or path.parent).resolve()
     registered_review_paths = {
@@ -1046,6 +1048,7 @@ def _validate_work_record(path: Path, require_terminal: bool = False, *, allow_u
                     handoff_artifacts.add(target)
         if not artifact_count:
             fail(f"{path}: Final Handoff must link at least one artifact")
+    handoff_artifacts.update(source for source, archived in finished.items() if archived in handoff_artifacts)
     if playbook_name == "feature_delivery":
         required_artifacts = [{
             "awaiting_input": "clarification_brief.md",

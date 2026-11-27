@@ -9,6 +9,11 @@ import tempfile
 from datetime import datetime
 from pathlib import Path
 
+try:
+    from provider_runtime import complete_jsonl_rows
+except ModuleNotFoundError:
+    from scripts.provider_runtime import complete_jsonl_rows
+
 
 def _candidate_timestamp(value):
     result = datetime.fromisoformat(value.replace("Z", "+00:00"))
@@ -22,23 +27,20 @@ def _candidate_session_rows(path: Path, identity: str):
         header = json.loads(next(stream, ""))
         if header.get("type") != "session_meta" or header.get("payload", {}).get("id") != identity:
             raise ValueError("candidate_session_identity_mismatch")
-        for line in stream:
-            try:
-                yield json.loads(line)
-            except json.JSONDecodeError:
-                if line.endswith("\n"):
-                    raise
-                break  # The provider may still be appending the last event.
+        yield from complete_jsonl_rows(stream)
 
 
 def source_guard_observations(parent_session: Path, parent_id: str, started_at: str,
-                              guard: Path, packet: Path, handle: str | None = None) -> list[tuple[datetime, bool]]:
+                              guard: Path, packet: Path, handle: str | None = None, *,
+                              identity_sessions: tuple[Path, ...] = ()) -> list[tuple[datetime, bool]]:
     """Read native results for the run's exact source-change guard."""
     try:
         guard, packet = guard.resolve(), packet.resolve()
         start = _candidate_timestamp(started_at)
         observations = []
-        for row in _candidate_session_rows(parent_session, parent_id):
+        rows = (row for session in (*identity_sessions, parent_session)
+                for row in _candidate_session_rows(session, parent_id))
+        for row in rows:
             payload = row.get("payload", {})
             item = payload.get("item", {})
             if row.get("type") != "event_msg" or payload.get("type") != "item_completed" or item.get("type") != "CommandExecution":
@@ -80,13 +82,16 @@ def source_guard_observations(parent_session: Path, parent_id: str, started_at: 
         raise ValueError("candidate_authorization_evidence_unavailable") from error
 
 
-def verify_edit_authorization(parent_session: Path, parent_id: str, worker_session: Path, worker_id: str,
-                              started_at: str, guard: Path, packet: Path, handle: str,
-                              repository: Path, paths: list[str]) -> None:
-    """Require a successful native source guard before each recorded candidate edit."""
+def verify_edit_authorization(bindings: dict, worker_session: Path, worker_id: str,
+                              guard: Path, packet: Path, handle: str, repository: Path, paths: list[str]) -> None:
+    """Require a successful source guard from the bound native logs before each candidate edit."""
     try:
+        parent = bindings["parent_context"]
+        runtime = bindings["runtime_evidence"]
+        started_at = runtime["run_started_at"]
         start = _candidate_timestamp(started_at)
-        observations = source_guard_observations(parent_session, parent_id, started_at, guard, packet, handle)
+        observations = source_guard_observations(Path(parent["provider_session"]), parent["parent_thread_id"],
+            started_at, guard, packet, handle, identity_sessions=tuple(map(Path, runtime.get("identity_sessions", []))))
         edits = []
         expected = {str(repository.resolve() / path) for path in paths}
         for row in _candidate_session_rows(worker_session, worker_id):
@@ -99,7 +104,7 @@ def verify_edit_authorization(parent_session: Path, parent_id: str, worker_sessi
             raise ValueError("candidate_edit_timing_invalid")
         for edit in edits:
             preceding = [entry for entry in observations if entry[0] < edit]
-            if not preceding or not max(preceding, key=lambda entry: entry[0])[1]:
+            if not preceding or not max(preceding, key=lambda entry: (entry[0], not entry[1]))[1]:
                 raise ValueError("candidate_source_guard_missing")
     except (OSError, json.JSONDecodeError, StopIteration, KeyError, TypeError, AttributeError) as error:
         raise ValueError("candidate_authorization_evidence_unavailable") from error

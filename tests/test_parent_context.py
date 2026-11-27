@@ -19,6 +19,7 @@ from scripts.prepare_run import _archive_existing_run, prepare_run
 from scripts.provider_runtime import (
     parent_context_audit,
     prior_run_status_thread_ids,
+    read_runtime_events,
     related_run_status_projection_source,
     scoped_prior_run_status_thread_ids,
     stale_run_status_errors,
@@ -65,6 +66,20 @@ class ParentContext(unittest.TestCase):
     def audit(self, **kwargs):
         self.source.write_text("".join(json.dumps(row) + "\n" for row in self.rows))
         return parent_context_audit(self.source, **kwargs)
+
+    def test_runtime_log_fragments_allow_unfinished_tails_and_reject_complete_corruption(self):
+        earlier = self.root / "earlier.jsonl"
+        stamp = "2026-10-01T00:00:03Z"
+        rows = "".join(json.dumps(row) + "\n" for row in self.rows)
+        earlier.write_text(rows + "{")
+        current_event = {"timestamp": stamp, "type": "event_msg", "payload": {}}
+        self.source.write_text(rows + json.dumps(current_event) + "\n{")
+        events = read_runtime_events(self.source, PARENT, "2026-10-01T00:00:00Z", (earlier,))
+        self.assertEqual(events["timing"]["observed_until"], "2026-10-01T00:00:03+00:00")
+        with earlier.open("a") as stream:
+            stream.write("\n")
+        with self.assertRaisesRegex(ValueError, "provider_session_event_invalid"):
+            read_runtime_events(self.source, PARENT, "2026-10-01T00:00:00Z", (earlier,))
 
     def test_terminal_boundary_does_not_import_later_handoff_operations(self):
         self.rows.append(self.call("exec_command", cmd="printf '<oai-mem-citation>'"))

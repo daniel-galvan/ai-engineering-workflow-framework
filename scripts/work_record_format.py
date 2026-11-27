@@ -18,8 +18,10 @@ except ModuleNotFoundError:
     from scripts.workflow_policy import NO_ACTIVE_HANDLES
 try:
     from asset_manifest import ASSET_MANIFEST_FILENAME
+    from specification_assessment import REPORT_NAME
 except ModuleNotFoundError:
     from scripts.asset_manifest import ASSET_MANIFEST_FILENAME
+    from scripts.specification_assessment import REPORT_NAME
 
 
 try:
@@ -275,6 +277,51 @@ def render_compact(packet: dict[str, object]) -> str:
     return "\n\n".join(result) + "\n"
 
 
+SHARED_DELIVERABLES = {
+    "ready_for_implementation": ("implementation_plan.md", REPORT_NAME),
+    "awaiting_input": ("clarification_brief.md", REPORT_NAME),
+    "completed": ("spike_report.md", REPORT_NAME),
+}
+
+
+def shared_publication_root(root: Path) -> Path:
+    return archive_root(root) / "_published_files"
+
+
+def published_shared_artifacts(packet: dict, *, verify_sources: bool = False) -> dict[Path, Path]:
+    """Resolve and verify the immutable files linked from a shared terminal handoff."""
+    if "published_deliverables" not in packet:
+        return {}
+    publication = packet["published_deliverables"]
+    if (not isinstance(publication, dict) or set(publication) != {"bundle", "files"}
+            or not isinstance(publication["bundle"], str) or not re.fullmatch(r"[0-9a-f]{64}", publication["bundle"])
+            or not isinstance(publication["files"], dict) or not publication["files"]):
+        raise ValueError("shared_deliverable_snapshot_invalid")
+    records = publication["files"]
+    root = Path(str(packet["finalization"]["Durable artifact root"])).resolve()
+    allowed = SHARED_DELIVERABLES.get(packet["identity"]["State"], ())
+    item = item_root(root)
+    if item == root or packet["identity"]["Workflow outcome"] != "completed" or not records.keys() <= set(allowed):
+        raise ValueError("shared_deliverable_snapshot_invalid")
+    artifacts = {}
+    for name, receipt in records.items():
+        error = "shared_deliverable_snapshot_invalid:" + name
+        if (not isinstance(receipt, dict) or set(receipt) != {"sha256", "source_sha256"}
+                or not all(isinstance(value, str) and re.fullmatch(r"[0-9a-f]{64}", value)
+                           for value in receipt.values())):
+            raise ValueError(error)
+        archived = shared_publication_root(root) / f"handoff-{publication['bundle']}" / name
+        if (any((item / part).is_symlink() for part in (archived.relative_to(item), *archived.relative_to(item).parents))
+                or not archived.is_file() or hashlib.sha256(archived.read_bytes()).hexdigest() != receipt["sha256"]):
+            raise ValueError(error)
+        source = root / name
+        if verify_sources and (source.is_symlink() or not source.is_file()
+                               or hashlib.sha256(source.read_bytes()).hexdigest() != receipt["source_sha256"]):
+            raise ValueError("shared_deliverable_source_changed:" + name)
+        artifacts[source] = archived
+    return artifacts
+
+
 def published_plan_artifacts(packet: dict[str, object]) -> tuple[Path | None, dict[Path, Path]]:
     """Return the verified plan and active-to-published handoff paths for its companions."""
     digest = packet.get("published_plan_sha256")
@@ -327,19 +374,26 @@ def render_handoff(packet: dict[str, object]) -> str:
     handoff = packet["handoff"]
     root = Path(str(packet["finalization"]["Durable artifact root"])).resolve()
     published, companions = published_plan_artifacts(packet)
+    finished = published_shared_artifacts(packet)
     mode = packet.get("handoff_root_paths")
     legacy_aliases = mode is True
     active = legacy_aliases or mode == "artifact_root"
     plan = str(handoff["implementation_plan"])
     reference = re.fullmatch(r"((?:/.*?/)?implementation_plan\.md)(\s.*)?", plan)
     if active and reference:
-        plan = _artifact_link(reference[1], root, legacy_aliases=legacy_aliases) + (reference[2] or "")
+        plan = _artifact_link(reference[1], root, finished, legacy_aliases=legacy_aliases) + (reference[2] or "")
     elif active:
         markdown = re.fullmatch(r"(\[[^\]]+\])\(<?([^)>]+)>?\)", plan)
         if markdown:
-            plan = _artifact_link(plan, root, legacy_aliases=legacy_aliases)
+            plan = _artifact_link(plan, root, finished, legacy_aliases=legacy_aliases)
         elif legacy_aliases:
             plan = plan.replace(str(root / "implementation_plan.md"), str(item_root(root) / "implementation_plan.md"))
+        elif stable_plan := finished.get(root / "implementation_plan.md"):
+            source = re.escape(str(root / "implementation_plan.md"))
+            destination = f"<{stable_plan}>" if " " in str(stable_plan) else str(stable_plan)
+            target = rf"(?:{source}|(?:\./)?implementation_plan\.md)"
+            plan = re.sub(r"\]\(<?" + target + r">?\)", lambda _: f"]({destination})", plan)
+            plan = re.sub(source + r"(?![\w./-])", lambda _: str(stable_plan), plan)
     elif reference:
         original = Path(reference[1])
         original = (original if original.is_absolute() else root / original).resolve()
@@ -390,7 +444,7 @@ def render_handoff(packet: dict[str, object]) -> str:
     recorded = ([str(root / "work_record.md")]
                 if active and (packet.get("runtime_receipt") or (root / "work_record.md").is_file()) else [])
     for item in recorded + handoff["artifacts"]:
-        link = _artifact_link(item, root, None if active else companions, legacy_aliases=legacy_aliases)
+        link = _artifact_link(item, root, finished if active else companions, legacy_aliases=legacy_aliases)
         destination = link.rsplit("](", 1)[1][:-1].strip("<>")
         if not active and published and Path(destination) == root / "implementation_plan.md":
             link = _artifact_link(str(published), root)

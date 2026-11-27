@@ -730,6 +730,24 @@ def _prepare_run_inputs(
     return write_manifest(destination, source), destination
 
 
+def _recovery_traces(root: Path, run_id: str):
+    """Find current-run trace candidates using their identity, independent of the file name."""
+    for path in root.iterdir():
+        if path.is_symlink() or not path.is_file():
+            continue
+        try:
+            with path.open("rb") as stream:
+                head = stream.read(4096)
+                if not head.lstrip().startswith(b"{"):
+                    continue
+                trace = json.loads(head + stream.read())
+        except (OSError, ValueError):
+            continue
+        if (isinstance(trace, dict) and trace.get("run_id") == run_id and isinstance(trace.get("spawn"), dict)
+                and isinstance(trace.get("audit"), dict)):
+            yield path, trace
+
+
 def _unique_recovery_trace(matches: list[tuple[Path, dict]], *, preferred: Path | None = None) -> tuple[Path, dict] | None:
     """Identify one result even if a refreshed observation saved a second capture."""
     if not matches:
@@ -772,14 +790,8 @@ def _verify_rejected_delivery_candidate(artifact_root: Path, prior: dict, failur
         from scripts.recovery_candidate import replay_candidate, verify_candidate, verify_checkout_snapshot, verify_edit_authorization
     run_id = prior["identity"]["Run ID"]
     matches = []
-    for path in artifact_root.glob("trace*.json"):
-        if path.is_symlink() or not path.is_file():
-            continue
-        try:
-            trace = json.loads(path.read_text())
-        except (OSError, ValueError):
-            continue
-        if trace.get("run_id") == run_id and trace.get("worker") == "implementer" and trace.get("audit", {}).get("status") == "rejected":
+    for path, trace in _recovery_traces(artifact_root, run_id):
+        if trace.get("worker") == "implementer" and trace["audit"].get("status") == "rejected":
             matches.append((path, trace))
     receipt = ledger.get("rejected_results", {}).get("implementer", {})
     preferred = Path(receipt["trace"]).resolve() if receipt.get("trace") else None
@@ -820,9 +832,7 @@ def _verify_rejected_delivery_candidate(artifact_root: Path, prior: dict, failur
                 or (not source_already_present and _git(source_checkout, "-c", "core.fsmonitor=false", "status", "--porcelain") != "")):
             raise ValueError("candidate_recovery_source_checkout_invalid")
     session = Path(trace["trace_retrieval"])
-    parent = bindings["parent_context"]
-    verify_edit_authorization(Path(parent["provider_session"]), parent["parent_thread_id"], session, thread,
-        bindings["runtime_evidence"]["run_started_at"], Path(bindings["worker_runtime_guard"]),
+    verify_edit_authorization(bindings, session, thread, Path(bindings["worker_runtime_guard"]),
         artifact_root / "finalization_packet.json", handle, repository, files)
     if source_already_present:
         if not advanced_source:
@@ -955,7 +965,7 @@ def _recover_candidate_archive(artifact_root: Path, prior: dict, source_checkout
             raise ValueError("candidate_recovery_archive_evidence_invalid")
         return data
     trace_names = [row["path"] for row in manifest["files"] if isinstance(row.get("path"), str)
-                   and Path(row["path"]).name == row["path"] and row["path"].endswith(".json")
+                   and Path(row["path"]).name == row["path"]
                    and row.get("sha256") == candidate["trace_sha256"]]
     if not trace_names:
         raise ValueError("candidate_recovery_archive_evidence_invalid")
@@ -1064,8 +1074,7 @@ def _recover_candidate_archive(artifact_root: Path, prior: dict, source_checkout
             raise ValueError("candidate_recovery_archive_evidence_invalid")
         implement_path = Path(implement_trace_path).resolve()
         implement_rows = [row for row in manifest["files"] if row.get("path") == implement_path.name
-                          and Path(str(row.get("path", ""))).name == row.get("path")
-                          and str(row.get("path", "")).endswith(".json")]
+                          and Path(str(row.get("path", ""))).name == row.get("path")]
         if (len(implement_results) != 1 or len(implement_audits) != 1
                 or implement_path.parent != artifact_root.resolve() or len(implement_rows) != 1):
             raise ValueError("candidate_recovery_archive_evidence_invalid")
@@ -1092,7 +1101,6 @@ def _recover_candidate_archive(artifact_root: Path, prior: dict, source_checkout
             or common == "Unknown" or common != _git(source_checkout, "rev-parse", "--path-format=absolute", "--git-common-dir")):
         raise ValueError("candidate_recovery_archive_evidence_invalid")
     session = Path(trace["trace_retrieval"])
-    parent = original["parent_context"]
     snapshot_run_id = candidate.get("snapshot_run_id", run_id)
     if not isinstance(snapshot_run_id, str) or not snapshot_run_id or Path(snapshot_run_id).name != snapshot_run_id:
         raise ValueError("candidate_recovery_snapshot_invalid")
@@ -1202,16 +1210,14 @@ def _recover_candidate_archive(artifact_root: Path, prior: dict, source_checkout
                                                          visited=visited | {run_id}, check_checkout=False)
         contents, touched = replay_followup_candidate(source_checkout, session, trace["thread_id"],
                                                        original_candidate["_contents"])
-        verify_edit_authorization(Path(parent["provider_session"]), parent["parent_thread_id"], session, trace["thread_id"],
-            original["runtime_evidence"]["run_started_at"], Path(dispatch["worker_contract"]["before_source_change_guard"]),
+        verify_edit_authorization(original, session, trace["thread_id"], Path(dispatch["worker_contract"]["before_source_change_guard"]),
             artifact_root / "finalization_packet.json", trace["spawn"]["provider_handle"], source_checkout, touched)
         if set(contents) != set(files):
             raise ValueError("candidate_recovery_snapshot_invalid")
         if check_checkout:
             verify_checkout_snapshot(source_checkout, revision, files)
     elif not reviewed_checkout_candidate:
-        verify_edit_authorization(Path(parent["provider_session"]), parent["parent_thread_id"], session, trace["thread_id"],
-            original["runtime_evidence"]["run_started_at"], Path(original["worker_runtime_guard"]),
+        verify_edit_authorization(original, session, trace["thread_id"], Path(original["worker_runtime_guard"]),
             artifact_root / "finalization_packet.json", trace["spawn"]["provider_handle"], repository, list(files))
     if base is None and candidate.get("source_already_present") is True:
         if reviewed_checkout_candidate:
@@ -1261,11 +1267,12 @@ def _recover_accepted_candidate(artifact_root: Path, prior: dict, source_checkou
     original = _recover_preserved_candidate(artifact_root, prior, source_checkout, candidate_override=candidate)
     repair = prior.get("activation_repairs", {}).get("implementer", {})
     digest = repair.get("Rejected trace SHA256")
-    paths = [path for path in artifact_root.glob("trace*.json")
-             if path.is_file() and not path.is_symlink() and hashlib.sha256(path.read_bytes()).hexdigest() == digest]
-    if not paths or repair.get("Attempt") != 1:
+    traces = _recovery_traces(artifact_root, prior["identity"]["Run ID"])
+    matched = min(((path, trace) for path, trace in traces if hashlib.sha256(path.read_bytes()).hexdigest() == digest),
+                  key=lambda entry: entry[0], default=None)
+    if matched is None or repair.get("Attempt") != 1:
         raise ValueError("candidate_followup_trace_unverified")
-    trace = json.loads(min(paths).read_text())
+    _, trace = matched
     content = _verified_dispatch_content(trace)
     accepted_audit = next(row for row in prior["runtime_audits"] if row.get("Worker") == "implement")
     accepted_trace = json.loads(Path(accepted_audit["Trace path"]).read_text())
@@ -1281,9 +1288,7 @@ def _recover_accepted_candidate(artifact_root: Path, prior: dict, source_checkou
         raise ValueError("candidate_followup_binding_invalid")
     session = Path(trace["trace_retrieval"])
     contents, touched = replay_followup_candidate(source_checkout, session, trace["thread_id"], original["_contents"])
-    parent = bindings["parent_context"]
-    verify_edit_authorization(Path(parent["provider_session"]), parent["parent_thread_id"], session, trace["thread_id"],
-        bindings["runtime_evidence"]["run_started_at"], Path(dispatch["worker_contract"]["before_source_change_guard"]),
+    verify_edit_authorization(bindings, session, trace["thread_id"], Path(dispatch["worker_contract"]["before_source_change_guard"]),
         artifact_root / "finalization_packet.json", trace["spawn"]["provider_handle"], source_checkout, touched)
     hashes = {name: hashlib.sha256(data).hexdigest() for name, data in contents.items()}
     verify_checkout_snapshot(source_checkout, candidate["baseline_revision"], hashes)
@@ -1320,9 +1325,7 @@ def _recover_current_accepted_candidate(artifact_root: Path, prior: dict, source
         verify_checkout_snapshot(source_checkout, candidate["baseline_revision"], original["files"])
         return original
     bindings = json.loads((artifact_root / "role_bindings.json").read_text())
-    parent = bindings["parent_context"]
-    verify_edit_authorization(Path(parent["provider_session"]), parent["parent_thread_id"], session, trace["thread_id"],
-        bindings["runtime_evidence"]["run_started_at"], Path(dispatch["worker_contract"]["before_source_change_guard"]),
+    verify_edit_authorization(bindings, session, trace["thread_id"], Path(dispatch["worker_contract"]["before_source_change_guard"]),
         artifact_root / "finalization_packet.json", trace["spawn"]["provider_handle"], source_checkout, touched)
     hashes = {name: hashlib.sha256(data).hexdigest() for name, data in contents.items()}
     verify_checkout_snapshot(source_checkout, candidate["baseline_revision"], hashes)
@@ -1625,12 +1628,9 @@ def _recover_terminal_unmerged_review(artifact_root: Path, prior: dict, closure:
             raise ValueError("remediation_recovery_evidence_unverified")
         matches = []
         review_trace_found = False
-        for path in artifact_root.glob("trace*.json"):
-            if path.is_symlink() or not path.is_file():
-                continue
-            trace = json.loads(path.read_text())
-            handle = trace.get("spawn", {}).get("provider_handle")
-            if trace.get("run_id") != prior["identity"]["Run ID"] or trace.get("worker") not in {"review", "reviewer"}:
+        for path, trace in _recovery_traces(artifact_root, prior["identity"]["Run ID"]):
+            handle = trace["spawn"].get("provider_handle")
+            if trace.get("worker") not in {"review", "reviewer"}:
                 continue
             review_trace_found = True
             if (trace.get("audit", {}).get("status") == "passed"
@@ -2042,11 +2042,8 @@ def _recover_rejected_correction(artifact_root: Path, prior: dict, closure: dict
     ledger = json.loads((artifact_root / "runtime_dispatches.json").read_text())
     receipt = ledger["rejected_results"]["implementer"]
     matches = []
-    for path in artifact_root.glob("trace*.json"):
-        if path.is_symlink() or not path.is_file():
-            continue
+    for path, trace in _recovery_traces(artifact_root, prior["identity"]["Run ID"]):
         try:
-            trace = json.loads(path.read_text())
             if _corrected_rejection_errors(prior, failure, ledger, closure, trace, receipt["sha256"]):
                 matches.append((path, trace))
         except (OSError, ValueError, KeyError, TypeError):
@@ -2064,9 +2061,7 @@ def _recover_rejected_correction(artifact_root: Path, prior: dict, closure: dict
         raise ValueError("candidate_followup_binding_invalid")
     session = Path(trace["trace_retrieval"])
     contents, touched = replay_followup_candidate(source_checkout, session, trace["thread_id"], original["_contents"])
-    parent = bindings["parent_context"]
-    verify_edit_authorization(Path(parent["provider_session"]), parent["parent_thread_id"], session, trace["thread_id"],
-        bindings["runtime_evidence"]["run_started_at"], Path(dispatch["worker_contract"]["before_source_change_guard"]),
+    verify_edit_authorization(bindings, session, trace["thread_id"], Path(dispatch["worker_contract"]["before_source_change_guard"]),
         artifact_root / "finalization_packet.json", trace["spawn"]["provider_handle"], source_checkout, touched)
     hashes = {name: hashlib.sha256(data).hexdigest() for name, data in contents.items()}
     verify_checkout_snapshot(source_checkout, candidate["baseline_revision"], hashes)
@@ -2116,10 +2111,9 @@ def _recover_unmerged_candidate(artifact_root: Path, prior: dict, closure: dict,
         _verified_recovery_planning(artifact_root, prior)
         candidate = bindings["recovered_candidate"]
         original = _recover_preserved_candidate(artifact_root, prior, source_checkout, check_checkout=False)
-        paths = [path for path in artifact_root.glob("*trace*.json") if path.is_file() and not path.is_symlink()]
-        traces = [(path, json.loads(path.read_text())) for path in paths]
-        matches = [(path, trace) for path, trace in traces if trace.get("run_id") == prior["identity"]["Run ID"]
-                   and trace.get("worker") == "implementer" and trace.get("audit", {}).get("status") == "passed"
+        traces = _recovery_traces(artifact_root, prior["identity"]["Run ID"])
+        matches = [(path, trace) for path, trace in traces
+                   if trace.get("worker") == "implementer" and trace["audit"].get("status") == "passed"
                    and trace.get("spawn", {}).get("provider_handle") in handles
                    and trace.get("thread_id") == ledger["thread_mappings"].get(trace.get("spawn", {}).get("provider_handle"))
                    and bool(trace.get("last_dispatch_at"))
@@ -2146,9 +2140,7 @@ def _recover_unmerged_candidate(artifact_root: Path, prior: dict, closure: dict,
             return original
         if failure.get("runtime_closure") != "terminal":
             raise ValueError("remediation_recovery_evidence_unverified")
-        parent = bindings["parent_context"]
-        verify_edit_authorization(Path(parent["provider_session"]), parent["parent_thread_id"], session, trace["thread_id"],
-            bindings["runtime_evidence"]["run_started_at"], Path(dispatch["worker_contract"]["before_source_change_guard"]),
+        verify_edit_authorization(bindings, session, trace["thread_id"], Path(dispatch["worker_contract"]["before_source_change_guard"]),
             packet_path, trace["spawn"]["provider_handle"], source_checkout, touched)
         hashes = {name: hashlib.sha256(data).hexdigest() for name, data in contents.items()}
         verify_checkout_snapshot(source_checkout, candidate["baseline_revision"], hashes)

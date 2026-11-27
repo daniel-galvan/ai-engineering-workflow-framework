@@ -547,10 +547,10 @@ def _feature_delivery_activation_errors(path: Path, manifest: dict, implementer_
                         from recovery_candidate import source_guard_observations
                     except ModuleNotFoundError:
                         from scripts.recovery_candidate import source_guard_observations
-                    sessions = [*map(Path, current["identity_sessions"]), source]
                     guard = Path(worker_contract["before_source_change_guard"])
-                    if not any(allowed for session in sessions for _, allowed in source_guard_observations(
-                            session, current["parent_thread_id"], current["run_started_at"], guard, path)):
+                    observations = source_guard_observations(source, current["parent_thread_id"], current["run_started_at"],
+                        guard, path, identity_sessions=tuple(map(Path, current["identity_sessions"])))
+                    if not any(allowed for _, allowed in observations):
                         _verify_recovered_candidate_checkout(candidate, activation["coordinator_execution"]["source_checkout"])
             selected[worker] = handle
             handles.append(handle)

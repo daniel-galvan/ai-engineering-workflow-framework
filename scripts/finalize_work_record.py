@@ -277,10 +277,12 @@ except ModuleNotFoundError:
 
 try:
     from packet_schema import _validate_shapes, normalize_runtime_closure
-    from work_record_format import expand_work_record, expand_work_record_with_snapshot, published_plan_artifacts
+    from work_record_format import (SHARED_DELIVERABLES, expand_work_record, expand_work_record_with_snapshot,
+                                    published_plan_artifacts, published_shared_artifacts, shared_publication_root)
 except ModuleNotFoundError:
     from scripts.packet_schema import _validate_shapes, normalize_runtime_closure
-    from scripts.work_record_format import expand_work_record, expand_work_record_with_snapshot, published_plan_artifacts
+    from scripts.work_record_format import (SHARED_DELIVERABLES, expand_work_record, expand_work_record_with_snapshot,
+                                            published_plan_artifacts, published_shared_artifacts, shared_publication_root)
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -1351,82 +1353,119 @@ def _store_published_plan(root: Path, content: bytes, *, source_root: Path | Non
     return digest, bundle
 
 
-def publish_shared_deliverables(root: Path, terminal: dict) -> None:
-    """Publish finished engineering documents without exposing working files at the item root."""
+def _shared_deliverable_sources(root: Path, terminal: dict) -> list[Path]:
     item = item_root(root)
     identity = terminal["identity"]
     if item == root or identity["Workflow outcome"] != "completed":
-        return
-    names = {
-        "ready_for_implementation": ("implementation_plan.md", REPORT_NAME),
-        "awaiting_input": ("clarification_brief.md", REPORT_NAME),
-        "completed": ("spike_report.md", REPORT_NAME),
-    }.get(identity["State"], ())
+        return []
+    names = SHARED_DELIVERABLES.get(identity["State"], ())
     linked = {_artifact_link(value, root).rsplit("](", 1)[1][:-1].strip("<>")
               for value in terminal["handoff"]["artifacts"]}
-    sources = [root / name for name in names if str(root / name) in linked]
-    if not sources:
-        return
-    if item.is_symlink() or root.is_symlink():
-        raise ValueError("shared_layout_directory_symlink")
-    run_id = re.sub(r"[^A-Za-z0-9._-]", "_", identity["Run ID"])
-    for source in sources:
+    # A verified ready plan may be named in the plan field alone.
+    if identity["State"] == "ready_for_implementation" and terminal.get("published_plan_sha256"):
+        linked.add(str(root / "implementation_plan.md"))
+    return [root / name for name in names if str(root / name) in linked]
+
+
+def _retain_shared_file(root: Path, target: Path, content: bytes) -> None:
+    item = item_root(root)
+    error = "shared_deliverable_snapshot_invalid:" + target.name
+    if root.is_symlink() or any((item / parent).is_symlink() for parent in target.relative_to(item).parents):
+        raise ValueError(error)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    _retain_exact(target, content, error, staging_root=root)
+
+
+def _render_shared_deliverable(source: Path, content: bytes, companions: dict[Path, Path]) -> bytes:
+    root = source.parent
+    def rebase(match: re.Match) -> str:
+        target = match["target"].strip("<>")
+        try:
+            parts = urlsplit(target)
+        except ValueError:
+            return match[0]
+        if parts.scheme or parts.netloc or not parts.path:
+            return match[0]
+        path = Path(unquote(parts.path))
+        if path.is_absolute() and not path.is_relative_to(root):
+            return match[0]
+        relative = path.relative_to(root) if path.is_absolute() else path
+        reference = root / relative
+        archived = companions.get(reference)
+        if (archived is None and reference != source and relative.parts and ".." not in relative.parts
+                and reference.is_file()
+                and not any((root / parent).is_symlink() for parent in (*relative.parents, relative))):
+            evidence = reference.read_bytes()
+            archived = shared_publication_root(root) / hashlib.sha256(evidence).hexdigest() / reference.name
+            _retain_shared_file(root, archived, evidence)
+        if archived is None and path.is_absolute() and reference != source:
+            return match[0]
+        if reference == source:
+            destination = target[len(parts.path):] or "#"
+        else:
+            destination = quote((archived or reference).as_posix()) + target[len(parts.path):]
+        return match["prefix"] + (f"<{destination}>" if match["target"].startswith("<") else destination)
+
+    link = re.compile(r"(?P<prefix>!?\[[^]\n]*\]\(\s*|^\s*\[[^]\n]+\]:[ \t]*)"
+                      r"(?P<target><[^>\n]+>|[^\s)]+)", re.M)
+    document = content.decode("utf-8")
+    sections = []
+    start = offset = 0
+    fence = None
+    for line in document.splitlines(keepends=True):
+        previous = fence
+        fence, _ = _fence_state(line.rstrip("\r\n"), fence)
+        if previous is None and fence is not None:
+            sections.append(link.sub(rebase, document[start:offset]))
+            start = offset
+        offset += len(line)
+        if previous is not None and fence is None:
+            sections.append(document[start:offset])
+            start = offset
+    sections.append(document[start:] if fence else link.sub(rebase, document[start:]))
+    return "".join(sections).encode()
+
+
+def snapshot_shared_deliverables(root: Path, terminal: dict) -> None:
+    """Bind final handoff links to immutable, verified exports before rendering the record."""
+    contents = {}
+    for source in _shared_deliverable_sources(root, terminal):
         if source.is_symlink() or not source.is_file():
             raise ValueError("shared_deliverable_source_invalid:" + source.name)
-        content = source.read_bytes()
+        contents[source] = source.read_bytes()
+    if not contents:
+        return
+    source_digests = {source.name: hashlib.sha256(content).hexdigest() for source, content in contents.items()}
+    # Reserve stable peer paths before rendering, so cross-references can point in either direction.
+    draft = {key: value for key, value in terminal.items() if key != "published_deliverables"}
+    bundle = hashlib.sha256(snapshot_bytes({"terminal": draft, "sources": source_digests})).hexdigest()
+    directory = shared_publication_root(root) / f"handoff-{bundle}"
+    destinations = {source: directory / source.name for source in contents}
+    files = {}
+    for source, content in contents.items():
         companions = {}
         if source.name == "implementation_plan.md":
             frozen, companions = published_plan_artifacts(terminal)
             if frozen and content != frozen.read_bytes():
                 raise ValueError("publication_recovery_plan_changed")
+        rendered = _render_shared_deliverable(source, content, companions | destinations)
+        _retain_shared_file(root, destinations[source], rendered)
+        files[source.name] = {"source_sha256": source_digests[source.name], "sha256": hashlib.sha256(rendered).hexdigest()}
+    terminal["published_deliverables"] = {"bundle": bundle, "files": files}
 
-        def rebase(match: re.Match) -> str:
-            target = match["target"].strip("<>")
-            try:
-                parts = urlsplit(target)
-            except ValueError:
-                return match[0]
-            if parts.scheme or parts.netloc or not parts.path:
-                return match[0]
-            path = Path(unquote(parts.path))
-            if path.is_absolute() and not path.is_relative_to(root):
-                return match[0]
-            relative = path.relative_to(root) if path.is_absolute() else path
-            reference = root / relative
-            archived = companions.get(reference)
-            if (archived is None and reference != source and relative.parts and ".." not in relative.parts
-                    and reference.is_file()
-                    and not any((root / parent).is_symlink() for parent in (*relative.parents, relative))):
-                evidence = reference.read_bytes()
-                archived = archive_root(root) / "_published_files" / hashlib.sha256(evidence).hexdigest() / reference.name
-                if any((item / parent).is_symlink() for parent in archived.relative_to(item).parents):
-                    raise ValueError("shared_deliverable_reference_invalid:" + reference.name)
-                archived.parent.mkdir(parents=True, exist_ok=True)
-                _retain_exact(archived, evidence, "shared_deliverable_reference_invalid", staging_root=root)
-            if archived is None and path.is_absolute():
-                return match[0]
-            destination = (quote(archived.relative_to(item).as_posix()) + target[len(parts.path):]
-                           if archived else f"{root.name}/{target}")
-            return match["prefix"] + (f"<{destination}>" if match["target"].startswith("<") else destination)
 
-        link = re.compile(r"(?P<prefix>!?\[[^]\n]*\]\(\s*|^\s*\[[^]\n]+\]:[ \t]*)"
-                          r"(?P<target><[^>\n]+>|[^\s)]+)", re.M)
-        document = content.decode("utf-8")
-        sections = []
-        start = offset = 0
-        fence = None
-        for line in document.splitlines(keepends=True):
-            previous = fence
-            fence, _ = _fence_state(line.rstrip("\r\n"), fence)
-            if previous is None and fence is not None:
-                sections.append(link.sub(rebase, document[start:offset]))
-                start = offset
-            offset += len(line)
-            if previous is not None and fence is None:
-                sections.append(document[start:offset])
-                start = offset
-        sections.append(document[start:] if fence else link.sub(rebase, document[start:]))
-        data = "".join(sections).encode()
+def publish_shared_deliverables(root: Path, terminal: dict) -> None:
+    """Place the same finished files at the shared item root after delivery validation."""
+    if "published_deliverables" not in terminal:
+        # Older finalized records keep their original handoff bytes.
+        terminal = dict(terminal)
+        snapshot_shared_deliverables(root, terminal)
+    item = item_root(root)
+    run_id = re.sub(r"[^A-Za-z0-9._-]", "_", terminal["identity"]["Run ID"])
+    for source, archived in published_shared_artifacts(terminal, verify_sources=True).items():
+        data = archived.read_bytes()
+        if hashlib.sha256(data).hexdigest() != terminal["published_deliverables"]["files"][source.name]["sha256"]:
+            raise ValueError("shared_deliverable_snapshot_invalid:" + source.name)
         target = item / source.name
         if target.is_symlink() or (target.exists() and (not target.is_file() or target.read_bytes() != data)):
             target = item / f"{source.stem}.{run_id}{source.suffix}"
@@ -1585,6 +1624,7 @@ def finalize(
             packet["handoff_root_paths"] = "artifact_root"
             if not pre_release and not errors:
                 _snapshot_published_plan(packet, record_path.parent.resolve())
+                snapshot_shared_deliverables(record_path.parent.resolve(), packet)
             rendered = render_compact(packet)
         except (KeyError, TypeError, ValueError) as error:
             errors.append(str(error))
@@ -2378,6 +2418,10 @@ def verify_recovery_record(packet_path: Path, record: Path, packet: dict, closur
         if (current.is_symlink() or not current.is_file()
                 or hashlib.sha256(current.read_bytes()).hexdigest() != snapshot["published_plan_sha256"]):
             raise ValueError("publication_recovery_plan_changed")
+    if "published_deliverables" in snapshot:
+        derived["published_deliverables"] = snapshot["published_deliverables"]
+        if set(published_shared_artifacts(derived, verify_sources=True)) != set(_shared_deliverable_sources(record.parent, derived)):
+            raise ValueError("publication_recovery_deliverables_changed")
     if isinstance(derived.get("work_item"), dict):
         derived["work_item"]["Last Updated"] = snapshot["work_item"]["Last Updated"]
     if render_compact(derived) != text:
