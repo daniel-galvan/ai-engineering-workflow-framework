@@ -269,7 +269,8 @@ class PlanningCommandPath(unittest.TestCase):
                 "Counter defect: increment(2) returns 1; expected 3. Planning only, standard profile.",
                 "Source or path": "User", "Authority": "User", "Status": "Verified"},
                 {"Input ID": "IN-002", "Input or artifact": "Jira DEMO-1 supplied offline record and attachment inventory",
-                 "Source or path": "Jira DEMO-1", "Authority": "User supplied fixture", "Status": "Verified"},
+                 "Source or path": "https://example.atlassian.net/browse/DEMO-1",
+                 "Authority": "User-supplied work item fixture", "Status": "Verified"},
                 # Simulated Coordinator intake classifies the outline; the user supplied only the reference.
                 {"Input ID": "IN-003", "Input or artifact": "Development Guide", "Source or path": str(guide),
                  "Authority": "User-supplied context", "Classification": "engineering guidance",
@@ -698,7 +699,8 @@ class PlanningCommandPath(unittest.TestCase):
                         response_manifest = {
                             "schema_version": 1, "status": "passed", "work_item": "DEMO-1", "sources": [{
                                 "source_id": "SRC-JIRA", "input_id": "IN-002", "kind": "jira_issue_attachments",
-                                "locator": "Jira DEMO-1 attachments", "requiredness": "required", "discovery_status": "complete",
+                                "locator": "https://example.atlassian.net/browse/DEMO-1",
+                                "requiredness": "required", "discovery_status": "complete",
                                 "discovery_method": "Read complete attachment inventory in supplied offline Jira record",
                                 "remote_link_inventory": {"status": "empty", "method": "Read supplied remote link inventory", "locators": []},
                                 "limitation": "None", "asset_ids": ["ASSET-001"], "evidence_refs": ["E-FC-001"]}],
@@ -1226,8 +1228,16 @@ class PlanningCommandPath(unittest.TestCase):
                     statuses.clear()
                     inventory()
                     if candidate_after_failure:
+                        append(parent, "turn_context", turn_id=str(UUID(int=920)))
                         append(parent, "response_item", role="user", content=[{"type": "input_text", "text":
                             "I approve the existing checkout changes as an unaccepted candidate for review."}])
+                        collector = ("--provider-session", parent, "--parent-thread-id", parent_id,
+                                     "--started-at", run["runtime_evidence"]["run_started_at"],
+                                     "--ledger", run["runtime_evidence"]["ledger"])
+                        append(parent, "response_item", type="function_call", name="exec_command",
+                               arguments=json.dumps({"cmd": shlex.join([sys.executable,
+                                   str(package / "scripts" / "worker_runtime_evidence.py"), *map(str, collector)])}))
+                        command("worker_runtime_evidence.py", *collector)
                         source.write_text("def increment(value):\n    return value + 1\n")
                         manifest = {"inputs": [{"Input ID": "candidate", "Input or artifact": "Existing changes",
                             "Source or path": "Current user request and " + str(repository), "Authority": "User",
@@ -1240,6 +1250,13 @@ class PlanningCommandPath(unittest.TestCase):
                         self.assertEqual(candidate["status"], "unaccepted")
                         self.assertIn(str(source.relative_to(repository)), candidate["files"])
                         self.assertEqual(json.loads(Path(resumed["finalization_packet"]).read_text())["worker_results"], [])
+                        assignment = root / "candidate-assignment.json"
+                        assignment.write_text(json.dumps({"objective": "Assess the approved candidate",
+                                                          "input_paths": list(candidate["snapshot_files"])}))
+                        bundle = resumed["activation_packet_bundle"]
+                        command("validate_worker_runtime.py", "--activation-packet-bundle", bundle["path"],
+                                "--expected-bundle-sha256", bundle["sha256"], "--expected-agent", "implementer",
+                                "--assignment", assignment)
                         return commands
                     stale = command("prepare_run.py", "--execution-repository", repository,
                         "--work-item", "DEMO-1", "--playbook", playbook, "--continuation",

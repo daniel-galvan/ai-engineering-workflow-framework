@@ -3314,13 +3314,12 @@ def prepare_run(
         raise ValueError("run_input_manifest_required")
     validated_supplied = (load_manifest(input_manifest, explicit=True) if input_manifest else
                           validate_manifest(input_data, explicit=True) if input_data is not None else None)
-    previous_source_baseline = None
-    if continuation and (artifact_root / "role_bindings.json").is_file():
-        previous_source_baseline = json.loads((artifact_root / "role_bindings.json").read_text()).get(
-            "coordinator_execution", {}).get("source_read_only_baseline")
+    bindings_path = artifact_root / "role_bindings.json"
+    saved_bindings = json.loads(bindings_path.read_text()) if continuation and bindings_path.is_file() else {}
+    previous_source_baseline = saved_bindings.get("coordinator_execution", {}).get("source_read_only_baseline")
     previous_run_bindings = {}
-    if continuation and not (remediation_reentry or planning_recovery) and (artifact_root / "role_bindings.json").is_file():
-        previous_run_bindings = json.loads((artifact_root / "role_bindings.json").read_text())
+    if not (remediation_reentry or planning_recovery):
+        previous_run_bindings = saved_bindings
         previous_source = previous_run_bindings.get("source_checkout")
         if previous_source and Path(previous_source).resolve() != source_checkout.resolve():
             raise ValueError("continuation_source_checkout_mismatch:expected=" + str(Path(previous_source).resolve())
@@ -3353,16 +3352,15 @@ def prepare_run(
                 assigned.extend(str(path) for path in local_input_paths(row))
                 assigned.append(str(row.get("Source or path", "")))
         previous_parent = previous_run_bindings.get("parent_context", {})
-        control = dict(previous_run_bindings.get("runtime_evidence", {}))
+        saved_parent = saved_bindings.get("parent_context", {})
+        same_parent_record = saved_parent.get("provider_session") == str(provider_session.resolve())
+        control = dict(saved_bindings.get("runtime_evidence", {})) if previous_parent or same_parent_record else {}
         prior_collector = None
-        if control and previous_run_bindings.get("framework_package"):
-            pinned_root = Path(previous_run_bindings["framework_package"]["root"]).resolve()
+        if control and saved_bindings.get("framework_package"):
+            pinned_root = Path(saved_bindings["framework_package"]["root"]).resolve()
             prior_collector = Path(control["collector"]).resolve()
             if prior_collector != pinned_root / "scripts" / "worker_runtime_evidence.py":
                 raise ValueError("continuation_collector_package_mismatch")
-        if planning_recovery and not control and (artifact_root / "role_bindings.json").is_file():
-            saved_bindings = json.loads((artifact_root / "role_bindings.json").read_text())
-            control = dict(saved_bindings.get("runtime_evidence", {}))
         if control:
             control["collector"] = str(Path(__file__).with_name("worker_runtime_evidence.py"))
         related_thread_ids = (tuple(previous_parent["related_run_thread_ids"])

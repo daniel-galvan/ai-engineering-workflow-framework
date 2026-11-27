@@ -398,8 +398,9 @@ to report-bearing comments; collect those under the TechOps playbook's evidence 
    Complete these access-status updates in the source manifest before passing its JSON to `prepare_run.py`.
    After preparation, `run_inputs.json` is frozen; do not edit it or replace its recorded hash.
    Record later access observations in the current-run evidence and work record, referencing the original Input IDs.
-   For Feature Delivery, add `Asset source: true` to the input row for each explicitly supplied file, folder, or URL
-   that must be inventoried; the asset gate reconciles those markers against `asset_manifest.json`.
+   For Feature Delivery, reconcile directly supplied task evidence and any inputs marked `Asset source: true`
+   against `asset_manifest.json`. Direct evidence does not need a second marker. A Jira work item requires its
+   attachment and remote-link inventory even when it has no attachments.
    Jira-related children, linked issues, and attachments are discovered evidence,
    not extra prompt fields the user must enumerate. Apply the selected playbook's
    evidence question and the Jira Integration's tiered retrieval policy. Require
@@ -480,15 +481,18 @@ to report-bearing comments; collect those under the TechOps playbook's evidence 
    `specification_assessment + specification_assessment`, or `feature_delivery + feature_implementation` for approved
    remediation. For TechOps, Sentry, or Feature Delivery planning-to-remediation re-entry, pass
    `--continuation --remediation-reentry`
-   and `--approval-reference <explicit approval reference>` with the current input JSON. Prior runtime closure
-   must be reconciled first. The helper preserves prior artifacts and accepted decisions, starts a new remediation
+   and `--approval-reference <explicit approval reference>` with fresh current input JSON. If the saved runtime
+   closure is terminal, let preparation verify it. Refresh status only when closure still needs reconciliation.
+   The helper preserves prior artifacts and accepted decisions, starts a new remediation
    identity, and snapshots local file inputs. Use those prepared paths in the asset inventory; reconcile newly added
    sources. Later follow-ups in that remediation use only `--continuation` and retain its delivery goal and Run ID.
    Re-entry uses the planned source checkout and revision, or an equivalent clean worktree at that revision. A
    mismatch blocks preparation before archival; reconcile changed source evidence before implementation.
-   When the user has explicitly approved the existing checkout changes as an unaccepted candidate, a failed delivery
-   may re-enter after preparation verifies the terminal failure, closed workers, prior approved plan, rejection
-   receipts, and current checkout. Prior delivery results remain history; reuse the verified planning evidence.
+   When the user has explicitly approved the existing checkout changes as an unaccepted candidate, include that
+   approval in the new input JSON as `Authority: User`, `Classification: unaccepted source candidate`, and
+   `Status: Approved`. Identify the approval in `Source or path`. Feature Delivery and TechOps support this input.
+   A failed delivery may re-enter after preparation verifies the terminal failure, closed workers, approved plan,
+   rejection receipts, and current checkout. Prior delivery results remain history. Reuse verified planning evidence.
    Require a new implementation assessment, independent review, and focused validation. Different explicit approval
    references in successive reentries are valid when they bind the same verified plan. Never accept a rejected result.
    If the completed planning run's package cache was removed, preparation verifies its native preflight and retrieves
@@ -664,11 +668,8 @@ to report-bearing comments; collect those under the TechOps playbook's evidence 
    `snapshot_files` in the Implementer's typed `input_paths`. These are unaccepted candidate inputs; do not merge
    the rejected result. The Implementer writes a new conformance manifest and applies approved changes only after
    the source-change guard. The new Reviewer and Tester must review and validate the resulting candidate.
-   When the current user explicitly asks to use the checkout's existing changes as unaccepted input, register a
-   current-run input with `Authority: User`, `Classification: unaccepted source candidate`, and `Status: Approved`;
-   identify the approval accurately in `Source or path`. This is supported for Feature Delivery
-   and TechOps remediation re-entry. Preparation pins the entire unstaged checkout diff and does not assert who
-   authored it. Do not register this input without that explicit request; staged or unverifiable changes block it.
+   Preparation pins the entire unstaged checkout diff without asserting who authored it. Staged or unverifiable
+   changes block candidate recovery.
    For a rejected analytical or delivery worker result, including Implementer, Reviewer, and Tester, use one
    corrected activation command before declaring the invocation failed when recovery is eligible. A result-format
    rejection alone is not a reason to interrupt the other workers or finalize the run. Preserve the rejected trace;

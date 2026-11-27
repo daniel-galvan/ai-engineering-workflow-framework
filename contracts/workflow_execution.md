@@ -300,7 +300,8 @@ Classify separately supplied product evidence such as specifications, logs, scre
 Register each path in `run_inputs.json` and inventory its contents under the selected playbook. For a supporting
 directory, list its files and symlinks recursively, including hidden entries, in the playbook's inventory or evidence
 artifact. Review the listed items or record why review is incomplete.
-For Feature Delivery, mark supplied supporting artifacts `Asset source: true`. Do not set it on a code-scope input.
+For Feature Delivery, directly supplied supporting artifacts require inventory. Use `Asset source: true` to declare
+additional sources that the gate cannot infer. Do not set it on a code-scope input.
 A code-scope input marked as an asset source is a conflicting classification and MUST be corrected before the
 asset gate runs.
 
@@ -324,8 +325,8 @@ supporting artifact sources, as first-class current-run inputs. Code scopes are 
 downstream planning workers are activated, `feature-context` MUST create `asset_manifest.json` under the
 active run root. The manifest MUST contain one source row for the Jira attachment inventory, even when it is explicitly
 empty, and one row for each declared supporting source. The Jira source row may group associated issue attachments,
-but each attachment locator must identify its owning issue. Each supporting product/specification source MUST be marked
-`Asset source: true` in the current-run input manifest so source-to-manifest reconciliation is deterministic. A declared
+but each attachment locator must identify its owning issue. Reconcile direct product and specification inputs and
+explicitly marked sources against the current-run input manifest. A declared
 supporting directory source MUST enumerate every file and symlink recursively, including hidden entries; an empty
 filtered search is not a complete inventory. Code-scope directories MUST NOT be entered in the asset manifest.
 Feature Delivery MUST use an explicit `run_inputs.json`; a generated-minimum input manifest cannot prove that all

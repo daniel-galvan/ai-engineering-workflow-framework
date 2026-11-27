@@ -101,4 +101,10 @@ class EngineeringGuidance(unittest.TestCase):
                           "Authority": "User-supplied context", "Asset source": True}
         self.assertIn("declared asset source input SPEC is missing from asset_manifest sources", errors())
         del inputs["SPEC"]["Asset source"]
-        self.assertIn("input SPEC requires Asset source: true for supplied artifact", errors())
+        self.assertIn("declared asset source input SPEC is missing from asset_manifest sources", errors())
+        del inputs["SPEC"]
+        issue_url = "https://example.atlassian.net/browse/ITEM-1"
+        inputs["ISSUE"].update({"Source or path": issue_url, "Classification": "task evidence",
+                                "Authority": "User-supplied work item"})
+        manifest["sources"][0]["locator"] = issue_url
+        self.assertEqual(errors(), [])

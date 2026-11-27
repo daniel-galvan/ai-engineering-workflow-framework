@@ -119,8 +119,9 @@ Feature context and constraints (unverified until reconciled):
 - Explicit non-goals: <NONE-OR-DESCRIPTION>
 - Constraints, dependencies, or release timing: <NONE-OR-DESCRIPTION>
 
-For each supplied task-evidence artifact, add a current-run input row with `Asset source: true`; do not hide an
-asset source in free-form context. Register a supplied `codex://threads/` reference used only for decision history as
+Register each supplied task-evidence artifact as a current-run input using its exact path or URL. The asset gate
+includes direct evidence and any additional sources marked `Asset source: true`. Register a supplied
+`codex://threads/` reference used only for decision history as
 decision continuity; register material product or specification content separately as an asset source.
 
 Additional supplied context (preserve and classify):

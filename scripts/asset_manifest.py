@@ -407,10 +407,6 @@ def validate_asset_manifest(
     if expected_inputs is not None:
         for input_id in sorted(set(source_input_ids) - set(expected_rows)):
             errors.append(f"asset source input {input_id} is not declared in run_inputs.json")
-    for input_id in sorted(asset_inputs):
-        row = expected_rows.get(input_id)
-        if isinstance(row, dict) and _supplied_asset_reference(row) and row.get("Asset source") is not True:
-            errors.append(f"input {input_id} requires Asset source: true for supplied artifact")
     for input_id in sorted(asset_inputs - set(source_input_ids)):
         errors.append(f"declared asset source input {input_id} is missing from asset_manifest sources")
     for input_id in sorted(asset_inputs | (jira_inputs & set(source_input_ids))):

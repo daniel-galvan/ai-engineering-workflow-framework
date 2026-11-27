@@ -1111,7 +1111,7 @@ def parent_context_audit(source: Path, *, artifact_root: Path | None = None,
     if artifact_root and (runtime_evidence or related_run_thread_ids is None) and (artifact_root / "finalization_packet.json").is_file():
         try:
             packet = json.loads((artifact_root / "finalization_packet.json").read_text())
-            prior_id = packet.get("recovery", {}).get("Prior run ID", "")
+            prior_id = (packet.get("recovery") or packet.get("reentry") or {}).get("Prior run ID", "")
             match = re.search(r"-(\d{8}T\d{12}Z)$", prior_id)
             if match:
                 prior_started_at = datetime.strptime(match[1], "%Y%m%dT%H%M%S%fZ").replace(tzinfo=timezone.utc)
@@ -1124,12 +1124,17 @@ def parent_context_audit(source: Path, *, artifact_root: Path | None = None,
                 or expected_thread_id is not None and thread != expected_thread_id):
             raise ValueError("provider_session_parent_mismatch")
         known_children = set()
+        prior_children = set()
         native_events = []
         if runtime_evidence:
             native = read_runtime_events(source, thread, runtime_evidence["run_started_at"],
                 tuple(Path(value) for value in runtime_evidence.get("identity_sessions", [])))
             native_events = native["events"]
             known_children = {native["thread_mappings"][row["Provider handle"]] for row in native_events}
+            if prior_started_at is not None and prior_started_at < timestamp(runtime_evidence["run_started_at"]):
+                earlier = read_runtime_events(source, thread, prior_started_at.isoformat())
+                prior_children = {row["Thread ID"] for row in earlier["events"]
+                                  if timestamp(row["Last dispatch at"]) < timestamp(runtime_evidence["run_started_at"])}
         identity_error = None
         try:
             if related_run_thread_ids is None:
@@ -1143,6 +1148,7 @@ def parent_context_audit(source: Path, *, artifact_root: Path | None = None,
         except ValueError as error:
             prior_ids = ()
             identity_error = str(error)
+        prior_status_ids = set(prior_ids) | prior_children
         ledger_present = (artifact_root is not None and (artifact_root / "runtime_dispatches.json").is_file()
                           if prior_dispatch_ledger_present is None else prior_dispatch_ledger_present)
         turn, operations, sequenced_operations, children, errors = None, [], [], set(known_children), []
@@ -1317,7 +1323,7 @@ def parent_context_audit(source: Path, *, artifact_root: Path | None = None,
                         targets = (arguments.get("targets", []) if name.endswith("wait_threads") else [arguments])
                         for target in targets:
                             identity = target.get("threadId")
-                            status_only_prior = (identity in prior_ids and (
+                            status_only_prior = (identity in prior_status_ids and (
                                 isinstance(raw_source, str) and raw_source.strip() in {
                                     targeted_status_projection_source(identity), targeted_wait_projection_source(identity)}
                                 or name.endswith("wait_threads") and arguments.get("timeoutMs") == 0))
