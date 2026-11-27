@@ -484,7 +484,10 @@ def _feature_delivery_activation_errors(path: Path, manifest: dict, implementer_
         validate_prepared_provider_source(manifest, source, saved["parent_thread_id"], saved["run_started_at"])
         current = read_runtime_events(source, saved["parent_thread_id"], saved["run_started_at"],
                                       tuple(Path(value) for value in saved.get("identity_sessions", [])))
-        if any(saved.get(key) != current.get(key) for key in ("events", "thread_mappings", "inventories", "failed_dispatches")):
+        # Status replies may arrive during collection. Check the newest native status below.
+        saved_inventories = saved["inventories"]
+        if (any(saved.get(key) != current.get(key) for key in ("events", "thread_mappings", "failed_dispatches"))
+                or saved_inventories != current["inventories"][:len(saved_inventories)]):
             return ["runtime_dispatch_ledger_stale"]
         if not current.get("inventories"):
             return ["delivery_activation_fresh_inventory_required"]
@@ -1793,6 +1796,9 @@ def _python_read_targets(source: str, *, pretty: bool = False, argv: tuple[str, 
                          and node.func.attr in {"load", "loads", "dumps"})
             pretty_print = (pretty and isinstance(node.func.value, ast.Name) and node.func.value.id == "pprint"
                             and node.func.attr in {"pp", "pprint", "pformat"})
+            literal_open_read = (pretty and node.func.attr == "read" and not node.args and not node.keywords
+                                 and isinstance(node.func.value, ast.Call)
+                                 and isinstance(node.func.value.func, ast.Name) and node.func.value.func.id == "open")
             hashing = (not pretty and isinstance(node.func.value, ast.Name) and node.func.value.id == "hashlib"
                        and node.func.attr == "sha256" and len(node.args) == 1 and not node.keywords)
             regex_sub = (not pretty and isinstance(node.func.value, ast.Name) and node.func.value.id == "re"
@@ -1811,7 +1817,7 @@ def _python_read_targets(source: str, *, pretty: bool = False, argv: tuple[str, 
                     keyword.arg not in {"indent", "width", "depth", "compact", "sort_dicts"}
                     or not isinstance(keyword.value, ast.Constant) for keyword in node.keywords)):
                 return []
-            if not json_load and not pretty_print and not hashing and not formatting and not regex_sub and node.func.attr not in (
+            if not (json_load or pretty_print or literal_open_read or hashing or formatting or regex_sub) and node.func.attr not in (
                     {"keys", "items", "values", "get", "lower"} if pretty else
                     {"keys", "items", "values", "get", "find", "replace", "splitlines"}):
                 return []
@@ -1828,7 +1834,8 @@ def _pretty_packet_reads(trace: dict, root: Path | None) -> dict[str, dict]:
     for row in trace.get("tool_trace", []):
         if not isinstance(row, dict):
             continue
-        operations = _tool_operations(row)
+        operations = [(name, args) for name, args in _tool_operations(row)
+                      if name != "mcp__codex_app__update_running_summary"]
         if not row.get("call_id") or len(operations) != 1 or operations[0][0] != "exec_command":
             continue
         try:
@@ -2082,10 +2089,15 @@ def _read_targets(command: str, *, include_json: bool = False) -> list[str]:
         return []
 
 
-def _allowed_instruction_paths(root: Path, assigned: list[str]) -> set[Path]:
+def _allowed_instruction_paths(root: Path, assigned: list[str], source_checkout: str | None = None) -> set[Path]:
     """Allow source-repository instructions, excluding the artifact tree."""
-    repository = item_root(root).parent.parent.resolve()
+    durable_repository = item_root(root).parent.parent.resolve()
+    repository = durable_repository
+    if isinstance(source_checkout, str) and Path(source_checkout).is_absolute():
+        repository = Path(source_checkout).resolve()
     artifact_tree = (repository / ".thoughts").resolve()
+    if repository.is_relative_to((durable_repository / ".thoughts").resolve()):
+        return set()
     directories = {repository}
     for source in assigned:
         if not isinstance(source, str) or not source.strip() or "://" in source:
@@ -2198,7 +2210,8 @@ def _labeled_packet_outputs(trace: dict, root: Path | None) -> dict[str, tuple[s
     return result
 
 
-def _read_output_prefixes(trace: dict, assigned: list[str], root: Path | None) -> tuple[set[tuple[str, ...]], dict[str, list[str]]]:
+def _read_output_prefixes(trace: dict, assigned: list[str], root: Path | None,
+                          allowed_instructions: set[Path]) -> tuple[set[tuple[str, ...]], dict[str, list[str]]]:
     if root is None:
         return set(), {}
     calls, outputs = set(), set()
@@ -2278,7 +2291,6 @@ def _read_output_prefixes(trace: dict, assigned: list[str], root: Path | None) -
                                 and path.name in {"role_bindings.json", "finalization_packet.json", "runtime_dispatches.json"})
                 receipts = root / "activation_receipts.json"
                 instructions = json.loads(receipts.read_text()) if receipts.is_file() else {}
-                allowed_instructions = _allowed_instruction_paths(root, assigned)
                 safe = safe and bool(targets) and all(
                     not any(char in str(path) for char in '*?[]{}~')
                     and not (path.resolve().parent == root and path.name in instructions)
@@ -2496,7 +2508,7 @@ def live_dispatch_binding(event: dict, role: str, root: Path, run_id: str, obser
         return {}
 
 
-def _instruction_contents(trace: dict, root: Path | None, assigned: list[str]) -> dict[str, dict[str, list[str]]]:
+def _instruction_contents(trace: dict, root: Path | None, allowed_instructions: set[Path]) -> dict[str, dict[str, list[str]]]:
     """Return only instruction text paired with its authenticated provider read."""
     if root is None:
         return {}
@@ -2570,7 +2582,7 @@ def _instruction_contents(trace: dict, root: Path | None, assigned: list[str]) -
                 continue
             operation = {"tool": name, "arguments": arguments}
             cwd = Path(arguments.get("workdir") or item_root(root).parent.parent)
-            for target in _ancestor_instruction_reads(operation, root, input_paths=assigned):
+            for target in _ancestor_instruction_reads(operation, root, allowed=allowed_instructions):
                 path = Path(target)
                 path = path if path.is_absolute() else cwd / path
                 try:
@@ -2661,8 +2673,9 @@ def _python_instruction_reads(command: str) -> list[str]:
 
 
 def _ancestor_instruction_reads(row: dict, root: Path, *, include_probes: bool = False,
-                                input_paths: list[str] | None = None) -> list[str]:
-    allowed = _allowed_instruction_paths(root, input_paths or [])
+                                allowed: set[Path] | None = None) -> list[str]:
+    if allowed is None:
+        allowed = _allowed_instruction_paths(root, [])
     reads = []
     for name, arguments in _tool_operations(row):
         if name != "exec_command":
@@ -3167,10 +3180,12 @@ def context_trace_errors(trace: dict[str, object], *, details: list[dict] | None
         errors.append("context_conformance_failed")
     dispatch_content = _verified_dispatch_content(trace)
     assigned, root, snapshots = list(input_paths), artifact_root, []
+    source_checkout = None
     if dispatch_content:
         assignment = json.loads(dispatch_content.split("\nTyped assignment:\n", 1)[1])
         assigned = list(assignment.get("input_paths", []))
         packet = json.loads(dispatch_content.split("\n", 2)[1])
+        source_checkout = packet.get("coordinator_execution", {}).get("source_checkout")
         for row in packet.get("run_input_manifest", {}).get("inputs", []):
             locator = str(row.get("Source or path", ""))
             expected_use = str(row.get("Expected use", "")).lower()
@@ -3245,12 +3260,13 @@ def context_trace_errors(trace: dict[str, object], *, details: list[dict] | None
                                                 "reference": reference})
     listing_reads = {}
     listings = _listing_outputs(trace, read_prefixes=listing_reads, cwd=item_root(root).parent.parent if root else None)
-    source_outputs, metadata_references = (_read_output_prefixes(trace, assigned + snapshots, root)
+    allowed_instructions = _allowed_instruction_paths(root, assigned, source_checkout) if root else set()
+    source_outputs, metadata_references = (_read_output_prefixes(trace, assigned + snapshots, root, allowed_instructions)
                                            if dispatch_content else (set(), {}))
     metadata_blocks = _metadata_batch_references(trace, root) if dispatch_content else {}
     labeled_outputs = _labeled_packet_outputs(trace, root) if dispatch_content else {}
     pretty_outputs = _pretty_packet_reads(trace, root)
-    instruction_contents = _instruction_contents(trace, root, assigned) if root else {}
+    instruction_contents = _instruction_contents(trace, root, allowed_instructions) if root else {}
     framework_searches = _framework_searches(trace, root) if root else {}
     call_sources = {row.get("call_id"): row.get("input", "") for row in trace.get("tool_trace", [])
                     if isinstance(row, dict) and row.get("type") == "custom_tool_call" and row.get("call_id")
@@ -3258,7 +3274,7 @@ def context_trace_errors(trace: dict[str, object], *, details: list[dict] | None
     reads = {row.get("call_id") for row in trace.get("tool_trace", [])
              if isinstance(row, dict) and row.get("call_id") and _authorized_read(row, assigned)}
     instruction_reads = {row.get("call_id"): _ancestor_instruction_reads(
-                         row, root, include_probes=True, input_paths=assigned)
+                         row, root, include_probes=True, allowed=allowed_instructions)
                          for row in trace.get("tool_trace", []) if root and isinstance(row, dict) and row.get("call_id")
                          and row.get("type") in {"function_call", "custom_tool_call"}}
     background_reads = {row["call_id"]: paths for row in trace.get("tool_trace", [])
@@ -3343,7 +3359,7 @@ def context_trace_errors(trace: dict[str, object], *, details: list[dict] | None
                 candidate = re.sub(r"(?<![\w./-])" + re.escape(source) + r"(?![\w./-])", "", candidate)
         if root:
             instructions = (instruction_reads.get(row.get("call_id"), []) if output
-                            else _ancestor_instruction_reads(row, root, include_probes=True, input_paths=assigned))
+                            else _ancestor_instruction_reads(row, root, include_probes=True, allowed=allowed_instructions))
             for instruction in instructions:
                 candidate = re.sub(r"(?<![\w./-])" + re.escape(instruction) + r"(?![\w./-])", "", candidate, count=1)
         for label, pattern in FORBIDDEN_CONTEXT_PATTERNS:

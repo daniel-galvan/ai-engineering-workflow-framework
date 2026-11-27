@@ -484,6 +484,8 @@ to report-bearing comments; collect those under the TechOps playbook's evidence 
    must be reconciled first. The helper preserves prior artifacts and accepted decisions, starts a new remediation
    identity, and snapshots local file inputs. Use those prepared paths in the asset inventory; reconcile newly added
    sources. Later follow-ups in that remediation use only `--continuation` and retain its delivery goal and Run ID.
+   Re-entry uses the planned source checkout and revision, or an equivalent clean worktree at that revision. A
+   mismatch blocks preparation before archival; reconcile changed source evidence before implementation.
    When the user has explicitly approved the existing checkout changes as an unaccepted candidate, a failed delivery
    may re-enter after preparation verifies the terminal failure, closed workers, prior approved plan, rejection
    receipts, and current checkout. Prior delivery results remain history; reuse the verified planning evidence.
@@ -537,10 +539,13 @@ to report-bearing comments; collect those under the TechOps playbook's evidence 
    before changing artifacts. Review each added mechanism against the existing flow; a later question or agent
    recommendation does not approve a scope change or prove a simpler design satisfies the accepted criteria.
    Prepared delivery envelopes give Implementer the `before_source_change_guard`. Before each implementation slice,
-   refresh the native dispatch ledger with the prepared `runtime_evidence.collector`, then run the guard. It checks
-   the live Implementer handle, all prepared role bindings, its hash-checked dispatch file, a fresh provider inventory,
-   and the approved plan. Dispatch Reviewer only after accepting Implementer, and Tester only after accepting Reviewer;
-   the activation guard checks those dependencies and the reviewed candidate. Do not hand-populate packet worker rows;
+   observe the live worker status, refresh the native dispatch ledger with the prepared `runtime_evidence.collector`,
+   then run the guard against the finalization packet. If a new dispatch changed the ledger, refresh it again before
+   retrying. If the provider's current fragment changed, prepare an ordinary continuation for the same run before
+   collecting again. The guard checks the live Implementer handle, prepared role bindings, hash-checked dispatch file,
+   latest provider inventory, and approved plan. Dispatch Reviewer only after accepting Implementer, and Tester only
+   after accepting Reviewer. The activation guard checks those dependencies and the reviewed candidate.
+   Do not hand-populate packet worker rows;
    accepted result merges create those rows, and activate handoff only after delivery fan-in. The collector advances the
    activated profile and `in_progress` state only after this live-evidence gate passes; never edit those fields by hand.
    For TechOps, let the active Implementer inspect the approved scope and create

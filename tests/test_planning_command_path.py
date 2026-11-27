@@ -21,6 +21,7 @@ from scripts.review_evidence import (
 )
 from scripts import finalize_work_record as finalizer
 from scripts.provider_runtime import related_run_status_projection_source, targeted_wait_projection_source
+from scripts.runtime_checks import context_trace_errors
 from tests import test_packaged_lifecycle as packaging
 
 
@@ -82,6 +83,12 @@ class PlanningCommandPath(unittest.TestCase):
     def test_failed_delivery_candidate_in_actual_preparation(self):
         self.planning_path("feature_delivery", continue_to_remediation=True,
                            recover_unactivated_remediation=True, candidate_after_failure=True)
+
+    def test_linked_worktree_reentry_through_actual_preparation(self):
+        for recovered in (False, True):
+            with self.subTest(recovered=recovered):
+                self.planning_path("feature_delivery", continue_to_remediation=True, candidate_input=True,
+                                   linked_source=True, shared_layout=True, planning_recovery=recovered)
 
     def test_feature_awaiting_designs_have_equivalent_fresh_and_recovered_handoffs(self):
         for action in ("create_draft", "omit"):
@@ -175,7 +182,7 @@ class PlanningCommandPath(unittest.TestCase):
                       parallel_integration=False, planning_recovery=False, plan_action="create", invalid_parent_batch=False,
                       rejected_handoff=False, unverified_handoff_dispatch=False, shared_layout=False,
                       observed_progress=False, unreviewed_asset=False, optional_discovered_link=False,
-                      candidate_input=False, candidate_after_failure=False):
+                      candidate_input=False, candidate_after_failure=False, linked_source=False):
         with tempfile.TemporaryDirectory() as directory, ExitStack() as environment:
             package = packaging.PackagedLifecycle().package(directory)
             repository = Path(directory) / "repository"
@@ -186,13 +193,22 @@ class PlanningCommandPath(unittest.TestCase):
             if parallel_integration:
                 (source.parent / "caller.py").write_text("from counter import increment\n\ndef next_value(value):\n    return increment(value)\n")
             instructions = source.parent / "AGENTS.md"
-            instructions.write_text("Do not read .thoughts/DEMO-1/runs/prior/analysis.md.\n")
+            history_name = "archive" if shared_layout else "runs"
+            archived_analysis = f".thoughts/DEMO-1/{history_name}/prior/analysis.md"
+            instructions.write_text(f"Do not read {archived_analysis}.\n")
             (source.parent / "test_counter.py").write_text("from counter import increment\n\ndef test_increment():\n    assert increment(2) == 3\n")
             (repository / ".gitignore").write_text(".thoughts/\n__pycache__/\n")
             for arguments in (("init", "-q"), ("config", "user.name", "Fixture"),
                               ("config", "user.email", "fixture@example.invalid"), ("add", "."),
                               ("commit", "-qm", "Initial counter fixture")):
                 subprocess.run(["git", "-C", str(repository), *arguments], check=True, capture_output=True)
+            main_repository = repository
+            if linked_source:
+                repository = Path(directory) / "worktree"
+                subprocess.run(["git", "-C", str(main_repository), "worktree", "add", "--detach", str(repository)],
+                               check=True, capture_output=True)
+                source = repository / source.relative_to(main_repository)
+                instructions = source.parent / "AGENTS.md"
             source_hash = hashlib.sha256(source.read_bytes()).hexdigest()
             parent_id, turn_id = str(UUID(int=1)), str(UUID(int=2))
             provider = Path(directory) / ("native/sessions" if native_continuation else
@@ -263,7 +279,7 @@ class PlanningCommandPath(unittest.TestCase):
                 *parent_option, "--lifecycle", "planning", *(("--shared-layout",) if shared_layout else ())))
             root, packet_path = Path(run["artifact_root"]), Path(run["finalization_packet"])
             if shared_layout:
-                item = repository.resolve() / ".thoughts" / "DEMO-1"
+                item = main_repository.resolve() / ".thoughts" / "DEMO-1"
                 self.assertEqual(root, item / "run")
                 self.assertEqual(Path(run["archive_root"]), item / "archive")
                 self.assertEqual({path.name for path in item.iterdir()}, {"run", "work_record.md"})
@@ -877,6 +893,12 @@ class PlanningCommandPath(unittest.TestCase):
                 inventory()
                 trace = root / (worker + "-trace.json")
                 command("worker_runtime_evidence.py", *collector, "--worker-session", child, "--agent", role, "--trace", trace)
+                if linked_source and worker == "feature-context":
+                    observed = json.loads(trace.read_text())
+                    self.assertEqual(context_trace_errors(observed), [])
+                    observed["tool_trace"].append({"type": "function_call", "name": "exec_command", "arguments": {
+                        "cmd": "cat " + archived_analysis, "workdir": str(repository)}})
+                    self.assertIn("forbidden_context_reference:archived_artifact", context_trace_errors(observed))
                 audit = next(row for row in json.loads(packet_path.read_text())["runtime_audits"]
                              if row.get("Worker") == worker)
                 self.assertEqual(Path(audit["Trace path"]), trace.resolve())
@@ -1147,6 +1169,16 @@ class PlanningCommandPath(unittest.TestCase):
                     "The exact prepared implementation plan is approved for remediation. Preserve its scope."}])
                 prior_run_id = run["run_id"]
                 if candidate_input:
+                    if linked_source:
+                        main_source = main_repository / source.relative_to(repository)
+                        original = main_source.read_bytes()
+                        main_source.write_text("unrelated checkout changes\n")
+                        blocked = command("prepare_run.py", "--execution-repository", main_repository,
+                            "--work-item", "DEMO-1", "--playbook", playbook, "--continuation",
+                            "--remediation-reentry", "--approval-reference", "Approved plan",
+                            "--input-manifest", run["run_input_manifest"]["path"], expected=2)
+                        self.assertIn("reentry_source_checkout_mismatch", blocked)
+                        main_source.write_bytes(original)
                     append(parent, "response_item", role="user", content=[{"type": "input_text", "text":
                         "I approve the existing checkout changes as an unaccepted candidate for review."}])
                     source.write_text("def increment(value):\n    return value + 1\n")
@@ -1367,6 +1399,14 @@ class PlanningCommandPath(unittest.TestCase):
                                           {"path": str(source.parent / "test_counter.py"), "plan_step": "Extend regression",
                                            "reuse": "Existing test", "change": "Add cases",
                                            "validation": "Counter regression assertions"}]}))
+                        # The guard must use the newest status, even if it arrived after collection.
+                        statuses[handle] = "completed"
+                        inventory()
+                        blocked = json.loads(command("validate_worker_runtime.py", "--before-source-change",
+                            packet_path, "--implementer-handle", handle, "--provider-status", "running", expected=2))
+                        self.assertIn("delivery_worker_live_activation_required:implement", blocked["errors"])
+                        statuses[handle] = "running"
+                        inventory()
                         source_guard = json.loads(command("validate_worker_runtime.py", "--before-source-change",
                             packet_path, "--implementer-handle", handle, "--provider-status", "running"))
                         self.assertEqual(source_guard["status"], "allowed")

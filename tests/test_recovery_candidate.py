@@ -926,6 +926,55 @@ class CandidateRecoveryTest(unittest.TestCase):
                     activation_message(bundle["packets"]["implementer"], assignment)
                 (self.repo / "tracked.txt").chmod(candidate["modes"]["tracked.txt"])
 
+    def test_linked_worktree_candidate_snapshot_uses_source_checkout(self):
+        (self.repo / ".git/info/exclude").write_text(".thoughts/\n")
+        worktree = self.root / "worktree"
+        self.git("worktree", "add", "--detach", str(worktree), self.revision)
+        inputs = {"inputs": [{"Input ID": "task", "Input or artifact": "task", "Source or path": "User",
+                              "Authority": "User", "Status": "Approved"}]}
+        initial = prepare.prepare_run(worktree, "CASE-LINKED", "feature_delivery", None, False, input_data=inputs)
+        root = Path(initial["artifact_root"])
+        (root / "implementation_plan.md").write_text("approved plan\n")
+        prior = json.loads(Path(initial["finalization_packet"]).read_text())
+        (worktree / "tracked.txt").write_text("candidate from worktree\n")
+        prior["_recovered_candidate"] = recovery.user_candidate(worktree, self.revision, prior["identity"]["Run ID"])
+        candidate_input = {"Input ID": "candidate", "Input or artifact": "changes", "Source or path": "User",
+                           "Authority": "User", "Status": "Approved", "Classification": "unaccepted source candidate"}
+        with patch.object(prepare, "_reentry_source", return_value=prior):
+            result = prepare.prepare_run(worktree, "CASE-LINKED", "feature_delivery", None, True,
+                remediation_reentry=True, approval_reference="approved", input_data={"inputs": [candidate_input]})
+        candidate = result["worker_contracts"]["implementer"]["recovered_candidate"]
+        self.assertEqual(Path(next(iter(candidate["snapshot_files"]))).read_text(), "candidate from worktree\n")
+        self.assertEqual((self.repo / "tracked.txt").read_text(), "one\nthree\n")
+
+    def test_planning_reentry_reconciles_source_checkout_before_mutation(self):
+        (self.repo / ".git/info/exclude").write_text(".thoughts/\n")
+        worktree = self.root / "worktree"
+        self.git("worktree", "add", "--detach", str(worktree), self.revision)
+        inputs = {"inputs": [{"Input ID": "task", "Input or artifact": "task", "Source or path": "User",
+                              "Authority": "User", "Status": "Approved"}]}
+        initial = prepare.prepare_run(worktree, "CASE-SOURCE", "feature_delivery", None, False, input_data=inputs)
+        root = Path(initial["artifact_root"])
+        (root / "implementation_plan.md").write_text("approved plan\n")
+        prior = json.loads(Path(initial["finalization_packet"]).read_text())
+        before = Path(initial["finalization_packet"]).read_bytes()
+        with patch.object(prepare, "_reentry_source", return_value=prior):
+            for mode in ("remediation_reentry", "planning_recovery"):
+                with self.subTest(mode=mode), self.assertRaisesRegex(ValueError, "reentry_source_checkout_mismatch"):
+                    prepare.prepare_run(self.repo, "CASE-SOURCE", "feature_delivery", None, True,
+                        approval_reference="approved", input_data=inputs, **{mode: True})
+            self.assertEqual(Path(initial["finalization_packet"]).read_bytes(), before)
+            subprocess.run(["git", "-C", str(worktree), "commit", "--allow-empty", "-qm", "new revision"], check=True)
+            with self.assertRaisesRegex(ValueError, "reentry_source_checkout_mismatch"):
+                prepare.prepare_run(worktree, "CASE-SOURCE", "feature_delivery", None, True,
+                    remediation_reentry=True, approval_reference="approved", input_data=inputs)
+            subprocess.run(["git", "-C", str(worktree), "reset", "--hard", self.revision], check=True, capture_output=True)
+            self.git("checkout", "--", "tracked.txt")
+            (self.repo / "new.txt").unlink()
+            result = prepare.prepare_run(self.repo, "CASE-SOURCE", "feature_delivery", None, True,
+                remediation_reentry=True, approval_reference="approved", input_data=inputs)
+        self.assertEqual(result["source_checkout"], str(self.repo))
+
     def test_source_revision_advance_is_explicit_and_requires_unchanged_candidate_baseline(self):
         (self.repo / "unrelated.txt").write_text("other\n")
         self.git("add", "unrelated.txt")

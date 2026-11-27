@@ -3421,6 +3421,24 @@ def prepare_run(
                              expected_playbook=playbook, source_checkout=source_checkout,
                              user_source_candidate=user_source_candidate)
              if remediation_reentry or planning_recovery else None)
+    if prior and prior["identity"].get("Lifecycle") == "planning" and not prior.get("_recovered_candidate"):
+        sources = [row for row in prior.get("repositories", [])
+                   if row.get("Repository role") in {"Source checkout", "Execution repository"}]
+        if len(sources) != 1 or not sources[0].get("Resolved path"):
+            raise ValueError("reentry_source_checkout_mismatch:prior_source_unavailable")
+        original = Path(sources[0]["Resolved path"]).resolve()
+        revision = sources[0].get("Full revision")
+        current = source_checkout.resolve()
+        same_revision = revision and revision != "Unknown" and _git(current, "rev-parse", "HEAD") == revision
+        if current != original:
+            common = _git(original, "rev-parse", "--path-format=absolute", "--git-common-dir")
+            if (not same_revision or common == "Unknown"
+                    or _git(current, "rev-parse", "--path-format=absolute", "--git-common-dir") != common
+                    or _git(original, "-c", "core.fsmonitor=false", "status", "--porcelain") != ""
+                    or _git(current, "-c", "core.fsmonitor=false", "status", "--porcelain") != ""):
+                raise ValueError("reentry_source_checkout_mismatch:expected=" + str(original) + ";received=" + str(current))
+        elif remediation_reentry and revision and revision != "Unknown" and not same_revision:
+            raise ValueError("reentry_source_checkout_mismatch:revision_changed")
     unactivated_failure = None
     if continuation and not prior:
         existing_packet = artifact_root / "finalization_packet.json"
@@ -3509,7 +3527,7 @@ def prepare_run(
         if destination.exists() or destination.is_symlink():
             verify_existing_snapshot(destination, recovered_candidate["files"])
         elif contents is None:
-            snapshot_candidate(resolved_execution_repository, destination, recovered_candidate["files"])
+            snapshot_candidate(source_checkout, destination, recovered_candidate["files"])
         else:
             try:
                 from recovery_candidate import snapshot_replayed_candidate

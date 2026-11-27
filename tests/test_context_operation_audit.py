@@ -1573,6 +1573,24 @@ class ContextOperationAudit(unittest.TestCase):
                 self.assertIn("forbidden_context_reference:archived_artifact", runtime.context_trace_errors(
                     {"tool_trace": changed["tool_trace"][-2:]}, artifact_root=self.root))
 
+    def test_packet_read_with_progress_update_keeps_archive_guard(self):
+        packet_path = self.root / "finalization_packet.json"
+        packet = json.loads(packet_path.read_text())
+        packet["reentry"] = {"Prior artifacts": str(self.root / "runs" / "prior")}
+        packet_path.write_text(json.dumps(packet))
+        command = shlex.join([sys.executable, "-c", f"print(open({str(packet_path)!r}).read(),end='')"])
+        call = ('const s = await tools.mcp__codex_app__update_running_summary({labels:["Reading","Read","Packet"]}); text(s); '
+                'const r = await tools.exec_command(' + json.dumps({"cmd": command}) + '); text(r.output);')
+        output = [{"type": "input_text", "text": value} for value in (
+            "Script completed\nWall time 0.2 seconds\nOutput:\n", "Running summary updated.",
+            'Warning: truncated output (original token count: 9000)\nTotal output lines: 60\n\n'
+            '…2000 tokens truncated…\n' + json.dumps({"reentry": packet["reentry"]}))]
+        trace = {"tool_trace": self.paired(call, output)}
+        self.assertEqual(runtime.context_trace_errors(trace, artifact_root=self.root), [])
+        trace["tool_trace"][-1]["output"][-1]["text"] += "\n" + str(self.root / "runs" / "another")
+        self.assertIn("forbidden_context_reference:archived_artifact",
+                      runtime.context_trace_errors(trace, artifact_root=self.root))
+
     def test_pretty_reentry_mask_preserves_wrapping_unicode_and_other_references(self):
         from scripts.runtime_checks import _without_pretty_reentry_reference
         reentry = {"Prior artifacts": str(self.root / "runs" / "priór with spaces"), "Approval reference": "approved"}
