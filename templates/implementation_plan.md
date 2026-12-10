@@ -18,7 +18,7 @@ depends_on:
 Create this file at:
 
 ```text
-.thoughts/<WORK-ITEM-ID>/implementation_plan.md
+.thoughts/<WORK-ITEM-ID>/run/implementation_plan.md
 ```
 
 The plan is produced during planning and is not authorization to change source code or external systems. The work record

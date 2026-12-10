@@ -1409,6 +1409,9 @@ def _render_shared_deliverable(source: Path, content: bytes, companions: dict[Pa
     link = re.compile(r"(?P<prefix>!?\[[^]\n]*\]\(\s*|^\s*\[[^]\n]+\]:[ \t]*)"
                       r"(?P<target><[^>\n]+>|[^\s)]+)", re.M)
     document = content.decode("utf-8")
+    handoff = separator = ""
+    if source.name == "work_record.md":
+        document, separator, handoff = document.partition("\n# Final Handoff\n")
     sections = []
     start = offset = 0
     fence = None
@@ -1423,7 +1426,7 @@ def _render_shared_deliverable(source: Path, content: bytes, companions: dict[Pa
             sections.append(document[start:offset])
             start = offset
     sections.append(document[start:] if fence else link.sub(rebase, document[start:]))
-    return "".join(sections).encode()
+    return ("".join(sections) + separator + link.sub(rebase, handoff)).encode()
 
 
 def snapshot_shared_deliverables(root: Path, terminal: dict) -> None:
@@ -1454,18 +1457,27 @@ def snapshot_shared_deliverables(root: Path, terminal: dict) -> None:
     terminal["published_deliverables"] = {"bundle": bundle, "files": files}
 
 
-def publish_shared_deliverables(root: Path, terminal: dict) -> None:
-    """Place the same finished files at the shared item root after delivery validation."""
+def publish_shared_deliverables(root: Path, terminal: dict, *, record_content: bytes | None = None) -> None:
+    """Place finished documents at the shared item root after delivery validation."""
+    item = item_root(root)
+    if item == root:
+        return
     if "published_deliverables" not in terminal:
         # Older finalized records keep their original handoff bytes.
         terminal = dict(terminal)
         snapshot_shared_deliverables(root, terminal)
-    item = item_root(root)
     run_id = re.sub(r"[^A-Za-z0-9._-]", "_", terminal["identity"]["Run ID"])
-    for source, archived in published_shared_artifacts(terminal, verify_sources=True).items():
+    artifacts = published_shared_artifacts(terminal, verify_sources=True)
+    contents = {}
+    for source, archived in artifacts.items():
         data = archived.read_bytes()
         if hashlib.sha256(data).hexdigest() != terminal["published_deliverables"]["files"][source.name]["sha256"]:
             raise ValueError("shared_deliverable_snapshot_invalid:" + source.name)
+        contents[source] = data
+    if record_content is not None:
+        source = root / "work_record.md"
+        contents[source] = _render_shared_deliverable(source, record_content, artifacts)
+    for source, data in contents.items():
         target = item / source.name
         if target.is_symlink() or (target.exists() and (not target.is_file() or target.read_bytes() != data)):
             target = item / f"{source.stem}.{run_id}{source.suffix}"
@@ -2613,7 +2625,8 @@ def main() -> int:
                 record = args.record or packet_path.parent / "work_record.md"
                 if record.resolve().parent != packet_path.parent:
                     raise ValueError("handoff_record_outside_current_run")
-                expanded, terminal = expand_work_record_with_snapshot(record.read_text(), packet_path.parent)
+                record_text = record.read_text()
+                expanded, terminal = expand_work_record_with_snapshot(record_text, packet_path.parent)
                 recorded_id = re.search(r"^\| Run ID \| ([^|]+) \|$", expanded, re.M)
                 current_id = json.loads(packet_path.read_text())["identity"]["Run ID"]
                 if not recorded_id or recorded_id[1].strip() != current_id:
@@ -2644,7 +2657,7 @@ def main() -> int:
                 proposed = prefix + canonical + suffix
             verify_presentation(canonical, proposed, prefix, suffix)
             if terminal:
-                publish_shared_deliverables(packet_path.parent, terminal)
+                publish_shared_deliverables(packet_path.parent, terminal, record_content=record_text.encode())
             receipt = {"status": "verified", "run_id": json.loads(packet_path.read_text())["identity"]["Run ID"],
                        "canonical_sha256": hashlib.sha256(canonical).hexdigest(),
                        "presentation_prefix": prefix.decode("utf-8"),

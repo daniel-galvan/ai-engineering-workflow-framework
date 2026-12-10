@@ -160,18 +160,16 @@ do not start CI that runs a full suite without the user's specific request. Pass
    `sandbox_permissions: "require_escalated"` and a path-specific justification. This applies only to a local artifact
    permission denial; it never bypasses a connector or source-access restriction. Keep both returned roots unchanged.
    If scoped approval is unavailable or rejected, report the exact restriction and stop; do not relocate artifacts.
-   When the user explicitly requests the shared layout, pass `--shared-layout` on the first fresh run for a new
-   item. Substitute the returned `artifact_root` for the flat item path
-   in the commands below, playbook instructions, and worker assignments.
-   Final handoffs link to immutable copies of finished deliverables. Publication places the same finished documents
-   at the item root as regular files. Keep all working files and validation receipts in `run/` and
-   history in `archive/`. Use the active plan in `artifact_root` for approval and remediation re-entry.
+   New items use the shared directory layout by default. Use the returned `artifact_root` in commands, playbook
+   instructions, and worker assignments. Existing flat items continue to resolve to their recorded layout.
+   Publication places the final work record and finished deliverables at the item root as regular files. Keep working
+   files and validation receipts in `run/` and history in `archive/`. Use the active record for validation,
+   continuation, and recovery. Use the active plan in `artifact_root` for approval and remediation re-entry.
    When an archived run has a `handoff_history*.md`, use that navigation view for its archived artifact links; the
    original handoff remains unchanged as a receipt and may contain paths to the active run.
    Use `work_record_history*.md` for archived work-record navigation when present; the original remains unchanged.
-   Continue and planning recovery select the existing layout automatically. Flat items keep their layout.
-   All run-created files, including temporary command output, diagnostic files, and recovery files, must stay inside
-   the returned artifact root. Never redirect them to `/tmp`, a repository root, or another directory. Before the
+   Keep temporary command output, diagnostic files, and recovery files inside the returned artifact root.
+   Never redirect them to `/tmp`, a repository root, or another directory. Before the
    artifact root is prepared, use tool output or this chat's context only; do not create temporary files. Include this
    restriction in every worker assignment and recovery instruction.
 5. When the prompt supplies an existing playbook, resolve relative paths against the verified packaged framework root,
@@ -310,10 +308,21 @@ to report-bearing comments; collect those under the TechOps playbook's evidence 
    uses `Evidence mode: supplied_occurrence` in its
    input row. Preserve every `Observed releases` value with its Input ID in normalized evidence, compare named source
    revisions for the inspected paths, and keep receiver deployment mapping distinct from client release identity.
-5d. For an explicit continuation or remediation reentry, after the applicable source-access gate and before repository
+5d. Before preparation and worker activation, apply the
+   [Grafana evidence access check](../../integrations/README.md#linked-grafana-evidence) to links in the current
+   prompt and in Jira issue or Sentry issue/event data already retrieved at the source gate.
+   Open the exact linked dashboard, panel, or query through a configured Grafana connector or an authorized
+   authenticated browser session. Record the locator, source, access status, and a redacted observation or usable
+   evidence reference in the input manifest. Pass the observation or reference to the worker that needs it.
+   For an indispensable input that remains unavailable, use the existing
+   `source_access_receipt.py` blocked path with `--source Grafana`, operation `linked_evidence_read`, and a safe
+   provider code such as `AUTH_REQUIRED`. For other failures, notify the user promptly and preserve the missing
+   evidence and its impact in the run. Apply the same check to links found later in evidence the playbook already
+   selects. The Coordinator ensures access is resolved or the limitation is recorded before dependent analysis.
+5e. For an explicit continuation or remediation reentry, after the applicable source-access gate and before repository
    discovery, artifact-tree searches, manifest creation, or provider status calls, run the helper with
    `--status-projection --continuation` and execute its complete projection as described below. Use exact
-   current artifact paths; never recursively list the artifact root or search its `runs/` archives. Do not issue a
+   current artifact paths; never recursively list the artifact root or search its archived runs. Do not issue a
    direct `list_threads` call. If the status-projection helper or its provider status projection blocks, stop before
    preparation. This does not mean stopping on the separate preparation result `existing_run_not_terminal`: for a
    fresh-run request, use ordinary Start preparation and its automatic archival path below. When reentering
@@ -365,12 +374,12 @@ to report-bearing comments; collect those under the TechOps playbook's evidence 
    fan-in; reject unauthorized results rather than merging them. Keep the full restrictions in every assignment.
    Before creating any current-run file, perform the related-run status projection described below. Construct the
    manifest in the preparation command and pass it on stdin using `--input-json -` with a quoted heredoc. Preparation
-   validates it and archives all prior root entries under `runs/` before writing current-run files. Keep every
-   generated run file inside the work-item directory; do not stage intake files in that directory or elsewhere.
+   validates it and preserves the prior run in its archive before writing current-run files. Keep every
+   generated run file inside the prepared artifact root; do not stage intake files in that directory or elsewhere.
    The manifest has top-level `schema_version: 1`, `status: "explicit"`, a non-empty `inputs` list, and the canonical
    `precedence_rule`; if that key is omitted, preparation applies the canonical default, while an explicit empty value
    remains invalid. The helper writes and hashes it as
-   `<execution-repository>/.thoughts/<WORK-ITEM-ID>/run_inputs.json`; if the prepared result reports
+   `<artifact-root>/run_inputs.json`; if the prepared result reports
    `run_input_manifest_status: generated_minimum`, stop with `run_input_manifest_required` before activating a worker.
    Manifest keys are case-sensitive. Use `schema_version: 1`, `status: "explicit"`, the canonical `precedence_rule`,
    and `inputs` rows with `Input ID`, `Input or artifact`, `Source or path`, `Authority`, `Classification`,
@@ -811,7 +820,7 @@ to report-bearing comments; collect those under the TechOps playbook's evidence 
    historical `.thoughts` artifacts. The execution repository's `.codex/agents/` runtime view is
    optional. If absent, resolve the bundled provider definitions or selected work-graph model/effort
    binding; record the source and status, and never inherit unverified Coordinator settings. Active artifacts are direct
-   children of the current `.thoughts/<WORK-ITEM-ID>/` root; do not search or reuse `runs/` archives unless the user
+   children of the prepared artifact root; do not search or reuse archived runs unless the user
    explicitly requests continuation or recovery. Preserve template field
    names, use `Unknown` or `None` for unavailable values, and ask only for a business, scope, ownership, or approval
    decision that bounded discovery cannot resolve. For a material user-owned decision, keep the same run at
@@ -1144,8 +1153,8 @@ to report-bearing comments; collect those under the TechOps playbook's evidence 
    never batch commands so a failed check can still consume a formal pre-release attempt.
    Then run:
    `python3 <packaged-framework-root>/scripts/finalize_work_record.py --pre-release --packet`
-   `<execution-repository>/.thoughts/<WORK-ITEM-ID>/finalization_packet.json --closure`
-   `<execution-repository>/.thoughts/<WORK-ITEM-ID>/runtime_closure.json --record` (or the separate pending receipt
+   `<artifact-root>/finalization_packet.json --closure`
+   `<artifact-root>/runtime_closure.json --record` (or the separate pending receipt
    described above during recovery)
    to validate the complete packet shape and candidate record without replacing `work_record.md`. Return the aggregated
    error to the owning worker once. If the corrected packet still fails, stop within two minutes with
@@ -1177,7 +1186,7 @@ to report-bearing comments; collect those under the TechOps playbook's evidence 
    rows; the Documenter aggregates them and does not reconstruct missing immutable
    values.
    For Technical Spike, that assertion must include the durable artifact row for
-   `<execution-repository>/.thoughts/<WORK-ITEM-ID>/spike_report.md` with status
+   `<artifact-root>/spike_report.md` with status
    `Expected before terminal finalization`.
    If it is absent, add it while the packet is still Coordinator-owned before activating `handoff`; the packaged
    publisher also rejects an omitted declaration before pre-release.
@@ -1305,9 +1314,9 @@ to report-bearing comments; collect those under the TechOps playbook's evidence 
    collector to replace the pending probe with `runtime_closure.json` with `Receipt owner: Coordinator`. Run the
    finalizer directly after the collector confirms closure:
    `python3 <packaged-framework-root>/scripts/finalize_work_record.py --packet`
-   `<execution-repository>/.thoughts/<WORK-ITEM-ID>/finalization_packet.json --closure`
-   `<execution-repository>/.thoughts/<WORK-ITEM-ID>/runtime_closure.json --record`
-   `<execution-repository>/.thoughts/<WORK-ITEM-ID>/work_record.md`.
+   `<artifact-root>/finalization_packet.json --closure`
+   `<artifact-root>/runtime_closure.json --record`
+   `<artifact-root>/work_record.md`.
    Keep a Technical Spike packet in `State: handoff` with non-terminal workflow metadata until the packaged finalizer
    succeeds; only the finalizer may emit `State: completed` and `Workflow outcome: completed`. The persisted packet is
    the Documenter's pre-release source snapshot. `runtime_closure.json` is the provider receipt,

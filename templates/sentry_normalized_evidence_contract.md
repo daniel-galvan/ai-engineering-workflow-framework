@@ -15,11 +15,16 @@ Use these sections:
    Retain each input's `Observed releases` with its Input ID on the same line. Compare named source releases for the
    inspected paths; separate the Sentry event from supplied-log occurrences and distinguish client revision identity
    from receiver deployment mapping. Use the supplied occurrence's UTC times and safe identifiers for correlation.
+   Surface Grafana links in selected evidence to the Coordinator with their source and access status.
 4. `## Confirmed Facts` — facts with evidence references; do not mix hypotheses into this section.
 5. `## Best Current Hypotheses` — each hypothesis, supporting and contradicting evidence, confidence, and limits.
 6. `## Topology` — emitter, comparison owner, baseline producer, deployed route owner, candidate divergence owner, and
-   confirmed defect owner. Use `Not established` where the current run does not establish a role.
-7. `## Uncertainty and Checks Remaining` — unresolved items and the smallest check that could change the disposition.
+   confirmed defect owner. Use `Not established` where the current run does not establish a role. For each known entry
+   point needed to reproduce the occurrence or verify affected behavior, record how to invoke it, the environment or
+   revision, prerequisite state, material data, attributes, payload fields and parameters, and the observed and expected
+   behavior. Cite evidence and use sanitized values, a fixture, or a safe reference for the inputs.
+7. `## Uncertainty and Checks Remaining` — unresolved items, including missing reproduction inputs or access, and the
+   smallest check that could change the disposition.
 8. `# Contract Delta` — the exact table below.
 
 ```markdown

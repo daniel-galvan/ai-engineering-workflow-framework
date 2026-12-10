@@ -117,14 +117,14 @@ applied. The Coordinator MUST stop a rejected or mismatched worker, allow at
 most one explicit retry, and MUST NOT fan in an unverified worker result.
 
 Active-run artifacts MUST be direct children of the declared durable artifact
-root. In the opt-in shared layout pilot, the durable artifact root is the
-item's `run/` directory. Final handoffs link to immutable copies of finished deliverables.
-After verifying the terminal handoff, publication places finished engineering
-files at the item root: ready implementation plans, clarification briefs,
-specification assessments, and completed Spike reports. Existing files may
-cause publication to use a run-specific filename. Published copies retain links
-to the supporting files captured in `archive/`. Working copies, draft plans,
-work records, and receipts live in `run/`. Archived directories
+root. New items use the item's `run/` directory as the durable artifact root. Existing flat items keep their layout.
+Final handoffs preserve the verified artifact links.
+After verifying the terminal handoff, publication places the final work record and applicable finished engineering
+deliverables at the item root. These include ready implementation plans, portable implementation handoffs,
+clarification briefs, specification assessments, and completed Spike reports. Existing files may cause publication
+to use a run-specific filename. Published copies retain links to supporting files captured in `archive/`. Working
+copies, draft plans, and receipts live in `run/`. Use the work record in `run/` for validation, continuation, and
+recovery. Archived directories
 (`runs/` in the flat layout) are retention only and MUST NOT be searched or
 used as current-run inputs unless the user explicitly requests continuation
 or recovery.
@@ -428,7 +428,7 @@ or `context_conformance_failed` result as contaminated evidence. A trace that ca
 `context-unverified`; do not report the result as independently audited. For Pilot Standard Sentry and TechOps planning,
 a result may continue as context-unverified after a recorded retrieval attempt fails or the operation is absent, when
 every other contract gate passes; trace-unavailable evidence is never stronger than self-attestation. The trace audit
-covers unauthorized memory and session-log reads, and archived `.thoughts/<WORK-ITEM-ID>/runs/` artifacts. A source
+covers unauthorized memory and session-log reads, and work-item archives in `archive/` or existing `runs/`. A source
 may be read only when the current user identified and authorized it in the run inputs. Automatically injected other
 memory files grants no authority, and an empty search still fails the gate.
 
@@ -1316,8 +1316,9 @@ provider-action history, and timing are required only when the request explicitl
 run.
 
 `Start` creates a new run from the current inputs. Before replacing the canonical artifact root, it MUST preserve
-all prior attempt files under `.thoughts/<WORK-ITEM-ID>/runs/<RUN-ID>/`, including incomplete, failed, unpublished, or
-malformed records. Use a generated archive ID when the prior ID is unavailable and a distinct suffix on collision.
+all prior attempt files under `.thoughts/<WORK-ITEM-ID>/archive/<RUN-ID>/` (existing flat items use `runs/`), including
+incomplete, failed, unpublished, or malformed records. Use a generated archive ID when the prior ID is unavailable
+and a distinct suffix on collision.
 Archival preserves history; it does not certify the old outcome or import old findings. A fresh start MUST NOT require
 recovery flags, old closure/publication receipts, or permission to read an old chat. Explicit recorded worker or writer
 activity still blocks a conflicting archive. `Continue` reuses the current durable record and adds only new inputs and
@@ -1378,16 +1379,16 @@ artifacts, and supporting evidence paths.
 ## Durable Artifact Root
 
 The execution repository is the main checkout of the repository where the workflow is started, or of an explicitly
-selected record repository. Resolve nested working directories to that checkout root. It is the durable-artifact root
-for that run:
+selected record repository. Resolve nested working directories to that checkout root. The default durable artifact
+root for the run is:
 
 ```text
-<execution-repository>/.thoughts/<WORK-ITEM-ID>/
+<execution-repository>/.thoughts/<WORK-ITEM-ID>/run/
 ```
 
-The `work_record.md`, worker artifacts, and any implementation plan belong there. Additional repositories listed for
-investigation are not artifact roots. The execution repository may itself contain code. A worker must not choose an
-artifact root merely because a repository is suspected or appears first in the topology.
+The `work_record.md`, worker artifacts, and any working implementation plan belong there. Additional repositories
+listed for investigation are not artifact roots. The execution repository may itself contain code. A worker must not
+choose an artifact root merely because a repository is suspected or appears first in the topology.
 
 During initialization, resolve a separate source checkout before repository inspection:
 

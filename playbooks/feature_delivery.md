@@ -298,7 +298,7 @@ it does not excuse stopping before a truthful partial or blocked current handoff
 Create or recover:
 
 ```text
-<execution-repository>/.thoughts/<WORK-ITEM-ID>/work_record.md
+<execution-repository>/.thoughts/<WORK-ITEM-ID>/run/work_record.md
 ```
 
 Record profile, lifecycle, execution repository, known repository paths, constraints, existing artifacts, and explicit
@@ -379,7 +379,7 @@ workers return terminal envelopes and fan-in passes, the Documenter creates the 
 `implementation_planning`, when context is sufficient and the Asset Inventory and Review Gate passes, create:
 
 ```text
-<execution-repository>/.thoughts/<WORK-ITEM-ID>/implementation_plan.md
+<execution-repository>/.thoughts/<WORK-ITEM-ID>/run/implementation_plan.md
 ```
 
 The plan is not authorization to make changes. If context remains `clarification_required`, hand off `awaiting_input`

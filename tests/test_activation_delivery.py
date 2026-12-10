@@ -94,7 +94,7 @@ class ActivationDelivery(unittest.TestCase):
         for packet in packets.values():
             instructions = packet["repository_instructions"]
             self.assertIn(f"Use {worktree} as the source checkout", instructions)
-            self.assertIn(f"Use {self.root / '.thoughts' / 'SEPARATE-1'} for current-run workflow artifacts", instructions)
+            self.assertIn(f"Use {self.root / '.thoughts' / 'SEPARATE-1' / 'run'} for current-run workflow artifacts", instructions)
             self.assertIn("do not use it as the source checkout when paths differ", instructions)
 
         for index, playbook in enumerate(("feature_delivery", "techops_issue_remediation", "sentry_issue_remediation")):
@@ -525,7 +525,7 @@ class ActivationDelivery(unittest.TestCase):
         trace = self.instruction_trace()
         path = trace["spawn"]["dispatch_file"]
         content = Path(path).read_text()
-        marker = ".thoughts/" + self.artifacts.name
+        marker = ".thoughts/" + self.artifacts.parent.name
         end = content.index(marker) + len(".thoughts/") + 3
         def part(start, stop, call):
             code = f"print(open({path!r}).read()[{start}:{stop}],end='')"

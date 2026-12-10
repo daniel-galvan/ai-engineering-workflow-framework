@@ -69,7 +69,7 @@ class V8SentryHandoff(unittest.TestCase):
         (self.root / 'finalization_failure.json').write_text(json.dumps({'status': 'failed'}))
         report = finalizer._save_failure_handoff(self.packet_path, report)
         digest = hashlib.sha256(plan.read_bytes()).hexdigest()
-        saved = self.root / 'runs' / '_published_plans' / digest / 'implementation_plan.md'
+        saved = self.root.parent / 'archive' / '_published_plans' / digest / 'implementation_plan.md'
         self.assertIn(str(plan), report)
         self.assertNotIn(str(saved), report)
         self.assertEqual((self.root / 'handoff_failure.md').read_text().strip(), report)

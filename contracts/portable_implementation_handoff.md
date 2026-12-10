@@ -13,7 +13,8 @@ depends_on:
 When a planning run reaches `ready_for_implementation`, the Documenter MAY create `implementation_handoff.md` beside
 `implementation_plan.md` only when implementation will happen in another session or environment, or when the user
 explicitly requests a self-contained transfer file. Same-session implementation does not require a handoff. The
-implementation plan remains the canonical design artifact; the handoff is a derived artifact.
+implementation plan remains the canonical design artifact; the handoff is a derived artifact. Register and link the
+finished transfer file in the final handoff so publication places it beside the finished plan.
 
 The portable handoff MUST:
 

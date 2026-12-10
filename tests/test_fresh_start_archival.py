@@ -26,12 +26,12 @@ class FreshStartArchival(unittest.TestCase):
             reserved.write_text('User file with reserved name')
             with self.assertRaisesRegex(ValueError, 'shared_layout_archive_not_directory'):
                 preparation.prepare_run(repository, 'ITEM-77', 'techops_issue_remediation', None, False,
-                                        input_data=inputs, shared_layout=True)
+                                        input_data=inputs)
             self.assertEqual(reserved.read_text(), 'User file with reserved name')
             self.assertFalse((item / 'run').exists())
             reserved.unlink()
             run = preparation.prepare_run(repository, 'ITEM-77', 'techops_issue_remediation', None, False,
-                                          input_data=inputs, shared_layout=True)
+                                          input_data=inputs)
             root = Path(run['artifact_root'])
             self.assertEqual(root, item / 'run')
             self.assertEqual({path.name for path in item.iterdir()}, {'run', personal_plan.name})
@@ -39,7 +39,7 @@ class FreshStartArchival(unittest.TestCase):
             legacy.symlink_to(Path('run') / legacy.name)
             (root / legacy.name).write_text('Prior result')
             fresh = preparation.prepare_run(repository, 'ITEM-77', 'techops_issue_remediation', None, False,
-                                            input_data=inputs, shared_layout=True)
+                                            input_data=inputs)
             self.assertEqual(personal_plan.read_text(), 'User material')
             self.assertEqual(legacy.readlink(), Path('run') / legacy.name)
             self.assertEqual({path.name for path in item.iterdir()}, {'run', 'archive', personal_plan.name, legacy.name})

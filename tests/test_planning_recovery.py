@@ -139,7 +139,7 @@ class PlanningRecovery(unittest.TestCase):
         finalizer._snapshot_published_plan(self.packet, self.artifacts)
         snapshot = finalizer.published_plan_path(self.packet)
         self.assertEqual(snapshot.read_text(), 'First plan\n')
-        self.assertTrue(snapshot.is_relative_to(self.artifacts / 'runs'))
+        self.assertTrue(snapshot.is_relative_to(self.artifacts.parent / 'archive'))
         self.packet['handoff']['implementation_plan'] = '[Proposed plan](implementation_plan.md)'
         self.packet['handoff']['artifacts'] = [str(plan)]
         self.packet['runtime_closure'] = []
@@ -470,7 +470,8 @@ class PlanningRecovery(unittest.TestCase):
         before = self.packet_path.read_bytes()
         report = finalizer._save_failure_handoff(self.packet_path, "Plan: " + str(plan))
         status = json.loads(failure.read_text())
-        saved = self.artifacts / "runs" / "_published_plans" / status["original_plan_sha256"] / "implementation_plan.md"
+        published_plans = self.artifacts.parent / "archive" / "_published_plans"
+        saved = published_plans / status["original_plan_sha256"] / "implementation_plan.md"
         self.assertEqual(saved.read_bytes(), original)
         self.assertIn("status: Draft", plan.read_text())
         self.assertIn("| Plan status | Draft; readiness not validated |", plan.read_text())
@@ -478,7 +479,7 @@ class PlanningRecovery(unittest.TestCase):
         self.assertNotIn("Ready for implementation", plan.read_text())
         self.assertEqual(self.packet_path.read_bytes(), before)
         self.assertIn(str(plan), report)
-        draft = self.artifacts / "runs" / "_published_plans" / status["published_plan_sha256"] / "implementation_plan.md"
+        draft = published_plans / status["published_plan_sha256"] / "implementation_plan.md"
         self.assertEqual(draft.read_bytes(), plan.read_bytes())
 
     def test_failed_plan_draft_and_original_survive_planning_recovery(self):
@@ -493,7 +494,8 @@ class PlanningRecovery(unittest.TestCase):
             "packet_sha256": hashlib.sha256(self.packet_path.read_bytes()).hexdigest()}))
         finalizer._save_failure_handoff(self.packet_path, "Plan: " + str(plan))
         status = json.loads(failure.read_text())
-        original_snapshot = self.artifacts / "runs" / "_published_plans" / status["original_plan_sha256"] / "implementation_plan.md"
+        published_plans = self.artifacts.parent / "archive" / "_published_plans"
+        original_snapshot = published_plans / status["original_plan_sha256"] / "implementation_plan.md"
         resumed = preparation.prepare_run(self.root, "ITEM-1", "feature_delivery", None, True,
             input_manifest=self.inputs, planning_recovery=True, approval_reference="Continue planning")
         self.assertNotEqual(resumed["run_id"], self.prepared["run_id"])
@@ -964,8 +966,10 @@ class SentryPlanningRecovery(unittest.TestCase):
                 inputs = repository / "inputs.json"
                 inputs.write_text(json.dumps({"inputs": [{"Input ID": "IN-001", "Input or artifact": "Issue",
                     "Source or path": "User request", "Authority": "User", "Status": "Registered"}]}))
+                if not shared:
+                    (repository / ".thoughts" / "ISSUE-1" / "runs").mkdir(parents=True)
                 run = preparation.prepare_run(repository, "ISSUE-1", "sentry_issue_remediation", None, False,
-                                              input_manifest=inputs, shared_layout=shared)
+                                              input_manifest=inputs)
                 root = Path(run["artifact_root"])
                 packet_path = root / "finalization_packet.json"
                 packet = json.loads(packet_path.read_text())

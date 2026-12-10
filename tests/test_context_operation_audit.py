@@ -2033,11 +2033,11 @@ class ContextOperationAudit(unittest.TestCase):
              "call_id": "instructions", "output": [{"type": "input_text", "text": dispatch.read_text()}]}},
             {"timestamp": time(4), "type": "response_item", "payload": {"type": "custom_tool_call", "name": "exec",
              "call_id": "listing", "input": 'const r = await tools.exec_command(' + json.dumps({
-                 "cmd": "cat .thoughts/ITEM-2/run_inputs.json && printf '\\n--- directory files ---\\n' && rg --files .thoughts/ITEM-2",
+                 "cmd": "cat .thoughts/ITEM-2/run/run_inputs.json && printf '\\n--- directory files ---\\n' && rg --files .thoughts/ITEM-2",
                  "workdir": str(self.repository)}) + '); text(r.output);'}},
             {"timestamp": time(5), "type": "response_item", "payload": {"type": "custom_tool_call_output",
              "call_id": "listing", "output": [{"type": "input_text", "text":
-                 (root / "run_inputs.json").read_text() + "\n--- directory files ---\n.thoughts/ITEM-2/runs/previous/work_record.md"}]}},
+                 (root / "run_inputs.json").read_text() + "\n--- directory files ---\n.thoughts/ITEM-2/archive/previous/work_record.md"}]}},
             {"timestamp": time(6), "type": "response_item", "payload": {"type": "custom_tool_call", "name": "exec",
              "call_id": "ancestors", "input": 'const r = await tools.exec_command(' + json.dumps({
                  "cmd": 'for p in AGENTS.md; do if test -f "$p"; then printf \'FOUND %s\\n\' "$p"; cat "$p"; fi; done',

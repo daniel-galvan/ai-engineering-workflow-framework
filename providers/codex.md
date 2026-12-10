@@ -65,7 +65,11 @@ For Sentry Issue Remediation with an explicit issue ID or URL, apply the
 [Sentry source-access gate](../integrations/sentry.md#source-access-gate) at the same pre-initialization boundary.
 Read the exact issue and latest event; use the same `source_access_receipt.py` blocked path when required access fails.
 Pass the successful route and observations to Evidence Topology. Do not substitute supplied logs for required live
-access without the user's explicit selection of an offline investigation. Do not probe optional sources.
+access without the user's explicit selection of an offline investigation.
+
+Apply the [linked Grafana evidence check](../integrations/README.md#linked-grafana-evidence) after the relevant source
+read and before preparation. Use the exact link and a configured connector or authorized authenticated browser.
+If selected evidence reveals a link later, record access before analysis depends on it.
 
 ## Same-Session Decision Gate
 

@@ -323,7 +323,7 @@ Each unit of engineering work should maintain a work record. The execution repos
 recommended location is:
 
 ```text
-<execution-repository>/.thoughts/<WORK-ITEM-ID>/work_record.md
+<execution-repository>/.thoughts/<WORK-ITEM-ID>/run/work_record.md
 ```
 
 The record should evolve alongside the workflow.

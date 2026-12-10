@@ -70,7 +70,7 @@ uncertain.
 The work record is created at:
 
 ```text
-<execution-repository>/.thoughts/<WORK-ITEM-ID>/work_record.md
+<execution-repository>/.thoughts/<WORK-ITEM-ID>/run/work_record.md
 ```
 
 When context is incomplete, perform bounded discovery and record a Clarification Brief with feasible options and a
@@ -81,7 +81,7 @@ inventory and every declared supporting source.
 When ready, create:
 
 ```text
-<execution-repository>/.thoughts/<WORK-ITEM-ID>/implementation_plan.md
+<execution-repository>/.thoughts/<WORK-ITEM-ID>/run/implementation_plan.md
 ```
 
 The implementation plan carries an Asset Baseline naming each material asset, its observation, evidence, and planning

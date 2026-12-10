@@ -56,7 +56,7 @@ class V4Regressions(unittest.TestCase):
         main, worktree = self.repository()
         with patch.object(Path, "cwd", return_value=worktree):
             result = self.prepare(main)
-        self.assertEqual(result["artifact_root"], str(main / ".thoughts/ISSUE-1"))
+        self.assertEqual(result["artifact_root"], str(main / ".thoughts/ISSUE-1/run"))
         self.assertEqual(result["source_checkout"], str(worktree))
         packet = json.loads(Path(result["finalization_packet"]).read_text())
         self.assertEqual(packet["repositories"][0]["Full revision"], self.git(worktree, "rev-parse", "HEAD"))
@@ -91,7 +91,7 @@ class V4Regressions(unittest.TestCase):
         main, _ = self.repository()
         with patch.object(Path, "cwd", return_value=prepare.ROOT):
             result = self.prepare(main)
-        root = main / ".thoughts/ISSUE-1"
+        root = main / ".thoughts/ISSUE-1/run"
         self.assertEqual(result["execution_repository"], str(main))
         self.assertEqual(result["source_checkout"], str(main))
         self.assertEqual(result["artifact_root"], str(root))

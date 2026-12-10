@@ -142,8 +142,8 @@ If the session runs in a managed worktree, use that worktree for source operatio
   `prepare_run.py`; stop with `worker_runtime_unavailable` when it is absent.
 - Downstream workers consume their provider role, typed assignment, and relevant artifacts. Do not instruct them to
   reread the complete playbook or core contracts.
-- Active artifacts are direct children of the current `.thoughts/<WORK-ITEM-ID>/` root. Do not recursively search or
-  reuse `runs/` archives unless this is an explicit continuation or recovery run.
+- Active artifacts are direct children of the prepared artifact root. Do not recursively search or reuse
+  `archive/` or legacy `runs/` archives unless this is an explicit continuation or recovery run.
 - For Standard planning, do not activate a Documenter for either readiness result. The packaged deterministic Standard
   finalizer owns implementation-plan or clarification-brief rendering plus terminal rendering. Retain the final
   Documenter only for Deep planning and remediation. An initialization acknowledgement never satisfies final handoff.

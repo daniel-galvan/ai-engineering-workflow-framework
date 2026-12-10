@@ -101,7 +101,7 @@ class PlanningCommandPath(unittest.TestCase):
                 self.assertEqual(self.planning_outcome, fresh)
 
     def test_techops_remediation_through_actual_shipped_commands(self):
-        self.planning_path("techops_issue_remediation", continue_to_remediation=True)
+        self.planning_path("techops_issue_remediation", continue_to_remediation=True, shared_layout=False)
 
     def test_techops_recovery_with_in_turn_message_reenters_remediation(self):
         self.planning_path("techops_issue_remediation", recover_failed_worker=True, continue_to_remediation=True)
@@ -180,7 +180,7 @@ class PlanningCommandPath(unittest.TestCase):
                       recover_unactivated_remediation=False, opaque_delivery=False, recover_interrupted_delivery=False,
                       recover_context_block=False, missing_mapping=False, start_next_run=False,
                       parallel_integration=False, planning_recovery=False, plan_action="create", invalid_parent_batch=False,
-                      rejected_handoff=False, unverified_handoff_dispatch=False, shared_layout=False,
+                      rejected_handoff=False, unverified_handoff_dispatch=False, shared_layout=True,
                       observed_progress=False, unreviewed_asset=False, optional_discovered_link=False,
                       candidate_input=False, candidate_after_failure=False, linked_source=False):
         with tempfile.TemporaryDirectory() as directory, ExitStack() as environment:
@@ -275,9 +275,10 @@ class PlanningCommandPath(unittest.TestCase):
                 {"Input ID": "IN-003", "Input or artifact": "Development Guide", "Source or path": str(guide),
                  "Authority": "User-supplied context", "Classification": "engineering guidance",
                  "Status": "Readable; engineering outline identified; full content deferred"}]}))
+            if not shared_layout:
+                (main_repository / ".thoughts" / "DEMO-1" / "runs").mkdir(parents=True)
             run = json.loads(command("prepare_run.py", "--execution-repository", repository, "--work-item", "DEMO-1",
-                "--playbook", playbook, "--input-manifest", inputs,
-                *parent_option, "--lifecycle", "planning", *(("--shared-layout",) if shared_layout else ())))
+                "--playbook", playbook, "--input-manifest", inputs, *parent_option, "--lifecycle", "planning"))
             root, packet_path = Path(run["artifact_root"]), Path(run["finalization_packet"])
             if shared_layout:
                 item = main_repository.resolve() / ".thoughts" / "DEMO-1"
@@ -1117,6 +1118,8 @@ class PlanningCommandPath(unittest.TestCase):
                 append(parent, "response_item", type="custom_tool_call_output", call_id="progress",
                        output=[{"type": "input_text", "text": "Script completed\n"}])
             response = root / "handoff_response.md"
+            if shared_layout:
+                self.assertFalse((item / "work_record.md").exists())
             if shared_layout and planning_recovery and start_next_run:
                 proposed = root / "independent-response.md"
                 proposed.write_bytes(response.read_bytes())
@@ -1128,6 +1131,11 @@ class PlanningCommandPath(unittest.TestCase):
                 self.assertFalse(delivered_plan.is_symlink())
             emitted = command("finalize_work_record.py", "--packet", packet_path, "--publish-response", response)
             self.assertEqual(emitted.encode(), response.read_bytes())
+            if shared_layout:
+                finished_record = item / "work_record.md"
+                self.assertFalse(finished_record.is_symlink())
+                self.assertIn(run["run_id"], finished_record.read_text())
+                self.assertTrue((root / finished_record.name).is_file())
             if unreviewed_asset:
                 self.assertIn("Not reviewed: requirements.txt (ASSET-001): The attachment could not be reviewed.", emitted)
             self.assertEqual(json.loads((root / "handoff_delivery.json").read_text())["status"], "verified")
@@ -1140,7 +1148,7 @@ class PlanningCommandPath(unittest.TestCase):
                 saved = finalizer.published_plan_path(terminal)
                 self.assertEqual(saved.read_bytes(), original)
                 if shared_layout:
-                    self.assertEqual({path.name for path in item.iterdir()}, {"archive", "run", "implementation_plan.md"})
+                    self.assertEqual({path.name for path in item.iterdir()}, {"archive", "run", "implementation_plan.md", "work_record.md"})
                     self.assertFalse((item / "implementation_plan.md").is_symlink())
                     self.assertTrue((item / "implementation_plan.md").read_text().startswith("---\n"))
                     self.assertEqual(saved.parent.parent, item / "archive" / "_published_plans")
@@ -1908,7 +1916,7 @@ class PlanningCommandPath(unittest.TestCase):
                 if shared_layout:
                     self.assertEqual(Path(fresh["artifact_root"]), root)
                     self.assertEqual(archive.parent, history_root)
-                    self.assertEqual({path.name for path in item.iterdir()}, {"archive", "run", "implementation_plan.md"})
+                    self.assertEqual({path.name for path in item.iterdir()}, {"archive", "run", "implementation_plan.md", "work_record.md"})
                     self.assertFalse((item / "implementation_plan.md").is_symlink())
                     self.assertFalse(plan.exists())
                     plan.write_text("New run plan")

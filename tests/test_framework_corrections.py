@@ -30,6 +30,7 @@ class FrameworkCorrections(unittest.TestCase):
             "Input ID": "IN-001", "Input or artifact": "Jira ITEM-1",
             "Source or path": "Current request", "Authority": "User", "Status": "Verified",
         }]}))
+        (self.repository / ".thoughts" / "ITEM-1" / "runs").mkdir(parents=True)
         self.run = prepare.prepare_run(self.repository, "ITEM-1", "feature_delivery", None, False,
                                        input_manifest=self.inputs)
         self.root = Path(self.run["artifact_root"])

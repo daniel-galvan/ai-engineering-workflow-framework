@@ -110,12 +110,8 @@ class RuntimeLifecycleContract(unittest.TestCase):
         if playbook == 'technical_spike':
             args.extend(['--primary-question', 'What behavior does this controlled source implement?',
                          '--started-at', self.started_at])
-        root = self.main / '.thoughts' / item
-        if getattr(self, 'shared_layout', False):
-            root = root / 'run'
-            if not continuation and not (root / 'role_bindings.json').exists():
-                args.append('--shared-layout')
         if continuation:
+            root = self.main / '.thoughts' / item / 'run'
             args.extend(['--continuation', '--input-manifest', root / 'run_inputs.json'])
             stdin = None
         else:
@@ -274,11 +270,7 @@ class RuntimeLifecycleContract(unittest.TestCase):
                         self.assertNotIn('PREVIOUS_FINDINGS', json.dumps(packet))
                         self.assertFalse((self.worktree / '.thoughts').exists())
 
-    def test_start_end_recover_and_start_again_across_playbooks_and_profiles(self):
-        self.lifecycle_across_playbooks(shared_layout=False)
-
     def test_published_planning_recovery_accepts_decisions_like_fresh_start(self):
-        self.shared_layout = True
         with tempfile.TemporaryDirectory() as directory:
             inputs = self.workspace(directory)
             item = 'DECISION-42'
@@ -323,11 +315,7 @@ class RuntimeLifecycleContract(unittest.TestCase):
             self.prepare('feature_delivery', item, 'standard', inputs)
             self.assertEqual(save_decision(), recovered_decision)
 
-    def test_shared_start_end_recover_and_start_again_across_playbooks_and_profiles(self):
-        self.lifecycle_across_playbooks(shared_layout=True)
-
-    def lifecycle_across_playbooks(self, *, shared_layout):
-        self.shared_layout = shared_layout
+    def test_default_layout_start_end_recover_and_start_again_across_playbooks_and_profiles(self):
         with tempfile.TemporaryDirectory() as directory:
             inputs = self.workspace(directory)
             for index, (playbook, objective) in enumerate(PLAYBOOKS):
@@ -346,9 +334,7 @@ class RuntimeLifecycleContract(unittest.TestCase):
                                 'Status': 'Registered'})
                         run = self.prepare(playbook, item, profile, supplied, objective=objective)
                         self.assertEqual(run['source_checkout'], str(self.worktree))
-                        expected_root = self.main / '.thoughts' / item
-                        if shared_layout:
-                            expected_root /= 'run'
+                        expected_root = self.main / '.thoughts' / item / 'run'
                         self.assertEqual(Path(run['artifact_root']), expected_root)
                         self.assertIn('runtime_evidence', run)
                         self.end_failure(run)
@@ -372,7 +358,7 @@ class RuntimeLifecycleContract(unittest.TestCase):
                         fresh = self.prepare(playbook, item, profile, supplied, objective=objective)
                         self.assertNotEqual(fresh['run_id'], original_id)
                         archive = Path(fresh['archived_prior_run'])
-                        expected_archive = (artifact_root.parent / 'archive' if shared_layout else artifact_root / 'runs')
+                        expected_archive = artifact_root.parent / 'archive'
                         self.assertEqual(archive, expected_archive / original_id)
                         for name, content in previous.items():
                             self.assertEqual((archive / name).read_bytes(), content)

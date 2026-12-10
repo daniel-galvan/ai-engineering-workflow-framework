@@ -264,6 +264,26 @@ class ExecutionLayers(unittest.TestCase):
         playbook = (ROOT / "playbooks/sentry_issue_remediation.md").read_text()
         self.assertNotIn("then retain `supplied_occurrence` and the bounded uncertainty", playbook)
 
+    def test_grafana_access_checks_current_links_before_preparation_and_tracks_late_discovery(self):
+        from datetime import datetime
+        from scripts.source_access_receipt import blocked_receipt
+
+        launcher = (ROOT / "skills/run/SKILL.md").read_text()
+        gate = launcher.split("5d. Before preparation and worker activation", 1)[1].split("\n5e.", 1)[0]
+        for phrase in ("current\n   prompt", "Jira issue or Sentry issue/event data", "exact linked dashboard",
+                       "--source Grafana", "links found later", "before dependent analysis"):
+            self.assertIn(phrase, gate)
+        integration = (ROOT / "integrations/README.md").read_text()
+        for phrase in ("`grafana.land` or a subdomain", "login redirect", "redacted export",
+                       "no usable equivalent"):
+            self.assertIn(phrase, integration)
+        receipt = blocked_receipt("Grafana", "ITEM-1", "linked_evidence_read", "AUTH_REQUIRED",
+                                  "2026-12-09T12:00:00Z",
+                                  observed_at=datetime.fromisoformat("2026-12-09T12:00:10+00:00"))
+        self.assertEqual(receipt["reason"], "required_source_unavailable")
+        self.assertEqual(receipt["worker_activation_attempts"], 0)
+        self.assertIsNone(receipt["artifact_root"])
+
     def test_sentry_uses_existing_source_access_receipt(self):
         from datetime import datetime
         from scripts.source_access_receipt import blocked_receipt

@@ -12,3 +12,19 @@ Current integrations:
 
 * [Jira](jira.md)
 * [Sentry](sentry.md)
+
+## Linked Grafana Evidence
+
+Check each distinct linked Grafana resource in current work-item evidence. Match the parsed hostname
+`grafana.land` or a subdomain. Use only links in the prompt and in Jira, Sentry, comments, or supporting evidence
+already selected by the playbook. Skip the check when no link matches. Preserve the linked panel, variables, query,
+and time range when relevant. A readable dashboard or query result proves access. An empty result can still leave the
+incident unexplained. Treat a login redirect, an app shell without the linked data, or a data-source permission error as
+an access failure. Preserve the locator and provenance with a safe evidence reference or the reason it is unavailable.
+Exclude secrets and unnecessary personal data.
+
+Ask for restored authorized access or a redacted export of the exact view or incident window when the evidence is
+needed. Stop before initialization if the run cannot proceed without that evidence and no usable equivalent is
+already supplied. Otherwise continue with the recorded limitation. If a link is discovered after initialization,
+record its access result in the current evidence and work record. Pause dependent analysis if the missing evidence
+could change the diagnosis, scope, or safe fix and no equivalent is available.

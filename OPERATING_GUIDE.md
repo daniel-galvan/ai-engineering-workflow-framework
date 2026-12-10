@@ -64,11 +64,12 @@ root does not imply root-cause ownership. See the
 The work record and implementation plan are derived paths, not additional user choices:
 
 ```text
-<execution-repository>/.thoughts/<WORK-ITEM-ID>/work_record.md
+<execution-repository>/.thoughts/<WORK-ITEM-ID>/run/work_record.md
 ```
 
 The record contains scope, facts, assumptions, unknowns, evidence, decisions, risks, errors, blockers, worker history,
-validation, next actions, and handoff state. It is the durable source of truth for resuming work.
+validation, next actions, and handoff state. Use the copy in `run/` for validation and resuming work. Verified delivery
+publishes a finished copy at the work-item root alongside the other final deliverables.
 
 New terminal records summarize worker contributions and workflow status without repeating operational tables. Their
 Workflow Receipts section links a normalized `finalization_snapshot.<sha256>.json`, using the existing finalization

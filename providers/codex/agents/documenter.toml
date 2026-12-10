@@ -175,7 +175,7 @@ value or canonical role name is absent from the Coordinator packet, return a
 packet-input error instead of inferring it. When all required planning workers have returned terminal result
 envelopes, fan-in is complete, and the playbook reaches
 `ready_for_implementation`, create or update
-`<execution-repository>/.thoughts/<WORK-ITEM-ID>/implementation_plan.md` from
+`<execution-repository>/.thoughts/<WORK-ITEM-ID>/run/implementation_plan.md` from
 the framework template and link it from the work record's Durable Artifacts
 section. Do not create a plan during initialization or while required discovery
 is incomplete. Use the execution repository declared by the run prompt; it may

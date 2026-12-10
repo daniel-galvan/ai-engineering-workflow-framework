@@ -3234,7 +3234,6 @@ def prepare_run(
     execution_profile: str | None = None,
     input_data: dict[str, object] | None = None,
     authorize_prior_parent_thread: str | None = None,
-    *, shared_layout: bool = False,
 ) -> dict[str, object]:
     playbook = _playbook_name(playbook)
     try:
@@ -3260,9 +3259,7 @@ def prepare_run(
     if approval_reference and not (remediation_reentry or planning_recovery):
         raise ValueError("approval_reference_requires_reentry_or_recovery")
     item = resolved_execution_repository / ".thoughts" / work_item
-    artifact_root = active_root(item, shared=shared_layout)
-    if shared_layout and continuation:
-        raise ValueError("shared_layout_can_only_begin_on_fresh_run")
+    artifact_root = active_root(item)
     goal_defaults_used = playbook in PLAYBOOK_DEFAULT_GOALS and (
         (playbook != "techops_issue_remediation" or planning_recovery)
         and workflow_objective is None and requested_outcome is None
@@ -3730,7 +3727,9 @@ def prepare_run(
                 "siblings, attachments, remote links or history only for a recorded scope, failure-path, prior-fix "
                 "or rollout question. A self-contained bug does not require a sibling roster. Reuse successful "
                 "reads; unselected collections are not empty. Resolve conflicting selected status/comment evidence "
-                "with history. Use exact evidence IDs, never ranges, in result references."
+                "with history. Capture reported entry points and available reproduction inputs with evidence references. "
+                "Surface Grafana links in selected issue evidence to the Coordinator with their source and access status. "
+                "Use exact evidence IDs, never ranges, in result references."
             ),
             "dependency_analyst": (
                 "Return a reproduction object in the result with status (reproduced, verified_by_evidence, "
@@ -3742,6 +3741,10 @@ def prepare_run(
                 "State the evidence's environment and revision limits. A passing expected-behavior test does not "
                 "confirm the reported failure. "
                 "Source inspection alone is not an executable reproduction. "
+                "In failure_path.md, record each entry point needed to reproduce or verify affected behavior, how to "
+                "invoke it, prerequisite state and environment or revision, material data, attributes, payload fields "
+                "and parameters, observed failure signal, expected behavior, and any missing inputs or access. Cite "
+                "current evidence and use sanitized values, a fixture, or a safe reference for the inputs. "
                 "When report behavior or copy differs from current code, inspect the affected commit patch and directly "
                 "associated work item; finding a git log entry alone is insufficient. Distinguish historical failure, "
                 "current behavior, remaining acceptance gap and deployment uncertainty. Correct diagnosis within this run; "
@@ -3760,6 +3763,8 @@ def prepare_run(
             "documenter": (
                 "Preserve the accepted techops_checks and Coordinator runtime_audits in finalization_packet.json. "
                 "Preserve the accepted reproduction record and report its outcome and limitation accurately in the handoff. "
+                "In the Test and Validation Plan, reference the accepted Failure Path entry points and inputs. Give "
+                "the replay or equivalent focused regression, expected result, and any prerequisites still to resolve. "
                 "Before activation, the Coordinator must run the prepared documenter_packet_stager command in "
                 "role_bindings.json; it validates accepted fan-in and writes the Coordinator-owned identity and "
                 "synchronization fields. Analytical result merging also registers each worker ledger row from its "
@@ -4293,8 +4298,6 @@ def main() -> int:
     parser.add_argument("--planning-recovery", action="store_true",
                         help="Preserve a closed planning invocation and start an explicitly authorized recovery")
     parser.add_argument("--archive-stale-run", action="store_true")
-    parser.add_argument("--shared-layout", action="store_true",
-                        help="Opt a fresh item into run/ and archive/")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--status-projection", action="store_true",
                       help="Produce the redacted prior-run status query without changing artifacts")
@@ -4368,14 +4371,15 @@ def main() -> int:
             args.execution_profile,
             input_data,
             args.authorize_prior_parent_thread,
-            shared_layout=args.shared_layout,
         )
     except PermissionError as error:
         root = resolve_repository_paths(args.execution_repository)[0] / ".thoughts" / args.work_item
         denied = Path(error.filename).resolve() if error.filename else None
         receipt = {"status": "blocked", "reason": str(error)}
-        if denied in {root, root.parent}:
-            receipt.update(reason="artifact_root_permission_denied", artifact_root=str(root),
+        shared_directories = {root / "run", root / "archive"}
+        if denied in {root, root.parent} | shared_directories:
+            artifact_root = root / "run" if denied in shared_directories else root
+            receipt.update(reason="artifact_root_permission_denied", artifact_root=str(artifact_root),
                            denied_path=str(denied), next_action=(
                                "Rerun the same preparation command with the complete input manifest through the "
                                "provider's scoped filesystem approval mechanism for this artifact root. On Codex, "

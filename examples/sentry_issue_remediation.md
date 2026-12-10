@@ -66,7 +66,7 @@ persisted rows only when the latest event and source evidence cannot answer a ma
 Recover or create:
 
 ```text
-<execution-repository>/.thoughts/<WORK-ITEM-ID>/work_record.md
+<execution-repository>/.thoughts/<WORK-ITEM-ID>/run/work_record.md
 ```
 
 Create `implementation_plan.md` under the same execution repository only after all required planning workers complete

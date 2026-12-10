@@ -55,8 +55,8 @@ For `execute_spike`, establish the answer independently and compare an existing 
 The work record and report are created at:
 
 ```text
-<execution-repository>/.thoughts/<WORK-ITEM-ID>/work_record.md
-<execution-repository>/.thoughts/<WORK-ITEM-ID>/spike_report.md
+<execution-repository>/.thoughts/<WORK-ITEM-ID>/run/work_record.md
+<execution-repository>/.thoughts/<WORK-ITEM-ID>/run/spike_report.md
 ```
 
 The report records the question, decision context, any declared assessment criteria, measured budget status, direct

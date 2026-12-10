@@ -352,7 +352,7 @@ The planning lifecycle must produce an implementation plan before reaching `read
 [`templates/implementation_plan.md`](../templates/implementation_plan.md) at:
 
 ```text
-<execution-repository>/.thoughts/<WORK-ITEM-ID>/implementation_plan.md
+<execution-repository>/.thoughts/<WORK-ITEM-ID>/run/implementation_plan.md
 ```
 
 The plan is a design artifact, not authorization to change source code. It is the execution source for the remediation
@@ -425,7 +425,7 @@ investigation must not receive the work record or worker artifacts.
 Recover or create:
 
 ```text
-<execution-repository>/.thoughts/<WORK-ITEM-ID>/work_record.md
+<execution-repository>/.thoughts/<WORK-ITEM-ID>/run/work_record.md
 ```
 
 Do not create `implementation_plan.md` during initialization. Create it after all required planning workers have
@@ -485,9 +485,11 @@ The evidence worker MUST read every assigned current-run input before live looku
 `normalized_evidence.md` artifact containing the full material field values
 and source references needed to preserve field-local distinctions. It includes the Sentry facts, latest event as the
 primary occurrence, any justified representative sample, initial repository/revision mapping, initial topology,
-code-path entry point, source references, and unresolved boundary questions. Standard Fix Design starts only after this
-artifact exists and passes artifact validation. It consumes the exact normalized artifact path and must not repeat raw
-Sentry queries except for a named discrepancy.
+code-path entry points and available reproduction inputs, source references, and unresolved boundary questions.
+Use the [Normalized Sentry Evidence Contract](../templates/sentry_normalized_evidence_contract.md) to preserve
+invocation, prerequisites, material inputs, and observable outcomes for the entry points in scope. Standard Fix Design
+starts only after this artifact exists and passes artifact validation. It consumes the exact normalized artifact path
+and must not repeat raw Sentry queries except for a named discrepancy.
 
 The artifact MUST contain this compact table, using `Not established` for unevidenced values rather than inferring them:
 
@@ -556,7 +558,9 @@ when its result can confirm or reject a leading hypothesis, identify the owning 
 running it, record the hypothesis, expected discriminating outcomes, disposition change, and a bounded executable
 preflight. If it only confirms an already-proven branch or its runner is known to be unavailable, defer it. Do not
 repair environments, install missing test tools, or run broad suites. Put the focused regression and remaining suites
-in the implementation plan for remediation.
+in the implementation plan for remediation. Carry the affected entry points and their evidence references into the
+plan's regression strategy. Specify the replay or equivalent focused check, its expected result, and any prerequisites
+still to resolve before running it.
 
 The Solution Architect accepts source paths and citations already verified in normalized evidence. It does not remap
 that path without a named discrepancy. In Standard, the Coordinator must verify that the terminal result consumed the
@@ -671,7 +675,8 @@ refactoring and preserve existing behavior outside the confirmed cause.
 ### Stage 6 — Code Review and Validate
 
 Follow the plan's review and validation steps. Review the diff independently, then run focused tests, static checks,
-and smoke or operational checks appropriate to the risk. Run a full suite only when specifically requested by the user.
+and smoke or operational checks appropriate to the risk. Use the planned entry-point checks or their documented focused
+equivalents and record the observed outcomes. Run a full suite only when specifically requested by the user.
 
 In-scope review findings return to `implement` and are re-reviewed before validation. Reopen planning only when evidence
 invalidates the confirmed cause or approved fix boundary.
@@ -749,13 +754,13 @@ condition. Do not say `Nothing technical.` if the user must supply evidence, aut
 
 For Standard Sentry planning, use these canonical durable artifacts when applicable:
 
-- `.thoughts/<WORK-ITEM-ID>/work_record.md`
-- `.thoughts/<WORK-ITEM-ID>/normalized_evidence.md`
-- `.thoughts/<WORK-ITEM-ID>/normalized_evidence_contract.md`
-- `.thoughts/<WORK-ITEM-ID>/fix_design_result.json`
-- `.thoughts/<WORK-ITEM-ID>/fix_design_result_contract.json`
-- `.thoughts/<WORK-ITEM-ID>/clarification_brief.md` when the result is `awaiting_input`
-- `.thoughts/<WORK-ITEM-ID>/implementation_plan.md` only when `plan_readiness=ready_for_implementation`
+- `.thoughts/<WORK-ITEM-ID>/run/work_record.md`
+- `.thoughts/<WORK-ITEM-ID>/run/normalized_evidence.md`
+- `.thoughts/<WORK-ITEM-ID>/run/normalized_evidence_contract.md`
+- `.thoughts/<WORK-ITEM-ID>/run/fix_design_result.json`
+- `.thoughts/<WORK-ITEM-ID>/run/fix_design_result_contract.json`
+- `.thoughts/<WORK-ITEM-ID>/run/clarification_brief.md` when the result is `awaiting_input`
+- `.thoughts/<WORK-ITEM-ID>/run/implementation_plan.md` only when `plan_readiness=ready_for_implementation`
 
 Final reconciliation validates this artifact set by name and disposition. An `awaiting_input` result without
 `clarification_brief.md` fails finalization even when every other artifact is present.

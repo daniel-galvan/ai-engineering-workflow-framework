@@ -278,7 +278,7 @@ def render_compact(packet: dict[str, object]) -> str:
 
 
 SHARED_DELIVERABLES = {
-    "ready_for_implementation": ("implementation_plan.md", REPORT_NAME),
+    "ready_for_implementation": ("implementation_plan.md", "implementation_handoff.md", REPORT_NAME),
     "awaiting_input": ("clarification_brief.md", REPORT_NAME),
     "completed": ("spike_report.md", REPORT_NAME),
 }

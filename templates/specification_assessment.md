@@ -12,7 +12,7 @@ depends_on:
 
 # Specification Assessment
 
-Create `.thoughts/<WORK-ITEM-ID>/specification_assessment.md` for a Feature Delivery
+Create `specification_assessment.md` in the prepared artifact root for a Feature Delivery
 `specification_assessment` run. This is a coverage and readiness judgment, not an implementation plan or approval.
 Write for a reader who has not followed the investigation. Explain technical terms in plain language.
 Use these headings as structure; replace all instructional prose and placeholders with findings.

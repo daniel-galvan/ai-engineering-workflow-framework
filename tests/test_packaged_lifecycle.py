@@ -409,9 +409,11 @@ class PackagedLifecycle(unittest.TestCase):
                         {"timestamp": parent_start, "type": "turn_context", "payload": {"turn_id": turn_id}}]) + "\n")
                     native_preflight = json.loads(command("run_preflight.py"))
                     self.assertEqual(native_preflight["parent_context"]["provider_session"], str(parent.resolve()))
+                    if not shared_layout:
+                        (repository / ".thoughts" / "ITEM-1" / "runs").mkdir(parents=True)
                     run = json.loads(command("prepare_run.py", "--execution-repository", repository,
                         "--work-item", "ITEM-1", "--playbook", "sentry_issue_remediation",
-                        "--input-manifest", inputs, *(["--shared-layout"] if shared_layout else [])))
+                        "--input-manifest", inputs))
                     root = Path(run["artifact_root"])
                     if shared_layout:
                         decision = json.loads(command("prepare_run.py", "--execution-repository", repository,
@@ -593,8 +595,10 @@ class PackagedLifecycle(unittest.TestCase):
                             else "clarification_brief.md")
                     target = root / name
                     if shared_layout:
-                        self.assertEqual({path.name for path in root.parent.iterdir()} - {"archive", "run"}, {name})
+                        self.assertEqual({path.name for path in root.parent.iterdir()} - {"archive", "run"},
+                                         {name, "work_record.md"})
                         self.assertFalse((root.parent / name).is_symlink())
+                        self.assertIn(run["run_id"], (root.parent / "work_record.md").read_text())
                         target = next(path for path in (root.parent / "archive" / "_published_files").glob("*/" + name)
                                       if f"]({path})" in emitted)
                         self.assertEqual(target.read_bytes(), (root.parent / name).read_bytes())

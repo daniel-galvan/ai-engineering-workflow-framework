@@ -2598,15 +2598,17 @@ class ParentContext(unittest.TestCase):
                      '--playbook', 'feature_delivery', '--input-json', json.dumps({'inputs': [{
                          'Input ID': 'IN-001', 'Input or artifact': 'Current issue', 'Source or path': 'User',
                          'Authority': 'User', 'Status': 'Verified'}]})]
-        for denied in (root, self.root / 'private-guide.md', root / 'private-input.json'):
+        for denied in (root, root / 'run', root / 'archive',
+                       self.root / 'private-guide.md', root / 'private-input.json'):
             output = io.StringIO()
             with patch.object(sys, 'argv', arguments), patch.object(preparation, 'prepare_run',
                     side_effect=PermissionError(1, 'Operation not permitted', str(denied))), redirect_stdout(output):
                 self.assertEqual(preparation.main(), 2)
             receipt = json.loads(output.getvalue())
-            if denied == root:
+            if denied in {root, root / 'run', root / 'archive'}:
                 self.assertEqual(receipt['reason'], 'artifact_root_permission_denied')
-                self.assertEqual(receipt['artifact_root'], str(root.resolve()))
+                expected_root = root if denied == root else root / 'run'
+                self.assertEqual(receipt['artifact_root'], str(expected_root.resolve()))
                 self.assertIn('scoped', receipt['next_action'])
                 self.assertIn('same preparation command', receipt['next_action'])
             else:

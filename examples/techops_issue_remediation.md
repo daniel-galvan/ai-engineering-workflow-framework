@@ -83,7 +83,7 @@ preserved work record.
 The work record is created at:
 
 ```text
-<execution-repository>/.thoughts/<WORK-ITEM-ID>/work_record.md
+<execution-repository>/.thoughts/<WORK-ITEM-ID>/run/work_record.md
 ```
 
 The workflow records normalized report evidence, reproduction status, the first concrete divergence or its limitation,

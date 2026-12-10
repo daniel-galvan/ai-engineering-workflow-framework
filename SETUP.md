@@ -36,7 +36,7 @@ paths as additional working directories. See the
 The execution repository determines the durable artifact location:
 
 ```text
-<execution-repository>/.thoughts/<WORK-ITEM-ID>/work_record.md
+<execution-repository>/.thoughts/<WORK-ITEM-ID>/run/work_record.md
 ```
 
 Additional repositories, evidence folders, screenshots, logs, and payloads are inputs to the run; they are not artifact

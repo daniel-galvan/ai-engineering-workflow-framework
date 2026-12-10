@@ -41,7 +41,7 @@ class ReviewRegressions(unittest.TestCase):
         return path
 
     def parent_status_session(self, repository, work_item):
-        artifact_root = repository / ".thoughts" / work_item
+        artifact_root = prepare_run.active_root(repository / ".thoughts" / work_item)
         return write_parent_status_session(repository.parent / "parent-status.jsonl", artifact_root)
 
     def test_inline_fresh_run_archives_all_previous_files_before_creating_new_inputs(self):
@@ -61,16 +61,17 @@ class ReviewRegressions(unittest.TestCase):
             (root / "assets").mkdir()
             (root / "assets" / "image.bin").write_bytes(b"\x00\x01previous asset")
             (root / "assets" / "empty").mkdir()
-            older = root / "runs" / "older"
+            history = root.parent / "archive"
+            older = history / "older"
             older.mkdir(parents=True)
             (older / "kept.txt").write_text("older archive")
             before = {p.relative_to(root): p.read_bytes() for p in root.rglob("*")
-                      if p.is_file() and not p.is_relative_to(root / "runs")}
+                      if p.is_file() and not p.is_relative_to(history)}
             inputs["inputs"][0]["Input or artifact"] = "New request"
             second = prepare_run.prepare_run(repository, "ITEM-1", "techops_issue_remediation", None, False,
                 input_data=inputs, provider_session=self.parent_status_session(repository, "ITEM-1"))
             archive = Path(second["archived_prior_run"])
-            self.assertEqual(archive, root / "runs" / first["run_id"])
+            self.assertEqual(archive, history / first["run_id"])
             for path, content in before.items():
                 self.assertEqual((archive / path).read_bytes(), content)
             self.assertTrue((archive / "assets" / "empty").is_dir())
@@ -137,7 +138,7 @@ class ReviewRegressions(unittest.TestCase):
             row = load_manifest(Path(second["run_input_manifest"]["path"]))["inputs"][0]
             self.assertEqual(Path(row["path"]).read_text(), "Explicitly accepted decision")
             self.assertEqual(row["Original source path"], str(decision.resolve()))
-            self.assertEqual(len(list((root / "runs").rglob(decision.name))), 1)
+            self.assertEqual(len(list((root.parent / "archive").rglob(decision.name))), 1)
             self.assertNotEqual(first["run_id"], second["run_id"])
 
     def test_snapshot_read_failure_leaves_existing_run_unchanged(self):

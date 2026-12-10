@@ -36,7 +36,7 @@
     "exact_boundaries": "list of repository/files_symbols objects",
     "smallest_intended_change": "list of strings",
     "compatibility_and_absence": "list of strings",
-    "regression_test_strategy": "list of strings",
+    "regression_test_strategy": "list of strings. Name each affected entry point to replay or verify, reference its normalized evidence and safe inputs, and state the focused check, expected result and any unresolved prerequisites.",
     "ordered_steps": "non-empty list of strings",
     "rollout": "list of strings",
     "rollback": "list of strings",

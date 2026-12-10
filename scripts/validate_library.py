@@ -85,7 +85,10 @@ def main(argv: list[str] | None = None) -> int:
         validate_work_record(Path(argument).resolve(), require_terminal=not allow_unreleased, allow_unreleased=allow_unreleased)
         for argument in arguments
     ]
-    for work_record in sorted(ROOT.glob(".thoughts/*/work_record.md")):
+    shared = list(ROOT.glob(".thoughts/*/run/work_record.md"))
+    legacy = [path for path in ROOT.glob(".thoughts/*/work_record.md")
+              if not any((path.parent / name).is_dir() for name in ("run", "archive"))]
+    for work_record in sorted(path for path in shared + legacy if not path.is_symlink()):
         validate_work_record(work_record, allow_unreleased=allow_unreleased)
     plugin_refresh_error = _plugin_version_refresh_error()
     if plugin_refresh_error:

@@ -146,7 +146,7 @@ decision, reconcile it with the owning worker before Fix Design. Required integr
 Create or recover:
 
 ```text
-<execution-repository>/.thoughts/<WORK-ITEM-ID>/work_record.md
+<execution-repository>/.thoughts/<WORK-ITEM-ID>/run/work_record.md
 ```
 
 Record the issue, profile, lifecycle, execution repository, known systems, artifact locations, constraints, and explicit
@@ -156,6 +156,10 @@ non-goals. Do not create an implementation plan during initialization.
 
 Read the issue, comments, related resolved work, and supplied artifacts before touching code. Record reported and
 expected behavior, impact, affected users or systems, evidence IDs, facts, assumptions, unknowns, and redaction limits.
+Capture reported entry points and available reproduction inputs with their evidence references for Failure Path.
+Surface Grafana links found in selected issue evidence to the Coordinator. Apply the
+[linked evidence check](../integrations/README.md#linked-grafana-evidence) before the failure-path analysis depends
+on those links.
 
 Consume every separately supplied attachment, log, screenshot, payload, and other supporting artifact before requesting
 clarification. Treat a supplied repository or project path as code scope: search relevant source files, but do not
@@ -170,6 +174,11 @@ strongest indirect signals. Trace the entry point, services, queues, APIs, data 
 first concrete divergence from expected behavior is identified or explicitly unknown.
 The Failure Path result records reproduction status, expected and observed behavior, the check, environment,
 revision, limitation, and evidence references. The Coordinator preserves this record in the terminal work record.
+In the Failure Path artifact, record each entry point needed to reproduce the issue or verify affected behavior.
+Give the route, UI action, command, event, or callable and how to invoke it. Include the relevant environment or
+revision, prerequisite state, and material data, attributes, payload fields, and parameters. Cite current-run evidence
+and use sanitized values, a fixture, or a safe reference. State the failure signal, expected behavior, and any missing
+inputs or access. Apply the Evidence-to-Hypothesis Gate to decide which checks to run in planning.
 
 - `reproduced`: the executed check produced the reported symptom.
 - `verified_by_evidence`: supplied runtime evidence confirms the reported symptom; state its environment and revision
@@ -220,7 +229,7 @@ For `deep`, the Planning Reviewer independently challenges the diagnosis and des
 fan-in, and planning gates pass, the Documenter creates:
 
 ```text
-<execution-repository>/.thoughts/<WORK-ITEM-ID>/implementation_plan.md
+<execution-repository>/.thoughts/<WORK-ITEM-ID>/run/implementation_plan.md
 ```
 
 The accepted Fix Design result supplies four evidence-backed `techops_checks` rows: `issue_scope`,
@@ -246,7 +255,9 @@ unless those revisions change its target, scope or safety; explain such a depend
 production resolution and decisions that actually require it, and may proceed alongside independent local work.
 
 The plan records the diagnosis, evidence/claim/decision IDs, change and test steps, validation ladder, risks, rollback,
-monitoring, ownership, and residual uncertainty. It is not authorization to make changes.
+monitoring, ownership, and residual uncertainty. In Test and Validation Plan, reference the Failure Path entry points
+and inputs and specify the replay or equivalent focused regression, expected result, and any prerequisites to resolve.
+It is not authorization to make changes.
 Before publishing a ready plan, validate its behavior applicability, design justification, and complete solution
 with the same applicability check used for remediation re-entry. Return errors to the Documenter for correction.
 
@@ -261,7 +272,8 @@ and `--approval-reference <explicit approval reference>` using the saved input m
 closure first. Later remediation follow-ups use `--continuation` without repeating `--remediation-reentry`.
 
 Explicit approval and remediation re-entry prepare all delivery roles and activate `implement` before source changes.
-After the Coordinator accepts its result, activate `review`; after accepting the review, activate `validate`. Activate
+After the Coordinator accepts its result, activate `review`; after accepting the review, activate `validate`. Validation
+uses the planned entry-point checks or their documented focused equivalents and records the observed outcomes. Activate
 the final `handoff` after delivery fan-in. In-scope review findings return to `implement` for repair and
 re-review; they are not a new approval gate or final handoff.
 

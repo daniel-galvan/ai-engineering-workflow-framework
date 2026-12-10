@@ -61,6 +61,49 @@ class CompactWorkRecord(unittest.TestCase):
             self.assertIn(f"[work]: {archive}/notes.md", delivered.read_text())
             self.assertIn("](asset_manifest.json#review)", plan.read_text())
 
+    def test_shared_publication_exports_work_record_and_portable_handoff(self):
+        from scripts.artifact_layout import active_root
+        from scripts.prepare_run import _archive_existing_run
+
+        with tempfile.TemporaryDirectory() as directory:
+            item = Path(directory).resolve() / ".thoughts" / "ITEM-1"
+            root = item / "run"
+            root.mkdir(parents=True)
+            packet = self.packet(root)
+            packet["identity"].update({"State": "ready_for_implementation", "Workflow outcome": "completed"})
+            record = root / "work_record.md"
+            handoff = root / "implementation_handoff.md"
+            evidence = root / "evidence.md"
+            handoff.write_text("Portable handoff\n")
+            evidence.write_text("Verified evidence\n")
+            packet["handoff"]["artifacts"].append(handoff.name)
+            record.write_text(f"# Engineering Work Record\n\n# Final Handoff\n\n```text\n"
+                              f"[Evidence]({evidence})\n[Portable handoff]({handoff})\n```\n")
+            canonical = record.read_bytes()
+            finalizer.snapshot_shared_deliverables(root, packet)
+
+            finalizer.publish_shared_deliverables(root, packet, record_content=record.read_bytes())
+            finalizer.publish_shared_deliverables(root, packet, record_content=record.read_bytes())
+            delivered = item / record.name
+            self.assertFalse(delivered.is_symlink())
+            self.assertEqual(record.read_bytes(), canonical)
+            self.assertEqual((item / handoff.name).read_bytes(), handoff.read_bytes())
+            self.assertEqual(active_root(item), root)
+
+            archived = _archive_existing_run(root, False, fresh_start=True)
+            self.assertEqual((Path(archived) / record.name).read_bytes(), canonical)
+            for label, expected in (("Evidence", "Verified evidence\n"), ("Portable handoff", "Portable handoff\n")):
+                target = re.search(rf"\[{label}\]\(([^)]+)\)", delivered.read_text())[1]
+                self.assertEqual(Path(unquote(target)).read_text(), expected)
+
+            packet["identity"].update({"Run ID": "ITEM-1-next", "State": "blocked", "Workflow outcome": "blocked"})
+            packet.pop("published_deliverables")
+            before = delivered.read_bytes()
+            record.write_text("# Engineering Work Record\n\nBlocked on a prerequisite.\n")
+            finalizer.publish_shared_deliverables(root, packet, record_content=record.read_bytes())
+            self.assertEqual(delivered.read_bytes(), before)
+            self.assertEqual((item / "work_record.ITEM-1-next.md").read_bytes(), record.read_bytes())
+
     def test_shared_plan_handoff_links_to_the_exact_delivered_copy_after_rollover(self):
         from scripts.prepare_run import _archive_existing_run
 

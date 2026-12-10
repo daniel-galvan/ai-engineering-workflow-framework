@@ -44,7 +44,7 @@ class V6Recovery(unittest.TestCase):
         self.preparation_count += 1
         provider_session = None
         if archive:
-            artifact_root = self.root / ".thoughts" / "ISSUE-1"
+            artifact_root = self.root / ".thoughts" / "ISSUE-1" / "run"
             provider_session = write_parent_status_session(
                 self.root / "parent-status.jsonl", artifact_root, fresh_start=True,
                 timestamp=(datetime.fromisoformat(START.replace("Z", "+00:00")).replace(microsecond=0)
@@ -67,7 +67,7 @@ class V6Recovery(unittest.TestCase):
         packet_path = Path(run["finalization_packet"])
         packet = json.loads(packet_path.read_text())
         self.assertNotEqual(packet["identity"]["Run ID"], prior_id)
-        self.assertTrue(list((packet_path.parent / "runs").iterdir()))
+        self.assertEqual(Path(run["archived_prior_run"]).parent, packet_path.parent.parent / "archive")
         bundle = run["activation_packet_bundle"]
         assignment = self.root / "assignment.json"
         assignment.write_text(json.dumps({"objective": "Read current issue", "input_paths": [str(self.inputs)]}))
@@ -178,7 +178,7 @@ class V6Recovery(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "run_already_active"):
             self.prepare(archive=True)
         self.assertEqual(before, {path.relative_to(root): path.read_bytes() for path in root.rglob("*") if path.is_file()})
-        self.assertFalse(any(path.name.startswith("stale-") for path in (root / "runs").glob("*")))
+        self.assertFalse(any(path.name.startswith("stale-") for path in (root.parent / "archive").glob("*")))
 
         ledger = json.loads((root / "runtime_dispatches.json").read_text())
         ledger["timing"]["open_worker_intervals"] = 0

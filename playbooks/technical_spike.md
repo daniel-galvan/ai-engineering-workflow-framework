@@ -97,7 +97,7 @@ Each owns a distinct question and repeats upstream discovery only for a recorded
 Create or recover:
 
 ```text
-<execution-repository>/.thoughts/<WORK-ITEM-ID>/work_record.md
+<execution-repository>/.thoughts/<WORK-ITEM-ID>/run/work_record.md
 ```
 
 Prompt-completeness gate: before any manifest, repository, or Jira work, validate that the prompt contains a populated
@@ -159,7 +159,7 @@ For `execute_spike`, run the smallest checks or disposable experiments that can 
 Choose the highest observable or public seam that can falsify the hypothesis. Record the seam, hypothesis, command or
 method, expected discriminating outcomes, actual result, limitations, and evidence reference. Prefer behavior-level
 checks over implementation-coupled checks; tests and benchmarks are allowed when they do not require production-source
-changes. Keep any generated Spike artifacts inside the current `.thoughts/<WORK-ITEM-ID>/` root.
+changes. Keep any generated Spike artifacts inside the prepared artifact root.
 
 For `review_spike`, test whether the question is precise, the scope and method fit the question, evidence supports the
 claims, material alternatives were considered, limitations are visible, and the recommendation follows from the
@@ -202,7 +202,7 @@ After required analytical workers return terminal envelopes and fan-in passes, t
 template-based candidate at:
 
 ```text
-<execution-repository>/.thoughts/<WORK-ITEM-ID>/spike_report.candidate.md
+<execution-repository>/.thoughts/<WORK-ITEM-ID>/run/spike_report.candidate.md
 ```
 
 The report must preserve the question, declared assessment criteria or control domains, decision context, and budget,
@@ -239,7 +239,8 @@ architectural conclusions, and list every directly supporting Evidence ID for ea
 establish an infrastructure or control domain, name the unsearched surface and record the targeted follow-up or
 Deep-profile requirement.
 Before activating `handoff`, the prepared packet must contain the durable artifact row for
-`<execution-repository>/.thoughts/<WORK-ITEM-ID>/spike_report.md` with status `Expected before terminal finalization`.
+`<execution-repository>/.thoughts/<WORK-ITEM-ID>/run/spike_report.md` with status
+`Expected before terminal finalization`.
 The packaged publisher rejects a missing declaration before pre-release finalization.
 Before returning, the Documenter must run the packaged
 `finalize_work_record.py --packet <finalization-packet> --publish-technical-spike-report <candidate>` command. It

@@ -874,10 +874,10 @@ class CandidateRecoveryTest(unittest.TestCase):
         assignment = {"objective": "verify and implement", "input_paths": list(snapshot["snapshot_files"])}
         self.assertIn("unaccepted", activation_message(launch, assignment))
         self.assertEqual(json.loads(Path(recovered["finalization_packet"]).read_text())["worker_results"], [])
+        archive = Path(recovered["archived_prior_run"])
+        manifest = json.loads((archive / "archive_manifest.json").read_text())
         for name in ("runtime_dispatches.json", "activation_receipts.json"):
             self.assertFalse((root / name).exists())
-            archive = Path(recovered["archived_run"]) if "archived_run" in recovered else root / "runs" / packet["identity"]["Run ID"]
-            manifest = json.loads((archive / "archive_manifest.json").read_text())
             entry = next(row for row in manifest["files"] if row["path"] == name)
             self.assertEqual(hashlib.sha256((archive / entry["snapshot"]).read_bytes()).hexdigest(), entry["sha256"])
 
