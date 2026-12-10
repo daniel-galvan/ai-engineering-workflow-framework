@@ -2,13 +2,14 @@
 
 import hashlib
 import json
+import shlex
 import tempfile
 import unittest
 from datetime import datetime, timezone
 from pathlib import Path
 
 from scripts import asset_manifest, prepare_run
-from scripts.validate_worker_runtime import activation_message
+from scripts.validate_worker_runtime import activation_message, context_trace_errors, dispatch_message
 
 
 class EngineeringGuidance(unittest.TestCase):
@@ -72,6 +73,46 @@ class EngineeringGuidance(unittest.TestCase):
                             self.assertIn("Read only relevant sections", message)
                             self.assertIn("Documenter uses accepted findings", message)
                             self.assertNotIn("INTERNAL_GUIDANCE_CONTENT", message)
+
+    def test_context_audit_checks_the_same_snapshot_bytes_for_absolute_and_relative_reads(self):
+        with tempfile.TemporaryDirectory() as directory:
+            repository = Path(directory).resolve()
+            guidance = repository / "AGENTS.md"
+            guidance.write_text("Read the assigned engineering guidance.\n")
+            run = prepare_run.prepare_run(repository, "ITEM-1", "techops_issue_remediation", None, False,
+                input_data={"inputs": [{"Input ID": "GUIDE", "Input or artifact": "Engineering guidance",
+                    "Source or path": str(guidance), "Authority": "User", "Status": "Readable",
+                    "Classification": "engineering guidance"}]})
+            root = Path(run["artifact_root"])
+            bundle = json.loads(Path(run["activation_packet_bundle"]["path"]).read_text())
+            role = "solution_architect"
+            packet = bundle["packets"][role]
+            snapshot = Path(packet["run_input_manifest"]["inputs"][0]["path"])
+            preserved = root / "input_snapshots" / "directories" / ("0" * 64) / "support" / "input.txt"
+            preserved.parent.mkdir(parents=True)
+            preserved.write_text("Preserved supporting input.\n")
+            dispatch = root / "activation.txt"
+            message = activation_message(packet, {"objective": "Read guidance",
+                                                 "input_paths": [str(snapshot), str(preserved)]})
+            dispatch_message(packet, message, dispatch)
+            spawn = {"agent": role, "dispatch_file": str(dispatch),
+                     "dispatch_file_sha256": hashlib.sha256(dispatch.read_bytes()).hexdigest()}
+
+            def audit(path):
+                return context_trace_errors({"run_id": run["run_id"], "spawn": spawn, "tool_trace": [{
+                    "type": "function_call", "name": "exec_command",
+                    "arguments": {"cmd": "cat " + shlex.quote(str(path)), "workdir": str(repository)},
+                }]})
+
+            locators = (snapshot, snapshot.relative_to(repository))
+            for path in locators:
+                self.assertEqual(audit(path), [])
+            self.assertEqual(audit(preserved), [])
+            archive = root.parent / "archive" / "old-run" / "AGENTS.md"
+            self.assertIn("forbidden_context_reference:archived_artifact", audit(archive))
+            snapshot.write_text("Changed guidance")
+            for path in locators:
+                self.assertIn("forbidden_context_reference:unverified_input_snapshot", audit(path))
 
     def test_guidance_does_not_block_asset_gate_but_product_specification_does(self):
         manifest = {"schema_version": 1, "status": "passed", "work_item": "ITEM-1", "sources": [{

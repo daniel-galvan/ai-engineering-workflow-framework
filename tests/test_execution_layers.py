@@ -274,7 +274,8 @@ class ExecutionLayers(unittest.TestCase):
                        "--source Grafana", "links found later", "before dependent analysis"):
             self.assertIn(phrase, gate)
         integration = (ROOT / "integrations/README.md").read_text()
-        for phrase in ("`grafana.land` or a subdomain", "login redirect", "redacted export",
+        for phrase in ("`grafana.land`, its subdomains", "exact `grafana` DNS label",
+                       "explicitly identified as Grafana", "login redirect", "redacted export",
                        "no usable equivalent"):
             self.assertIn(phrase, integration)
         receipt = blocked_receipt("Grafana", "ITEM-1", "linked_evidence_read", "AUTH_REQUIRED",

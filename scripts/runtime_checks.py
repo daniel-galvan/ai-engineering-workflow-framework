@@ -338,7 +338,9 @@ def dispatch_notice(packet: dict, message: str, path: Path) -> str:
             code = f'print(open({literal_path}).read()[{start}:{min(start + 6000, len(message))}],end="")'
             arguments = json.dumps({"cmd": shlex.join([sys.executable, "-c", code]), "max_output_tokens": 6000})
             reads.append(f"text((await tools.exec_command({arguments})).output);")
-        reading = ("Read the complete file in order. Run each line verbatim as a separate functions.exec call:\n"
+        reading = ("Read the complete file before reading task inputs or writing outputs. "
+                   "If a read is truncated, use smaller literal slices and cover the full range. "
+                   "Run each line verbatim as a separate functions.exec call:\n"
                    + "\n".join(reads) + "\n")
     else:
         reading = (f"Read it with this separate literal command: {shlex.join(['cat', str(path.resolve())])}\n"
@@ -3255,6 +3257,7 @@ def context_trace_errors(trace: dict[str, object], *, details: list[dict] | None
                         snapshots.append(str(path))
                 except (OSError, ValueError, TypeError):
                     continue
+    snapshot_root = root / "input_snapshots" if dispatch_content and root else None
     for index, row in enumerate(trace.get("tool_trace", [])):
         if not isinstance(row, dict):
             continue
@@ -3272,16 +3275,31 @@ def context_trace_errors(trace: dict[str, object], *, details: list[dict] | None
             if name != "exec_command":
                 continue
             for target in _read_targets(arguments.get("cmd", ""), include_json=True):
-                if target in assigned or target in _background_memory_paths(row):
+                if target in _background_memory_paths(row):
                     continue
                 try:
                     path = Path(target)
                     working_directory = arguments.get("workdir")
                     cwd = Path(working_directory) if isinstance(working_directory, (str, Path)) and working_directory else (
                         item_root(root).parent.parent if root else Path.cwd())
-                    resolved = str((path if path.is_absolute() else cwd / path).resolve())
+                    absolute = cwd.resolve() / path
+                    resolved_path = absolute.resolve()
+                    locator = Path(os.path.abspath(absolute))
+                    resolved = str(resolved_path)
                 except (OSError, RuntimeError, ValueError):
                     errors.append("context_read_target_invalid")
+                    continue
+                if snapshot_root is not None and any(
+                        candidate.parent.parent == snapshot_root and re.fullmatch(r"[0-9a-f]{64}", candidate.parent.name)
+                        for candidate in (locator, resolved_path)):
+                    if locator == resolved_path and resolved in snapshots:
+                        continue
+                    errors.append("forbidden_context_reference:unverified_input_snapshot")
+                    if details is not None:
+                        details.append({"error": errors[-1], "trace_path": ["tool_trace", str(index), "arguments", "cmd"],
+                                        "reference": str(locator)})
+                    continue
+                if target in assigned:
                     continue
                 for label, pattern in FORBIDDEN_CONTEXT_PATTERNS:
                     match = pattern.search(target) or pattern.search(resolved)

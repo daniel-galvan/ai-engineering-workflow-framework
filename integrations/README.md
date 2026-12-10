@@ -15,12 +15,14 @@ Current integrations:
 
 ## Linked Grafana Evidence
 
-Check each distinct linked Grafana resource in current work-item evidence. Match the parsed hostname
-`grafana.land` or a subdomain. Use only links in the prompt and in Jira, Sentry, comments, or supporting evidence
-already selected by the playbook. Skip the check when no link matches. Preserve the linked panel, variables, query,
-and time range when relevant. A readable dashboard or query result proves access. An empty result can still leave the
-incident unexplained. Treat a login redirect, an app shell without the linked data, or a data-source permission error as
-an access failure. Preserve the locator and provenance with a safe evidence reference or the reason it is unavailable.
+Check each distinct linked Grafana resource in current work-item evidence. Match the parsed hostname for
+`grafana.land`, its subdomains, and self-hosted URLs with an exact `grafana` DNS label. Also use organization aliases
+explicitly identified as Grafana by the selected source or configured connector. Check only links in the prompt and in
+Jira, Sentry, comments, or supporting evidence already selected by the playbook. Skip the check when no link matches.
+Preserve the linked panel, variables, query, and time range when relevant. A readable dashboard or query result proves
+access. An empty result can still leave the incident unexplained. Treat a login redirect, an app shell without the
+linked data, or a data-source permission error as an access failure. Preserve the locator and provenance with a safe
+evidence reference or the reason it is unavailable.
 Exclude secrets and unnecessary personal data.
 
 Ask for restored authorized access or a redacted export of the exact view or incident window when the evidence is

@@ -232,7 +232,7 @@ class PlanningCommandPath(unittest.TestCase):
 
             append(parent, "session_meta", id=parent_id, cwd=str(repository))
             append(parent, "turn_context", turn_id=turn_id)
-            guide = Path(directory) / "development-guide.md"
+            guide = Path(directory) / ("AGENTS.md" if unverified_handoff_dispatch else "development-guide.md")
             guide.write_text("# Testing\nUse the existing focused counter fixture.\n# Deployment\nUNNEEDED_GUIDE_SECTION\n")
             requirements = Path(directory) / "requirements.txt"
             requirements.write_text("The counter must increment its input.\n")
@@ -485,11 +485,18 @@ class PlanningCommandPath(unittest.TestCase):
                     append(old_child, "session_meta", id=old_id, cwd=str(repository))
                     append(old_child, "turn_context", turn_id=str(UUID(int=902)),
                            model=guarded["launch_arguments"]["model"], effort=guarded["launch_arguments"]["reasoning_effort"])
-                    append(old_child, "response_item", type="function_call", name="exec_command", call_id="bootstrap",
-                           arguments=json.dumps({"cmd": "cat " + str(activation), "workdir": str(repository)}))
+                    bootstrap = "cat " + str(activation)
                     delivered = activation.read_text()
+                    if unverified_handoff_dispatch:
+                        quoted = shlex.quote(str(activation))
+                        bootstrap = f"sha256sum {quoted} && cat {quoted} && cat {shlex.quote(str(assignment))}"
+                        checksum = hashlib.sha256(activation.read_bytes()).hexdigest()
+                        delivered = json.dumps({"output": f"{checksum}  {activation}\n"
+                                                           "Warning: truncated output\n"})
+                    append(old_child, "response_item", type="function_call", name="exec_command", call_id="bootstrap",
+                           arguments=json.dumps({"cmd": bootstrap, "workdir": str(repository)}))
                     append(old_child, "response_item", type="function_call_output", call_id="bootstrap",
-                           output=delivered[:500] if unverified_handoff_dispatch else delivered)
+                           output=delivered)
                     append(old_child, "response_item", type="function_call", name="exec_command", call_id="forbidden",
                            arguments=json.dumps({"cmd": "cat /Users/example/.codex/sessions/old.jsonl"}))
                     append(old_child, "response_item", type="message", role="assistant", phase="final_answer",
@@ -638,8 +645,9 @@ class PlanningCommandPath(unittest.TestCase):
                 append(child, "response_item", type="function_call_output", call_id="instructions",
                        output=instructions.read_text())
                 if role == "solution_architect":
+                    locator = guide_snapshot.relative_to(repository.resolve()) if unverified_handoff_dispatch else guide_snapshot
                     append(child, "response_item", type="function_call", name="exec_command", call_id="guide-section",
-                           arguments=json.dumps({"cmd": "sed -n '1,2p' " + str(guide_snapshot),
+                           arguments=json.dumps({"cmd": "sed -n '1,2p' " + shlex.quote(str(locator)),
                                                  "workdir": str(repository)}))
                     append(child, "response_item", type="function_call_output", call_id="guide-section",
                            output="# Testing\nUse the existing focused counter fixture.\n")
@@ -1136,6 +1144,10 @@ class PlanningCommandPath(unittest.TestCase):
                 self.assertFalse(finished_record.is_symlink())
                 self.assertIn(run["run_id"], finished_record.read_text())
                 self.assertTrue((root / finished_record.name).is_file())
+                if plan_action != "create":
+                    self.assertEqual({path.name for path in item.iterdir()},
+                                     {"archive", "run", "clarification_brief.md", "work_record.md"})
+                    self.assertFalse((item / "clarification_brief.md").is_symlink())
             if unreviewed_asset:
                 self.assertIn("Not reviewed: requirements.txt (ASSET-001): The attachment could not be reviewed.", emitted)
             self.assertEqual(json.loads((root / "handoff_delivery.json").read_text())["status"], "verified")
@@ -1148,9 +1160,11 @@ class PlanningCommandPath(unittest.TestCase):
                 saved = finalizer.published_plan_path(terminal)
                 self.assertEqual(saved.read_bytes(), original)
                 if shared_layout:
-                    self.assertEqual({path.name for path in item.iterdir()}, {"archive", "run", "implementation_plan.md", "work_record.md"})
-                    self.assertFalse((item / "implementation_plan.md").is_symlink())
-                    self.assertTrue((item / "implementation_plan.md").read_text().startswith("---\n"))
+                    if plan_action == "create":
+                        self.assertEqual({path.name for path in item.iterdir()},
+                                         {"archive", "run", "implementation_plan.md", "work_record.md"})
+                        self.assertFalse((item / "implementation_plan.md").is_symlink())
+                        self.assertTrue((item / "implementation_plan.md").read_text().startswith("---\n"))
                     self.assertEqual(saved.parent.parent, item / "archive" / "_published_plans")
                     receipt_link = re.search(r"\[Workflow state snapshot\]\(([^)]+)\)", record_text)[1]
                     self.assertTrue(Path(receipt_link).is_file())
@@ -1158,7 +1172,7 @@ class PlanningCommandPath(unittest.TestCase):
                 finished = finalizer.published_shared_artifacts(terminal)
                 plan_link = finished.get(plan, plan)
                 self.assertIn(str(plan_link), emitted)
-                if shared_layout:
+                if shared_layout and plan_action == "create":
                     self.assertEqual(plan_link.read_bytes(), (item / plan.name).read_bytes())
                 self.assertIn(str(root / "work_record.md"), emitted)
                 self.assertNotIn(str(saved), emitted)
@@ -1168,7 +1182,7 @@ class PlanningCommandPath(unittest.TestCase):
                         companions.append("clarification_brief.md")
                     for name in companions:
                         self.assertEqual((saved.parent / name).read_bytes(), (root / name).read_bytes())
-                        self.assertIn(f"]({root / name})", emitted)
+                        self.assertIn(f"]({finished.get(root / name, root / name)})", emitted)
                 raw_packet = json.loads(packet_path.read_text())
                 finalizer.verify_recovery_record(packet_path, root / "work_record.md", raw_packet, receipt, package)
                 plan.write_bytes(b"A later run's plan\n")

@@ -143,13 +143,27 @@ def _documenter_recovery_snapshot(root: Path, trace_path: Path) -> Path | None:
             for name, arguments in _tool_operations(row):
                 if name != "exec_command":
                     continue
-                command = arguments.get("cmd", "")
+                command = arguments.get("cmd")
+                if not isinstance(command, str):
+                    continue
                 segment = _dispatch_segment(command)
+                head, separator, tail = (command.partition(" && ") if re.match(r"\s*(?:sha256sum|shasum)\s", command)
+                                         else (command, "", ""))
                 try:
-                    tokens = shlex.split(command)
+                    tokens = shlex.split(head)
                 except (TypeError, ValueError):
                     continue
-                if not segment and (len(tokens) != 2 or tokens[0] != "cat"):
+                hashed = tokens[:-1] in (["sha256sum"], ["shasum", "-a", "256"])
+                if hashed:
+                    # A paired checksum can identify the staged packet for repair, even when the read was clipped.
+                    target = tokens[-1]
+                    if (not separator or target.startswith("-") or any(char in head for char in "$`<>|;&\n")
+                            or _read_targets(tail)[:1] != [target]):
+                        continue
+                    targets = [target]
+                elif segment or not separator and len(tokens) == 2 and tokens[0] == "cat":
+                    targets = _read_targets(command)
+                else:
                     continue
                 call_id = row.get("call_id")
                 paired = [item for item in trace.get("tool_trace", []) if isinstance(item, dict)
@@ -158,7 +172,7 @@ def _documenter_recovery_snapshot(root: Path, trace_path: Path) -> Path | None:
                 if len(paired) != 1:
                     continue
                 cwd = Path(arguments.get("workdir") or bindings["execution_repository"])
-                for target in _read_targets(command):
+                for target in targets:
                     path = Path(target) if Path(target).is_absolute() else cwd / target
                     receipt = receipts.get(path.name, {})
                     candidate = {**trace, "spawn": {**spawn, "dispatch_file": str(path),
@@ -168,10 +182,16 @@ def _documenter_recovery_snapshot(root: Path, trace_path: Path) -> Path | None:
                             or receipt.get("agent") != "documenter" or receipt.get("run_id") != trace.get("run_id")
                             or not content):
                         continue
-                    start = segment[1] if segment else 0
-                    end = min(segment[2] if segment and segment[2] is not None else len(content), start + 256)
-                    if (start < end and any(content[start:end] in value
-                            for _, value in _trace_strings({"tool_trace": paired}))):
+                    output = [value for _, value in _trace_strings({"tool_trace": paired})]
+                    if hashed:
+                        checksum = re.escape(f"{receipt['sha256']}  {target}")
+                        matched = any(re.search(r"(?:^|\n|\\n)" + checksum + r"(?=$|\n|\\n)", value)
+                                      for value in output)
+                    else:
+                        start = segment[1] if segment else 0
+                        end = min(segment[2] if segment and segment[2] is not None else len(content), start + 256)
+                        matched = start < end and any(content[start:end] in value for value in output)
+                    if matched:
                         candidates.add(path.resolve())
         snapshots = {receipt.get("packet_snapshot_sha256") for receipt in receipts.values()
                      if isinstance(receipt, dict) and receipt.get("agent") == "documenter"

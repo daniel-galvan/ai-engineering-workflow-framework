@@ -256,10 +256,28 @@ class ActivationDelivery(unittest.TestCase):
         trace.write_text(json.dumps(data))
         with self.assertRaisesRegex(ValueError, "dispatch_unresolved"):
             runtime._documenter_recovery_snapshot(self.artifacts, trace)
-        second = self.artifacts / "handoff_other.txt"
+        relative = dispatch.relative_to(self.root.resolve())
+        checksum = hashlib.sha256(dispatch.read_bytes()).hexdigest()
+        hashed_read = f"shasum -a 256 {relative} && cat {relative}"
+        for command, printed_digest, expected in (
+                (hashed_read, checksum, True),
+                (hashed_read, "0" * 64, False),
+                (hashed_read + " && touch unexpected", checksum, False)):
+            read = {**row, "arguments": {"cmd": command, "workdir": str(self.root)}}
+            captured = {**output, "output": json.dumps({"output": f"{printed_digest}  {relative}\n"})}
+            data["tool_trace"] = [read, captured]
+            trace.write_text(json.dumps(data))
+            with self.subTest(command=command, valid_digest=printed_digest == checksum):
+                if expected:
+                    self.assertEqual(runtime._documenter_recovery_snapshot(self.artifacts, trace).read_bytes(), original)
+                    self.assertEqual(runtime.observed_dispatch_binding(data, self.artifacts), {})
+                else:
+                    with self.assertRaisesRegex(ValueError, "dispatch_unresolved"):
+                        runtime._documenter_recovery_snapshot(self.artifacts, trace)
+        second = self.artifacts / "handoff && other.txt"
         runtime.dispatch_message(packet, message, second, packet_snapshot_hash=digest)
         data["tool_trace"] = [row, output, {"type": "function_call", "name": "exec_command", "call_id": "second",
-                                    "arguments": {"cmd": "cat " + str(second)}},
+                                    "arguments": {"cmd": "cat " + shlex.quote(str(second))}},
                               {"type": "function_call_output", "call_id": "second", "output": message[:300]}]
         trace.write_text(json.dumps(data))
         with self.assertRaisesRegex(ValueError, "dispatch_unresolved"):

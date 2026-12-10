@@ -698,8 +698,8 @@ to report-bearing comments; collect those under the TechOps playbook's evidence 
    follow up on the same worker, then collect and validate its latest trace and repeat the failed check. Keep the
    applicable check and pre-release correction limits; never fabricate a rejection receipt.
    Refresh native worker status, then include `--rejected-trace` with the ordinary activation bundle, corrected
-   assignment and a new dispatch file. The guard resolves the handle, dispatch and status from current-run evidence;
-   it blocks if that evidence is absent or stale. This checks the one recovery allowance
+   assignment and a new dispatch file. Let the guard resolve the handle, dispatch and status from current-run evidence.
+   It blocks if that evidence is absent or stale. This checks the one recovery allowance
    and binds it to the emitted corrected launch. Never run an unguarded follow-up first or merge it as accepted
    evidence. Use the same complete command for a same-worker correction and a fresh-worker replacement:
 
@@ -802,8 +802,8 @@ to report-bearing comments; collect those under the TechOps playbook's evidence 
    may reuse the complete earlier read still in context; otherwise the worker must read it again. Collect and validate
    the latest trace and required result normally. A new or changed assignment requires a new complete binding read.
    `send_message` only delivers a message; it does not start an idle worker. Use it for steering an active turn,
-   then verify consumption. After an idle-worker correction, verify a new turn actually started before waiting
-   for its result; keep the guarded activation message and refresh the dispatch ledger.
+   then verify consumption. Use provider status calls for progress checks. After an idle-worker correction,
+   verify that a new turn started before waiting. Keep the guarded activation message and refresh the dispatch ledger.
    Do not ask an unguarded follow-up merely to compare a completed design with user approval; the Coordinator
    compares the accepted design with the approval. If a substantive worker correction is necessary, its new final
    answer must satisfy the prepared result contract in full, including the structured JSON envelope when required.
