@@ -1467,6 +1467,7 @@ def _tool_operations(row: dict) -> list[tuple[str, dict]]:
         tokens = list(tokenize.generate_tokens(io.StringIO(source).readline))
         operations, constants, declared, index, brace_depth = [], {}, set(), 0, 0
         unsafe_bindings = False
+        previous_token = None
         while index < len(tokens):
             # JavaScript comments must not create operations from quoted examples.
             if tokens[index].string == "//":
@@ -1480,6 +1481,9 @@ def _tool_operations(row: dict) -> list[tuple[str, dict]]:
                     index += 1
                 index += 2
                 continue
+            previous = previous_token
+            if tokens[index].type not in {tokenize.NL, tokenize.NEWLINE, tokenize.INDENT, tokenize.DEDENT, tokenize.COMMENT}:
+                previous_token = tokens[index].string
             if tokens[index].type == tokenize.NAME and tokens[index].string in {"const", "let", "var"}:
                 if index + 1 < len(tokens) and tokens[index + 1].type == tokenize.NAME:
                     name = tokens[index + 1].string
@@ -1537,6 +1541,11 @@ def _tool_operations(row: dict) -> list[tuple[str, dict]]:
                 constants.pop(tokens[index].string, None)
             if tokens[index].type == tokenize.NAME and tokens[index].string in {"eval", "Function", "globalThis", "constructor"}:
                 return []
+            if (tokens[index].type == tokenize.NAME and tokens[index].string == "tools" and brace_depth > 0
+                    and previous in {"{", ","}
+                    and index + 1 < len(tokens) and tokens[index + 1].string == ":"):
+                index += 1
+                continue
             if (tokens[index].type == tokenize.NAME and tokens[index].string == "tools"
                     and (index + 3 >= len(tokens) or tokens[index + 1].string != "."
                          or tokens[index + 3].string != "(")):

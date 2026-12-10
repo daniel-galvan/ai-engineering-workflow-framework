@@ -1993,6 +1993,28 @@ class ParentContext(unittest.TestCase):
         self.assertIn("forbidden_context_reference:archived_artifact",
                       self.audit(artifact_root=artifact_root)["errors"])
 
+    def test_tool_metadata_output_keeps_literal_calls_auditable(self):
+        from scripts.runtime_checks import _tool_operations
+        source = ('const t = ALL_TOOLS.filter(x => /update_running_summary|jira/i.test(x.name + " " + x.description));\n'
+                  'const now = await tools.clock__curr_time({});\ntext(JSON.stringify({now, tools: t}));')
+        payload = {"type": "custom_tool_call", "name": "exec", "input": source}
+        self.rows.append({"type": "response_item", "payload": payload})
+        for output in ('{now, tools: t}', '{now,\n  tools: t}', '{now, /* metadata */ tools: t}'):
+            with self.subTest(output=output):
+                formatted = source.replace('{now, tools: t}', output)
+                self.rows[-1]["payload"] = {**payload, "input": formatted}
+                self.assertEqual(_tool_operations(self.rows[-1]["payload"]), [("clock__curr_time", {})])
+                self.assertNotIn("parent_tool_arguments_unavailable", self.audit()["errors"])
+        unsafe_read = source + ' await tools.exec_command({cmd:"cat /home/example/.codex/sessions/other.jsonl"});'
+        self.rows[-1]["payload"] = {**payload, "input": unsafe_read}
+        self.assertIn("forbidden_context_reference:session_log", self.audit()["errors"])
+        for unsafe in ('const x = tools; ' + source,
+                       source.replace('tools: t', 'tools: tools'),
+                       source + ' await tools["exec_command"]({cmd:"cat /secret"});'):
+            with self.subTest(source=unsafe):
+                self.rows[-1]["payload"] = {**payload, "input": unsafe}
+                self.assertIn("parent_tool_arguments_unavailable", self.audit()["errors"])
+
     def test_literal_worker_status_observation_is_bounded(self):
         from scripts.provider_runtime import _literal_worker_status_observation
         source = (f'const r = await tools.mcp__codex_app__read_thread({{threadId:"{CHILD}",turnLimit:1,includeOutputs:false}});\n'
