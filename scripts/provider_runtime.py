@@ -1020,6 +1020,54 @@ def _redact_unstarted_collector(command: str, observations: list[dict], source: 
         return command
 
 
+def _redact_incomplete_collector(command: str, observations: list[dict], source: Path, thread: str,
+                                 runtime_evidence: dict | None, artifact_root: Path | None,
+                                 known_children: set[str], prior_children: set[str], script_dir: Path,
+                                 previous_collector: Path | None, prior_started_at: datetime | None) -> str:
+    """Recognize a collector rejected by argument validation before it can read the session."""
+    if not observations or any(char in command for char in "\n\r;&|<>$`"):
+        return command
+    try:
+        args = shlex.split(command)
+        allowed = {"--provider-session", "--parent-thread-id", "--started-at", "--ledger",
+                   "--worker-session", "--worker-thread-id", "--observation", "--agent", "--trace"}
+        if (len(args) < 10 or (args[0] != "python3" and Path(args[0]).resolve() != Path(sys.executable).resolve())
+                or not Path(args[1]).is_absolute() or len(args[2:]) % 2
+                or any(option not in allowed for option in args[2::2])):
+            return command
+        values = dict(zip(args[2::2], args[3::2]))
+        if len(values) != len(args[2::2]) or values.get("--parent-thread-id") != thread:
+            return command
+        if not any(option in values for option in ("--worker-session", "--worker-thread-id", "--observation", "--agent", "--trace")):
+            return command
+        if (any(option in values for option in ("--worker-session", "--worker-thread-id"))
+                and "--agent" in values and "--trace" in values):
+            return command
+        message = "worker_runtime_evidence.py: error: trace export requires a worker identity, --agent and --trace"
+        for item in observations:
+            shell = item.get("command", [])
+            output = str(item.get("aggregated_output", ""))
+            if (len(shell) != 3 or shell[0] not in {"/bin/bash", "/bin/sh", "/bin/zsh",
+                                                    "/usr/local/bin/bash", "/opt/homebrew/bin/bash"}
+                    or shell[1] not in {"-c", "-lc"} or shell[2] != command
+                    or item.get("status") != "failed" or item.get("exit_code") != 2
+                    or not output.startswith("usage: worker_runtime_evidence.py ")
+                    or not output.rstrip().endswith(message)):
+                return command
+        required = ("--provider-session", "--parent-thread-id", "--started-at", "--ledger")
+        if any(option not in values for option in required):
+            return command
+        proxy = shlex.join(args[:2] + [value for option in required for value in (option, values[option])])
+        checked = _redact_current_runtime_collection(proxy, source, thread, runtime_evidence, artifact_root,
+            known_children, prior_children, script_dir, previous_collector, prior_started_at)
+        if checked == proxy:
+            return command
+        args[args.index("--provider-session") + 1] = "<current-parent-session>"
+        return shlex.join(args)
+    except (OSError, ValueError, TypeError, IndexError):
+        return command
+
+
 def _redact_rejected_collector_session(command: str, observations: list[dict], source: Path, thread: str,
                                        runtime_evidence: dict | None, artifact_root: Path | None,
                                        known_children: set[str], prior_children: set[str], script_dir: Path,
@@ -1362,6 +1410,10 @@ def parent_context_audit(source: Path, *, artifact_root: Path | None = None,
             redacted = _redact_unstarted_collector(command, command_observations[command], source, thread,
                 runtime_evidence, artifact_root, known_children, set(prior_ids), script_dir,
                 audit_previous_collector, prior_started_at)
+            if redacted == command:
+                redacted = _redact_incomplete_collector(command, command_observations[command], source, thread,
+                    runtime_evidence, artifact_root, known_children, set(prior_ids), script_dir,
+                    audit_previous_collector, prior_started_at)
             if redacted == command:
                 redacted = _redact_rejected_collector_session(command, command_observations[command], source, thread,
                     runtime_evidence, artifact_root, known_children, set(prior_ids), script_dir,

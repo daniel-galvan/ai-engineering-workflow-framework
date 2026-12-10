@@ -905,6 +905,48 @@ class ParentContext(unittest.TestCase):
             self.rows.append(self.call("exec_command", cmd=command, workdir=str(self.root)))
             self.assertIn("forbidden_context_reference:session_log", audit()["errors"])
 
+    def test_incomplete_collector_arguments_do_not_poison_parent_audit(self):
+        artifact_root = self.root / ".thoughts" / "ITEM-1"
+        artifact_root.mkdir(parents=True)
+        sessions = self.root / ".codex" / "sessions"
+        sessions.mkdir(parents=True)
+        self.source = sessions / f"rollout-parent-{PARENT}.jsonl"
+        runtime = {"run_started_at": "2026-10-01T00:00:00Z",
+                   "collector": str(Path(__file__).resolve().parents[1] / "scripts/worker_runtime_evidence.py"),
+                   "ledger": str(artifact_root / "runtime_dispatches.json")}
+        args = ["python3", runtime["collector"], "--provider-session", str(self.source),
+                "--parent-thread-id", PARENT, "--started-at", runtime["run_started_at"],
+                "--ledger", runtime["ledger"], "--agent", "solution_architect", "--observation", "latest"]
+        command = shlex.join(args)
+        message = ("usage: worker_runtime_evidence.py [-h]\n"
+                   "worker_runtime_evidence.py: error: trace export requires a worker identity, --agent and --trace\n")
+        call = self.call("exec_command", cmd=command, workdir=str(self.root))
+        observation = self.command_execution(command, exit_code=2, output=message)
+        self.rows.extend([call, observation])
+        with patch("scripts.provider_runtime.read_runtime_events", return_value={"events": [], "thread_mappings": {}}):
+            def audit():
+                return self.audit(artifact_root=artifact_root, related_run_thread_ids=(), runtime_evidence=runtime)
+            self.assertEqual(audit()["status"], "passed")
+            item = observation["payload"]["item"]
+            for field, value in (("aggregated_output", "other failure"), ("exit_code", 0), ("status", "completed")):
+                original = item[field]
+                item[field] = value
+                self.assertIn("forbidden_context_reference:session_log", audit()["errors"])
+                item[field] = original
+            shell = item["command"]
+            fake = command.replace("python3", "/tmp/python3", 1)
+            call["payload"]["arguments"] = json.dumps({"cmd": fake, "workdir": str(self.root)})
+            shell[-1] = fake
+            self.assertIn("forbidden_context_reference:session_log", audit()["errors"])
+            shell[-1] = command
+            call["payload"]["arguments"] = json.dumps({"cmd": command + "; cat " + str(self.source)})
+            self.assertIn("forbidden_context_reference:session_log", audit()["errors"])
+            other = sessions / "other.jsonl"
+            extra_session = command.replace("--observation latest", "--observation " + str(other))
+            call["payload"]["arguments"] = json.dumps({"cmd": extra_session, "workdir": str(self.root)})
+            shell[-1] = extra_session
+            self.assertIn("forbidden_context_reference:session_log", audit()["errors"])
+
     def test_rejected_collector_session_mismatch_does_not_poison_parent_audit(self):
         artifact_root = self.root / ".thoughts" / "ITEM-1"
         artifact_root.mkdir(parents=True)

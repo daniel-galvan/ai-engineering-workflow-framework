@@ -63,7 +63,7 @@ class RuntimeLifecycleContract(unittest.TestCase):
         self.append('response_item', type='message', role='user', content=[{
             'type': 'input_text', 'text': 'Controlled lifecycle contract; use only current supplied inputs.'}])
 
-    def command(self, script, *args, stdin=None, expected=0):
+    def command(self, script, *args, stdin=None, expected=0, capture_stderr=False):
         arguments = [sys.executable, str(self.package / 'scripts' / script), *map(str, args)]
         command = shlex.join(arguments)
         # Provider records must retain the literal stdin transport, not silently omit its inputs.
@@ -78,7 +78,8 @@ class RuntimeLifecycleContract(unittest.TestCase):
                                 capture_output=True, text=True, timeout=30)
         self.append('event_msg', type='item_completed', item={'type': 'CommandExecution',
                     'command': ['bash', '-lc', command], 'status': 'completed' if result.returncode == 0 else 'failed',
-                    'exit_code': result.returncode, 'aggregated_output': result.stdout})
+                    'exit_code': result.returncode,
+                    'aggregated_output': result.stdout + result.stderr if capture_stderr else result.stdout})
         self.append('response_item', type='function_call_output', call_id=call, output=result.stdout)
         self.assertEqual(result.returncode, expected, script + '\n' + result.stdout + result.stderr)
         return result.stdout
@@ -172,11 +173,28 @@ class RuntimeLifecycleContract(unittest.TestCase):
             runtime = bindings['runtime_evidence']
             args = ['--provider-session', self.source, '--parent-thread-id', self.parent,
                     '--started-at', runtime['run_started_at'], '--ledger', runtime['ledger']]
+            self.command('worker_runtime_evidence.py', *args, '--agent', 'solution_architect',
+                         '--observation', 'latest', expected=2, capture_stderr=True)
             rejected = self.command('worker_runtime_evidence.py', '--unsupported-option', *args, expected=2)
             self.assertEqual(rejected, '')
             self.command('worker_runtime_evidence.py', *args)
             self.end_failure(run)
             failure = json.loads((Path(run['artifact_root']) / 'finalization_failure.json').read_text())
+            self.assertNotIn('parent_context_nonconformant', json.dumps(failure))
+            self.new_turn()
+            self.command('run_preflight.py')
+            self.projection('COLLECTOR-42')
+            recovered = json.loads(self.command('prepare_run.py', '--execution-repository', self.main,
+                '--work-item', 'COLLECTOR-42', '--playbook', 'feature_delivery', '--continuation',
+                '--planning-recovery', '--approval-reference', 'Continue planning'))
+            runtime = recovered['runtime_evidence']
+            args = ['--provider-session', self.source, '--parent-thread-id', self.parent,
+                    '--started-at', runtime['run_started_at'], '--ledger', runtime['ledger']]
+            self.command('worker_runtime_evidence.py', *args, '--agent', 'solution_architect',
+                         '--observation', 'latest', expected=2, capture_stderr=True)
+            self.command('worker_runtime_evidence.py', *args)
+            self.end_failure(recovered)
+            failure = json.loads((Path(recovered['artifact_root']) / 'finalization_failure.json').read_text())
             self.assertNotIn('parent_context_nonconformant', json.dumps(failure))
 
     def test_failed_script_can_retry_startup_in_the_same_chat(self):
