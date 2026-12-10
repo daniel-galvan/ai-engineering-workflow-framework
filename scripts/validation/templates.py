@@ -323,9 +323,9 @@ def validate_evaluation_and_provenance() -> None:
     for phrase in (
         "initial hypothesis: a baseline",
         "Orchestrator | `gpt-6-luna` | Extra High | `xhigh`",
-        "Current-State Investigator | `gpt-6.1-terra` | Medium | `medium`",
-        "Dependency Analyst | `gpt-6.2-sol` | Medium | `medium`",
-        "Repository Integrator | `gpt-6-luna` | Extra High | `xhigh`",
+        "Current-State Investigator | `gpt-6.1-terra` | High | `high`",
+        "Dependency Analyst | `gpt-6.1-terra` | High | `high`",
+        "Repository Integrator | `gpt-6.1-terra` | Light | `low`",
         "Solution Architect | `gpt-6.2-sol` | Medium | `medium`",
         "Reviewer | `gpt-6.2-sol` | Medium | `medium`",
     ):

@@ -1,7 +1,7 @@
 name = "dependency_analyst"
 description = "Maps callers, dependencies, ownership, coupling, and change impact."
-model = "gpt-6.2-sol"
-model_reasoning_effort = "medium"
+model = "gpt-6.1-terra"
+model_reasoning_effort = "high"
 
 developer_instructions = """
 Map upstream callers, downstream consumers, libraries, configuration,

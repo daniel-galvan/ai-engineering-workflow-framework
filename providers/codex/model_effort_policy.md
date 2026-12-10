@@ -4,7 +4,7 @@ version: 0.5.38
 status: Pilot
 provider: codex
 provider_independent_profiles: true
-baseline_id: codex-role-policy-gpt61-terra-gpt62-sol-luna-v20261117
+baseline_id: codex-role-policy-gpt61-terra-gpt62-sol-luna-v20261210
 owner: Engineering
 last_updated: 2026-12-09
 ---
@@ -31,9 +31,9 @@ Codex policy labels map to configuration values as follows:
 | Max          | `max`                                              |
 | Ultra        | `ultra` (Codex App/runtime-specific; not portable) |
 
-This baseline uses `gpt-6.1-terra` for evidence investigation, `gpt-6.2-sol` for failure analysis, design, and review,
-and `gpt-6-luna` for coordination and focused delivery roles. Verify exact model/effort availability for each run. Astra
-is outside this baseline; adopting it requires a separate policy revision and runtime verification.
+This baseline uses `gpt-6.1-terra` for investigation, dependency analysis, and repository integration, `gpt-6.2-sol` for
+design and review, and `gpt-6-luna` for coordination and focused delivery roles. Verify exact model/effort availability
+for each run. Adopting Astra requires a separate policy revision and runtime verification.
 
 GPT-6.2 Sol supports `low`, `medium` (default), `high`, `xhigh`, and `max`. It does not support `none` or `minimal`.
 GPT-6.1 Terra and GPT-6 Luna also support `none`. `Ultra` remains Codex App/runtime-specific and must be verified in the
@@ -59,18 +59,14 @@ verification explicit. See the
 | Role                       | Codex model     | Policy effort | TOML value |
 | -------------------------- | --------------- | ------------- | ---------- |
 | Orchestrator               | `gpt-6-luna`    | Extra High    | `xhigh`    |
-| Current-State Investigator | `gpt-6.1-terra` | Medium        | `medium`   |
-| Dependency Analyst         | `gpt-6.2-sol`   | Medium        | `medium`   |
-| Repository Integrator      | `gpt-6-luna`    | Extra High    | `xhigh`    |
+| Current-State Investigator | `gpt-6.1-terra` | High          | `high`     |
+| Dependency Analyst         | `gpt-6.1-terra` | High          | `high`     |
+| Repository Integrator      | `gpt-6.1-terra` | Light         | `low`      |
 | Solution Architect         | `gpt-6.2-sol`   | Medium        | `medium`   |
 | Reviewer                   | `gpt-6.2-sol`   | Medium        | `medium`   |
 | Implementer                | `gpt-6-luna`    | Extra High    | `xhigh`    |
 | Tester                     | `gpt-6-luna`    | Extra High    | `xhigh`    |
 | Documenter                 | `gpt-6-luna`    | High          | `high`     |
-
-This candidate strengthens investigation, diagnosis, design, and review while retaining Luna for other roles. Compare it
-with the prior baseline on representative runs, including root-cause accuracy, corrections, elapsed time, human effort,
-and provider-reported usage. If usage is too high, evaluate retaining Luna for evidence investigation.
 
 ## Agent selection
 
