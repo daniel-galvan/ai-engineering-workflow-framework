@@ -11,9 +11,8 @@ depends_on:
 
 # Technical Spike Report
 
-Create this file at `.thoughts/<WORK-ITEM-ID>/run/spike_report.md`. Keep it bounded to the declared question
-and evidence
-budget. It is a learning artifact, not an implementation plan or authorization to change production systems.
+Create this file at `.thoughts/<WORK-ITEM-ID>/run/spike_report.md`. Keep it bounded to the declared question and
+evidence budget. It is a learning artifact, not an implementation plan or authorization to change production systems.
 
 ## Metadata
 
