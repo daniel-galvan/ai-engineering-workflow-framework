@@ -412,7 +412,8 @@ to report-bearing comments; collect those under the TechOps playbook's evidence 
    attempted route and its impact, tell the user promptly, and continue only if independent evidence can still produce
    a useful partial result; otherwise stop for the indispensable input. Required Jira or Sentry source-access
    gates still apply; supporting artifacts do not waive those gates.
-   Complete these access-status updates in the source manifest before passing its JSON to `prepare_run.py`.
+   Record who observed the source and through which route in the access status. Complete these access-status updates
+   in the source manifest before passing its JSON to `prepare_run.py`.
    After preparation, `run_inputs.json` is frozen; do not edit it or replace its recorded hash.
    Record later access observations in the current-run evidence and work record, referencing the original Input IDs.
    For Feature Delivery, reconcile directly supplied task evidence and any inputs marked `Asset source: true`
@@ -1136,10 +1137,10 @@ to report-bearing comments; collect those under the TechOps playbook's evidence 
    current framework revision, and its clean/dirty status to both finalizer
    invocations; never leave Coordinator identity blank or copy it from an older
    run.
-   Before the first pre-release command, compare each required worker's outcome in
-   `workers` with its corresponding `worker_results` row. If they differ, return
-   the exact mismatch to the same Documenter and correct it before spending a
-   pre-release correction attempt; the packaged finalizer repeats this check.
+   Before the first pre-release command, compare the handoff's access claims with the input manifest and later
+   source observations. Also compare each required worker's outcome in `workers` with its `worker_results` row.
+   If either check finds a conflict, return the exact mismatch to the same Documenter before spending a pre-release
+   correction attempt. The packaged finalizer repeats the worker-outcome check.
    Keep the Documenter handle open after collecting its result. Build the
    closure probe with the prepared collector arguments plus
    `--pending-closure <artifact-root>/runtime_closure.json`. This writes a Coordinator-owned Pending probe;

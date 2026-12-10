@@ -98,6 +98,21 @@ class ExecutionLayers(unittest.TestCase):
                         "Do not interrupt completed workers", "workflow-failure finalization"):
             self.assertIn(control, adapter)
 
+    def test_documenter_uses_assigned_inputs_and_preserves_access_provenance(self):
+        worker = " ".join((ROOT / "providers/codex/agents/documenter.toml").read_text().split())
+        self.assertIn("Do not open `role_bindings.json` or `runtime_dispatches.json`", worker)
+        self.assertNotIn("From `role_bindings.json`, select", worker)
+        self.assertIn("Attribute each access observation to the person or role that made it", worker)
+        self.assertIn("A worker consuming a Coordinator observation does not mean the source was never opened", worker)
+
+        launcher = " ".join((ROOT / "skills/run/SKILL.md").read_text().split())
+        self.assertIn("Record who observed the source and through which route", launcher)
+        before_release = launcher.split("Before the first pre-release command", 1)[1].split(
+            "Keep the Documenter handle open", 1)[0]
+        self.assertIn("compare the handoff's access claims with the input manifest and later source observations",
+                      before_release)
+        self.assertIn("return the exact mismatch to the same Documenter", before_release)
+
     def test_techops_workflow_result_is_plain_language_not_a_status_token(self):
         worker = " ".join((ROOT / "providers/codex/agents/documenter.toml").read_text().split())
         for instruction in ("handoff.workflow_result` must be a one- or two-sentence plain-language summary",
