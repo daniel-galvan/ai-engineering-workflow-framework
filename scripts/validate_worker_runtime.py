@@ -9,6 +9,7 @@ import json
 import re
 import shlex
 import subprocess
+import sys
 import tempfile
 from datetime import UTC, datetime
 from pathlib import Path
@@ -992,7 +993,7 @@ def main() -> int:
             packet = args.activation_packet_bundle.resolve().parent / "finalization_packet.json"
         if context_errors and packet:
             result["workflow_failure_command"] = shlex.join([
-                "python3", str(ROOT / "scripts" / "finalize_work_record.py"),
+                sys.executable, str(ROOT / "scripts" / "finalize_work_record.py"),
                 "--packet", str(packet.resolve()), "--workflow-failure", "; ".join(context_errors),
             ])
             result["next_action"] = (

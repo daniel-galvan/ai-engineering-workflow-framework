@@ -2642,7 +2642,7 @@ class ParentContext(unittest.TestCase):
             self.assertEqual(validate_worker_runtime.main(), 2)
         blocked = json.loads(output.getvalue())
         self.assertEqual(shlex.split(blocked["workflow_failure_command"]), [
-            "python3", str(validate_worker_runtime.ROOT / "scripts/finalize_work_record.py"),
+            sys.executable, str(validate_worker_runtime.ROOT / "scripts/finalize_work_record.py"),
             "--packet", run["finalization_packet"], "--workflow-failure",
             "parent_context_nonconformant:forbidden_context_reference:memory_path"])
         self.assertFalse((Path(run["artifact_root"]) / "finalization_failure.json").exists())

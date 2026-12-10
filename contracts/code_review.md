@@ -1,10 +1,10 @@
 ---
 title: Evidence-Driven Code Review Contract
-version: 0.5.37
+version: 0.5.38
 status: Pilot
 provider_independent: true
 owner: Engineering
-last_updated: 2026-11-25
+last_updated: 2026-12-09
 ---
 
 # Evidence-Driven Code Review Contract

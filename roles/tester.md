@@ -1,12 +1,12 @@
 ---
 
 title: Tester Role
-version: 0.5.37
+version: 0.5.38
 status: Pilot
 category: Validation
 produces_decisions: true
 owner: Engineering
-last_updated: 2026-11-25
+last_updated: 2026-12-09
 required_documents:
 
   - ../frameworks/investigation.md

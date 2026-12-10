@@ -1,9 +1,9 @@
 ---
 title: Portable Implementation Handoff
-version: 0.5.37
+version: 0.5.38
 status: Pilot
 owner: Engineering
-last_updated: 2026-11-25
+last_updated: 2026-12-09
 depends_on:
   - ../contracts/portable_implementation_handoff.md
 ---

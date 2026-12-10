@@ -81,7 +81,7 @@ class ActivationDelivery(unittest.TestCase):
                     self.assertIn("Run filename discovery in a separate tool result from content reads or searches", policy)
                     self.assertIn("Keep nested tool calls individually auditable", policy)
                     self.assertIn("Read current-run metadata separately from other files", policy)
-                    self.assertIn("do not search unassigned runs/ archives", policy)
+                    self.assertIn("Do not search unassigned runs/ archives", policy)
                     self.assertIn(policy, runtime.activation_message(packet, {"objective": "Inspect assigned source"}))
 
     def test_worker_instructions_separate_source_checkout_from_artifact_repository(self):

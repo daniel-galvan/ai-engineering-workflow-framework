@@ -1,8 +1,8 @@
 ---
 title: Compact Sentry Work Record
-version: 0.5.37
+version: 0.5.38
 status: Pilot
-last_updated: 2026-11-25
+last_updated: 2026-12-09
 ---
 
 # Engineering Work Record

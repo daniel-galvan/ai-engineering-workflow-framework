@@ -1,45 +1,45 @@
 {
   "schema_version": 1,
-  "library_release": "0.5.37",
-  "last_updated": "2026-11-25",
+  "library_release": "0.5.38",
+  "last_updated": "2026-12-09",
   "library_release_status": "Coordinated document and plugin release; Git revisions identify snapshots.",
   "plugin_package": {
     "name": "ai-engineering-workflows",
-    "version": "0.5.37+codex.20261210032422"
+    "version": "0.5.38+codex.20261210043132"
   },
   "framework": {
     "path": "frameworks/investigation.md",
-    "version": "0.5.37"
+    "version": "0.5.38"
   },
   "execution_contract": {
     "path": "contracts/workflow_execution.md",
-    "version": "0.5.37"
+    "version": "0.5.38"
   },
   "playbooks": {
     "feature_delivery": {
       "path": "playbooks/feature_delivery.md",
-      "version": "0.5.37"
+      "version": "0.5.38"
     },
     "sentry_issue_remediation": {
       "path": "playbooks/sentry_issue_remediation.md",
-      "version": "0.5.37"
+      "version": "0.5.38"
     },
     "technical_spike": {
       "path": "playbooks/technical_spike.md",
-      "version": "0.5.37"
+      "version": "0.5.38"
     },
     "techops_issue_remediation": {
       "path": "playbooks/techops_issue_remediation.md",
-      "version": "0.5.37"
+      "version": "0.5.38"
     },
     "vulnerability_investigation": {
       "path": "playbooks/vulnerability_investigation.md",
-      "version": "0.5.37"
+      "version": "0.5.38"
     }
   },
   "provider_policies": {
     "providers/codex/model_effort_policy.md": {
-      "version": "0.5.37",
+      "version": "0.5.38",
       "baseline_id": "codex-role-policy-gpt61-terra-gpt62-sol-luna-v20261117"
     }
   },
@@ -53,68 +53,68 @@
     ]
   },
   "documents": {
-    "CONTRIBUTING.md": "0.5.37",
-    "OPERATING_GUIDE.md": "0.5.37",
-    "PLAYBOOK_CATALOG.md": "0.5.37",
-    "SETUP.md": "0.5.37",
-    "contracts/claims.md": "0.5.37",
-    "contracts/code_review.md": "0.5.37",
-    "contracts/portable_implementation_handoff.md": "0.5.37",
-    "contracts/workflow_execution.md": "0.5.37",
-    "contracts/workflow_execution_guidance.md": "0.5.37",
-    "contracts/workflow_vocabulary.md": "0.5.37",
-    "examples/feature_delivery.md": "0.5.37",
-    "examples/sentry_issue_remediation.md": "0.5.37",
-    "examples/technical_spike.md": "0.5.37",
-    "examples/techops_issue_remediation.md": "0.5.37",
-    "examples/vulnerability_investigation.md": "0.5.37",
-    "frameworks/deferred/workflow_evaluation.md": "0.5.37",
-    "frameworks/investigation.md": "0.5.37",
-    "integrations/jira.md": "0.5.37",
-    "integrations/sentry.md": "0.5.37",
-    "playbooks/feature_delivery.md": "0.5.37",
-    "playbooks/sentry_issue_remediation.md": "0.5.37",
-    "playbooks/technical_spike.md": "0.5.37",
-    "playbooks/techops_issue_remediation.md": "0.5.37",
-    "playbooks/vulnerability_investigation.md": "0.5.37",
-    "providers/claude.md": "0.5.37",
-    "providers/codex/model_effort_policy.md": "0.5.37",
-    "providers/codex.md": "0.5.37",
-    "providers/cursor.md": "0.5.37",
-    "providers/generic.md": "0.5.37",
-    "roles/current_state_investigator.md": "0.5.37",
-    "roles/dependency_analyst.md": "0.5.37",
-    "roles/documenter.md": "0.5.37",
-    "roles/implementer.md": "0.5.37",
-    "roles/orchestrator.md": "0.5.37",
-    "roles/repository_integrator.md": "0.5.37",
-    "roles/reviewer.md": "0.5.37",
-    "roles/solution_architect.md": "0.5.37",
-    "roles/tester.md": "0.5.37",
-    "skills/architecture_mapping.md": "0.5.37",
-    "skills/build_and_test.md": "0.5.37",
-    "skills/dependency_mapping.md": "0.5.37",
-    "skills/destination_integration.md": "0.5.37",
-    "skills/failure_diagnosis.md": "0.5.37",
-    "skills/operational_readiness.md": "0.5.37",
-    "skills/repository_exploration.md": "0.5.37",
-    "skills/work_item_context.md": "0.5.37",
-    "skills/work_record_maintenance.md": "0.5.37",
-    "skills/workflow_planning.md": "0.5.37",
-    "strategies/collaborative.md": "0.5.37",
-    "templates/code_review.md": "0.5.37",
-    "templates/evaluation_work_record_addendum.md": "0.5.37",
-    "templates/feature_delivery_run_prompt.md": "0.5.37",
-    "templates/implementation_handoff.md": "0.5.37",
-    "templates/implementation_plan.md": "0.5.37",
-    "templates/sentry_issue_run_prompt.md": "0.5.37",
-    "templates/sentry_work_record.md": "0.5.37",
-    "templates/specification_assessment.md": "0.5.37",
-    "templates/spike_report.md": "0.5.37",
-    "templates/technical_spike_run_prompt.md": "0.5.37",
-    "templates/techops_issue_run_prompt.md": "0.5.37",
-    "templates/validation_report.md": "0.5.37",
-    "templates/vulnerability_issue_run_prompt.md": "0.5.37",
-    "templates/work_record.md": "0.5.37"
+    "CONTRIBUTING.md": "0.5.38",
+    "OPERATING_GUIDE.md": "0.5.38",
+    "PLAYBOOK_CATALOG.md": "0.5.38",
+    "SETUP.md": "0.5.38",
+    "contracts/claims.md": "0.5.38",
+    "contracts/code_review.md": "0.5.38",
+    "contracts/portable_implementation_handoff.md": "0.5.38",
+    "contracts/workflow_execution.md": "0.5.38",
+    "contracts/workflow_execution_guidance.md": "0.5.38",
+    "contracts/workflow_vocabulary.md": "0.5.38",
+    "examples/feature_delivery.md": "0.5.38",
+    "examples/sentry_issue_remediation.md": "0.5.38",
+    "examples/technical_spike.md": "0.5.38",
+    "examples/techops_issue_remediation.md": "0.5.38",
+    "examples/vulnerability_investigation.md": "0.5.38",
+    "frameworks/deferred/workflow_evaluation.md": "0.5.38",
+    "frameworks/investigation.md": "0.5.38",
+    "integrations/jira.md": "0.5.38",
+    "integrations/sentry.md": "0.5.38",
+    "playbooks/feature_delivery.md": "0.5.38",
+    "playbooks/sentry_issue_remediation.md": "0.5.38",
+    "playbooks/technical_spike.md": "0.5.38",
+    "playbooks/techops_issue_remediation.md": "0.5.38",
+    "playbooks/vulnerability_investigation.md": "0.5.38",
+    "providers/claude.md": "0.5.38",
+    "providers/codex/model_effort_policy.md": "0.5.38",
+    "providers/codex.md": "0.5.38",
+    "providers/cursor.md": "0.5.38",
+    "providers/generic.md": "0.5.38",
+    "roles/current_state_investigator.md": "0.5.38",
+    "roles/dependency_analyst.md": "0.5.38",
+    "roles/documenter.md": "0.5.38",
+    "roles/implementer.md": "0.5.38",
+    "roles/orchestrator.md": "0.5.38",
+    "roles/repository_integrator.md": "0.5.38",
+    "roles/reviewer.md": "0.5.38",
+    "roles/solution_architect.md": "0.5.38",
+    "roles/tester.md": "0.5.38",
+    "skills/architecture_mapping.md": "0.5.38",
+    "skills/build_and_test.md": "0.5.38",
+    "skills/dependency_mapping.md": "0.5.38",
+    "skills/destination_integration.md": "0.5.38",
+    "skills/failure_diagnosis.md": "0.5.38",
+    "skills/operational_readiness.md": "0.5.38",
+    "skills/repository_exploration.md": "0.5.38",
+    "skills/work_item_context.md": "0.5.38",
+    "skills/work_record_maintenance.md": "0.5.38",
+    "skills/workflow_planning.md": "0.5.38",
+    "strategies/collaborative.md": "0.5.38",
+    "templates/code_review.md": "0.5.38",
+    "templates/evaluation_work_record_addendum.md": "0.5.38",
+    "templates/feature_delivery_run_prompt.md": "0.5.38",
+    "templates/implementation_handoff.md": "0.5.38",
+    "templates/implementation_plan.md": "0.5.38",
+    "templates/sentry_issue_run_prompt.md": "0.5.38",
+    "templates/sentry_work_record.md": "0.5.38",
+    "templates/specification_assessment.md": "0.5.38",
+    "templates/spike_report.md": "0.5.38",
+    "templates/technical_spike_run_prompt.md": "0.5.38",
+    "templates/techops_issue_run_prompt.md": "0.5.38",
+    "templates/validation_report.md": "0.5.38",
+    "templates/vulnerability_issue_run_prompt.md": "0.5.38",
+    "templates/work_record.md": "0.5.38"
   }
 }

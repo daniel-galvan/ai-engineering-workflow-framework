@@ -113,7 +113,7 @@ class ExecutionLayers(unittest.TestCase):
     def test_material_user_decisions_wait_in_the_same_run_before_finalization(self):
         contract = " ".join((ROOT / "contracts/workflow_execution.md").read_text().split())
         for rule in ("## Interactive Decision Gate", "same user-facing run session", "wait for the user's response",
-                     "paused, nonterminal state", "Do not continue dependent work", "Do not rewrite the prepared, hashed run-input manifest",
+                     "paused, nonterminal state", "Do not continue dependent work", "Keep the prepared, hashed run-input manifest intact",
                      "unanswered user questions from the originating request", "planning interpretation",
                      "does not resolve a user-owned choice", "Current code evidence can establish what the system does"):
             with self.subTest(rule=rule):
