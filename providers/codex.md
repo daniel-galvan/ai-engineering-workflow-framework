@@ -68,8 +68,19 @@ Pass the successful route and observations to Evidence Topology. Do not substitu
 access without the user's explicit selection of an offline investigation.
 
 Apply the [linked Grafana evidence check](../integrations/README.md#linked-grafana-evidence) after the relevant source
-read and before preparation. Use the exact link and a configured connector or authorized authenticated browser.
+read and before preparation. Use the exact link and follow [Browser Access](#browser-access) for any browser route.
 If selected evidence reveals a link later, record access before analysis depends on it.
+
+## Browser Access
+
+Prefer a configured connector for the exact resource. When a workflow evidence read needs a browser, use only the
+user's existing Chrome session. Use the specified Chrome tab when the user names one. Do not use the in-app browser
+or substitute another browser or profile, including for previews and hidden tabs.
+
+Apply the same rule in fresh runs, continuation, and `RECOVER`. Reuse eligible current evidence. For a new browser
+read, use the current Chrome session even if saved evidence came from another route. If no authorized route is
+available, tell the user what is missing and follow the source's existing unavailable-evidence handling. If Chrome
+hits a login redirect, report the sign-in requirement and stop probing that source in that session.
 
 ## Same-Session Decision Gate
 

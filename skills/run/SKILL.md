@@ -42,6 +42,12 @@ filtering a target to affected tests can be focused. A general test request, old
 not a specific request. A current user restriction takes precedence. Record skipped full-suite checks and their limits;
 do not start CI that runs a full suite without the user's specific request. Pass this rule to every worker.
 
+## Browser Access
+
+In fresh runs, continuation, and `RECOVER`, use only the user's existing Chrome session for browser-based evidence
+reads. Do not use the in-app browser, including for previews and hidden tabs. Follow the
+[Codex browser access rules](../../providers/codex.md#browser-access) when Chrome or the evidence is unavailable.
+
 ## New invocation
 
 1. Treat the active installed `SKILL.md` location as authoritative. Derive the package root from that file
@@ -311,14 +317,15 @@ to report-bearing comments; collect those under the TechOps playbook's evidence 
 5d. Before preparation and worker activation, apply the
    [Grafana evidence access check](../../integrations/README.md#linked-grafana-evidence) to links in the current
    prompt and in Jira issue or Sentry issue/event data already retrieved at the source gate.
-   Open the exact linked dashboard, panel, or query through a configured Grafana connector or an authorized
-   authenticated browser session. Record the locator, source, access status, and a redacted observation or usable
-   evidence reference in the input manifest. Pass the observation or reference to the worker that needs it.
-   For an indispensable input that remains unavailable, use the existing
-   `source_access_receipt.py` blocked path with `--source Grafana`, operation `linked_evidence_read`, and a safe
-   provider code such as `AUTH_REQUIRED`. For other failures, notify the user promptly and preserve the missing
-   evidence and its impact in the run. Apply the same check to links found later in evidence the playbook already
-   selects. The Coordinator ensures access is resolved or the limitation is recorded before dependent analysis.
+   For the exact linked dashboard, panel, or query, check for a configured Grafana connector first. If a browser is
+   needed, use the user's existing Chrome session under [Browser Access](#browser-access). Record the locator, source,
+   access status, and a redacted observation or usable evidence reference in the input manifest. Pass it to the worker
+   that needs it.
+   For an indispensable input that remains unavailable, use the existing `source_access_receipt.py` blocked path with
+   `--source Grafana` and operation `linked_evidence_read`. Use `OPERATION_UNAVAILABLE` when no authorized route exists
+   or `AUTH_REQUIRED` when the attempted route requires sign-in. For other failures, notify the user promptly and
+   preserve the missing evidence and its impact in the run. Apply the same check to links found later in evidence the
+   playbook already selects. The Coordinator resolves access or records the limitation before dependent analysis.
 5e. For an explicit continuation or remediation reentry, after the applicable source-access gate and before repository
    discovery, artifact-tree searches, manifest creation, or provider status calls, run the helper with
    `--status-projection --continuation` and execute its complete projection as described below. Use exact

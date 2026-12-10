@@ -264,13 +264,36 @@ class ExecutionLayers(unittest.TestCase):
         playbook = (ROOT / "playbooks/sentry_issue_remediation.md").read_text()
         self.assertNotIn("then retain `supplied_occurrence` and the bounded uncertainty", playbook)
 
+    def test_existing_chrome_is_required_for_browser_reads_in_fresh_runs_and_recovery(self):
+        launcher = (ROOT / "skills/run/SKILL.md").read_text()
+        _, heading, access_rule = launcher.partition("## Browser Access")
+        self.assertTrue(heading)
+        access_rule = access_rule.split("## New invocation", 1)[0]
+        access_rule = " ".join(access_rule.split())
+        for phrase in ("fresh runs, continuation, and `RECOVER`", "use only the user's existing Chrome session",
+                       "Do not use the in-app browser", "providers/codex.md#browser-access"):
+            self.assertIn(phrase, access_rule)
+
+        _, heading, provider = (ROOT / "providers/codex.md").read_text().partition("## Browser Access")
+        self.assertTrue(heading)
+        provider = " ".join(provider.split("## Same-Session Decision Gate", 1)[0].split())
+        for phrase in ("Prefer a configured connector", "user's existing Chrome session", "specified Chrome tab",
+                       "Do not use the in-app browser or substitute another browser or profile",
+                       "use the current Chrome session even if saved evidence came from another route",
+                       "login redirect", "stop probing that source in that session"):
+            self.assertIn(phrase, provider)
+
     def test_grafana_access_checks_current_links_before_preparation_and_tracks_late_discovery(self):
         from datetime import datetime
         from scripts.source_access_receipt import blocked_receipt
 
         launcher = (ROOT / "skills/run/SKILL.md").read_text()
         gate = launcher.split("5d. Before preparation and worker activation", 1)[1].split("\n5e.", 1)[0]
-        for phrase in ("current\n   prompt", "Jira issue or Sentry issue/event data", "exact linked dashboard",
+        gate = " ".join(gate.split())
+        for phrase in ("current prompt", "Jira issue or Sentry issue/event data", "exact linked dashboard",
+                       "check for a configured Grafana connector first",
+                       "use the user's existing Chrome session under [Browser Access](#browser-access)",
+                       "`OPERATION_UNAVAILABLE` when no authorized route exists",
                        "--source Grafana", "links found later", "before dependent analysis"):
             self.assertIn(phrase, gate)
         integration = (ROOT / "integrations/README.md").read_text()
@@ -278,12 +301,15 @@ class ExecutionLayers(unittest.TestCase):
                        "explicitly identified as Grafana", "login redirect", "redacted export",
                        "no usable equivalent"):
             self.assertIn(phrase, integration)
-        receipt = blocked_receipt("Grafana", "ITEM-1", "linked_evidence_read", "AUTH_REQUIRED",
-                                  "2026-12-09T12:00:00Z",
-                                  observed_at=datetime.fromisoformat("2026-12-09T12:00:10+00:00"))
-        self.assertEqual(receipt["reason"], "required_source_unavailable")
-        self.assertEqual(receipt["worker_activation_attempts"], 0)
-        self.assertIsNone(receipt["artifact_root"])
+        for code in ("OPERATION_UNAVAILABLE", "AUTH_REQUIRED"):
+            with self.subTest(code=code):
+                receipt = blocked_receipt("Grafana", "ITEM-1", "linked_evidence_read", code,
+                                          "2026-12-09T12:00:00Z",
+                                          observed_at=datetime.fromisoformat("2026-12-09T12:00:10+00:00"))
+                self.assertEqual(receipt["reason"], "required_source_unavailable")
+                self.assertEqual(receipt["provider_code"], code)
+                self.assertEqual(receipt["worker_activation_attempts"], 0)
+                self.assertIsNone(receipt["artifact_root"])
 
     def test_sentry_uses_existing_source_access_receipt(self):
         from datetime import datetime
