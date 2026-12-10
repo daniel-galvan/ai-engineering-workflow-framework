@@ -12,6 +12,7 @@ import unittest
 from datetime import datetime, timedelta, timezone
 from contextlib import ExitStack
 from pathlib import Path
+from time import sleep
 from uuid import UUID
 from unittest.mock import patch
 
@@ -35,9 +36,10 @@ class PlanningCommandPath(unittest.TestCase):
         self.assertEqual(self.planning_outcome, fresh)
 
     def test_techops_ready_plan_through_actual_shipped_commands(self):
-        self.planning_path("techops_issue_remediation", invalid_parent_batch=True)
+        self.planning_path("techops_issue_remediation", invalid_parent_batch=True, in_turn_evidence=True)
         fresh = self.planning_outcome
-        self.planning_path("techops_issue_remediation", planning_recovery=True, invalid_parent_batch=True)
+        self.planning_path("techops_issue_remediation", planning_recovery=True, invalid_parent_batch=True,
+                           in_turn_evidence=True)
         self.assertEqual(self.planning_outcome, fresh)
 
     def test_feature_ready_plan_through_actual_shipped_commands(self):
@@ -182,7 +184,8 @@ class PlanningCommandPath(unittest.TestCase):
                       parallel_integration=False, planning_recovery=False, plan_action="create", invalid_parent_batch=False,
                       rejected_handoff=False, unverified_handoff_dispatch=False, shared_layout=True,
                       observed_progress=False, unreviewed_asset=False, optional_discovered_link=False,
-                      candidate_input=False, candidate_after_failure=False, linked_source=False):
+                      candidate_input=False, candidate_after_failure=False, linked_source=False,
+                      in_turn_evidence=False):
         with tempfile.TemporaryDirectory() as directory, ExitStack() as environment:
             package = packaging.PackagedLifecycle().package(directory)
             repository = Path(directory) / "repository"
@@ -589,8 +592,21 @@ class PlanningCommandPath(unittest.TestCase):
                     self.assertEqual(len(active), 2)
                 child = provider / ("rollout-" + child_id + ".jsonl" if parallel_integration else worker + ".jsonl")
                 append(child, "session_meta", id=child_id, cwd=str(repository))
-                append(child, "turn_context", turn_id=str(UUID(int=index + 200)),
+                worker_turn_id = str(UUID(int=index + 200))
+                worker_started_at = datetime.now(timezone.utc).isoformat()
+                append(child, "turn_context", turn_id=worker_turn_id,
                        model=guarded["launch_arguments"]["model"], effort=guarded["launch_arguments"]["reasoning_effort"])
+                send_evidence = in_turn_evidence and role == "solution_architect"
+                if send_evidence:
+                    message = "The focused fixture covers incrementing a positive value."
+                    # Provider turn times have second-level precision. Exercise a genuinely earlier turn start.
+                    sleep(1)
+                    append(parent, "response_item", type="function_call", namespace="collaboration",
+                           name="send_message", call_id="update-design", arguments=json.dumps({
+                               "target": handle, "message": message}))
+                    append(parent, "response_item", type="function_call_output", call_id="update-design", output="{}")
+                    append(child, "response_item", type="agent_message", author="/root", recipient=handle,
+                           content=[{"type": "encrypted_content", "encrypted_content": message}])
                 if parallel_integration and role == "dependency_analyst":
                     content = activation.read_text()
                     ranges = [[start, min(start + 6000, len(content))] for start in range(0, len(content), 6000)]
@@ -920,6 +936,14 @@ class PlanningCommandPath(unittest.TestCase):
                 completed[handle] = child_id
                 active.pop(handle, None)
                 inventory()
+                if send_evidence:
+                    status = {"thread": {"id": child_id, "status": {"type": "idle"}},
+                              "turns": [{"id": worker_turn_id, "status": "completed", "startedAt": worker_started_at,
+                                         "completedAt": datetime.now(timezone.utc).isoformat()}]}
+                    append(parent, "response_item", type="function_call", name="mcp__codex_app__read_thread",
+                           call_id="design-status", arguments=json.dumps({"threadId": child_id}))
+                    append(parent, "response_item", type="function_call_output", call_id="design-status",
+                           output=json.dumps(status))
                 trace = root / (worker + "-trace.json")
                 command("worker_runtime_evidence.py", *collector, "--worker-session", child, "--agent", role, "--trace", trace)
                 if linked_source and worker == "feature-context":
@@ -931,6 +955,9 @@ class PlanningCommandPath(unittest.TestCase):
                 audit = next(row for row in json.loads(packet_path.read_text())["runtime_audits"]
                              if row.get("Worker") == worker)
                 self.assertEqual(Path(audit["Trace path"]), trace.resolve())
+                if send_evidence:
+                    self.assertTrue(audit["Dispatch consumed"])
+                    self.assertTrue(audit["Dispatch consumption evidence"].startswith("native-message:"))
                 if worker != "handoff":
                     command("merge_techops_result.py", "--packet", packet_path, "--agent", role)
                     contract = run["worker_contracts"][role]

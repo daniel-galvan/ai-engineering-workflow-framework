@@ -570,8 +570,8 @@ def _validate_work_record(path: Path, require_terminal: bool = False, *, allow_u
             evidence = row.get("Closure evidence or blocker", "").strip().lower()
             if not codex_run or not NO_ACTIVE_HANDLES.fullmatch(row.get("Remaining active handles", "").strip()):
                 fail(f"{path}: Terminal closure requires Codex provider status and zero active turns")
-            snapshot = re.search(r"provider status snapshot (\S+):", evidence)
-            if not snapshot or not RFC3339_TIMESTAMP.fullmatch(snapshot.group(1).upper()):
+            closure_snapshot = re.search(r"provider status snapshot (\S+):", evidence)
+            if not closure_snapshot or not RFC3339_TIMESTAMP.fullmatch(closure_snapshot.group(1).upper()):
                 fail(f"{path}: Terminal closure requires a timestamped provider status snapshot")
             if re.search(r"=(?:running|pending_init|pending|in_progress|not_found)(?=[;,.\s]|$)", evidence):
                 fail(f"{path}: Terminal closure snapshot contains non-terminal workers")
@@ -695,7 +695,9 @@ def _validate_work_record(path: Path, require_terminal: bool = False, *, allow_u
                              for row in markdown_table(text, "# TechOps Reproduction")},
             "integration_decision": {row.get("Field", ""): row.get("Value", "")
                                      for row in markdown_table(text, "# TechOps Integration Decision")},
-            "runtime_audits": markdown_table(text, "# Worker Runtime Audits"),
+            # The display table omits the typed proof of in-turn dispatch consumption.
+            "runtime_audits": (snapshot.get("runtime_audits", []) if snapshot is not None
+                               else markdown_table(text, "# Worker Runtime Audits")),
             "terminal_observations": markdown_table(text, "# Worker Terminal Observations"),
         }, path, table_projection=True):
             fail(f"{path}: {error}")
