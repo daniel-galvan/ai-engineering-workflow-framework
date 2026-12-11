@@ -590,11 +590,12 @@ class PackagedLifecycle(unittest.TestCase):
                     response = root / "handoff_response.md"
                     emitted = command("finalize_work_record.py", "--packet", root / "finalization_packet.json",
                                       "--publish-response", response)
-                    self.assertEqual(emitted.encode(), response.read_bytes())
                     name = ("implementation_plan.md" if expected_state == "ready_for_implementation"
                             else "clarification_brief.md")
                     target = root / name
                     if shared_layout:
+                        self.assertEqual(emitted, f"Final deliverables\n\n- [{name}]({root.parent / name})\n"
+                                         f"- [work_record.md]({root.parent / 'work_record.md'})\n\n" + response.read_text())
                         self.assertEqual({path.name for path in root.parent.iterdir()} - {"archive", "run"},
                                          {name, "work_record.md"})
                         self.assertFalse((root.parent / name).is_symlink())
@@ -602,6 +603,8 @@ class PackagedLifecycle(unittest.TestCase):
                         target = next(path for path in (root.parent / "archive" / "_published_files").glob("*/" + name)
                                       if f"]({path})" in emitted)
                         self.assertEqual(target.read_bytes(), (root.parent / name).read_bytes())
+                    else:
+                        self.assertEqual(emitted.encode(), response.read_bytes())
                     for path in (root / "work_record.md", root / "normalized_evidence.md", target):
                         self.assertIn(f"]({path})", emitted)
                         self.assertTrue(path.is_file())
@@ -926,7 +929,13 @@ class PackagedLifecycle(unittest.TestCase):
                         response = root / "handoff_response.md"
                         emitted = command("finalize_work_record.py", "--packet",
                             remediation["finalization_packet"], "--publish-response", response)
-                        self.assertEqual(emitted.encode(), response.read_bytes())
+                        if shared_layout:
+                            published_record = next(path for path in root.parent.glob("work_record*.md")
+                                                    if remediation["run_id"] in path.read_text())
+                            self.assertEqual(emitted, f"Final deliverables\n\n- [{published_record.name}]({published_record})\n\n"
+                                             + response.read_text())
+                        else:
+                            self.assertEqual(emitted.encode(), response.read_bytes())
                         delivery_receipt = json.loads((root / "handoff_delivery.json").read_text())
                         self.assertEqual(delivery_receipt["status"], "verified")
                         self.assertEqual(delivery_receipt["scope"],

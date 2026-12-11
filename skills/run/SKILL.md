@@ -1426,15 +1426,16 @@ to report-bearing comments; collect those under the TechOps playbook's evidence 
    Finalization writes `handoff_response.md` and a `handoff_delivery.json` receipt with `status: pending`. Work-record
    validation alone is not prepared-response verification. Complete delivery with
    `finalize_work_record.py --packet <packet> --publish-response <artifact-root>/handoff_response.md`.
-   This validates and emits the prepared text directly and records `status: verified`; send that output unchanged.
+   This validates the prepared text and records `status: verified`. For shared-layout runs, it lists the files it just
+   published at the item root before the canonical text. Send the entire output unchanged.
    After publication, the next assistant message is the final answer containing those emitted bytes. Do not perform
-   another summary pass. Publisher instructions on stderr are control messages, not part of the canonical stdout.
+   another summary pass. Publisher instructions on stderr are control messages, separate from the response on stdout.
    If higher-priority instructions require a preamble or footer, keep the canonical artifact unchanged. Save the exact
    required UTF-8 prefix and/or suffix (including separating newlines) in current-run files. Publish the canonical
    `handoff_response.md` with `--presentation-prefix <prefix-file>` and/or `--presentation-suffix <suffix-file>`;
-   the publisher verifies the canonical file and emits the exact composed response. Alternatively, create and publish
-   a separate outgoing file containing prefix + complete canonical bytes + suffix. The helper verifies exact
-   composition and records the surrounding text in the delivery receipt. Do not add discretionary summaries, change
+   the publisher verifies the canonical file and emits the composed response with any item-root links. Alternatively,
+   create and publish a separate file containing prefix + complete canonical bytes + suffix. The helper verifies exact
+   composition and records surrounding text in the delivery receipt. Do not add discretionary summaries, change
    outcomes, or claim surrounding text is canonical. Missing access, evidence, authorization, or closure still blocks
    the corresponding workflow gate; presentation requirements alone do not.
    If an older checkpoint finalized the record but its publisher rejects required host presentation, preserve the

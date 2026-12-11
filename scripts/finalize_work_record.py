@@ -1457,11 +1457,11 @@ def snapshot_shared_deliverables(root: Path, terminal: dict) -> None:
     terminal["published_deliverables"] = {"bundle": bundle, "files": files}
 
 
-def publish_shared_deliverables(root: Path, terminal: dict, *, record_content: bytes | None = None) -> None:
+def publish_shared_deliverables(root: Path, terminal: dict, *, record_content: bytes | None = None) -> list[Path]:
     """Place finished documents at the shared item root after delivery validation."""
     item = item_root(root)
     if item == root:
-        return
+        return []
     if "published_deliverables" not in terminal:
         # Older finalized records keep their original handoff bytes.
         terminal = dict(terminal)
@@ -1477,12 +1477,15 @@ def publish_shared_deliverables(root: Path, terminal: dict, *, record_content: b
     if record_content is not None:
         source = root / "work_record.md"
         contents[source] = _render_shared_deliverable(source, record_content, artifacts)
+    published = []
     for source, data in contents.items():
         target = item / source.name
         if target.is_symlink() or (target.exists() and (not target.is_file() or target.read_bytes() != data)):
             target = item / f"{source.stem}.{run_id}{source.suffix}"
         _retain_exact(target, data, "shared_deliverable_path_conflict:" + target.name, staging_root=root)
+        published.append(target)
         print(f"Published deliverable: {target}", file=sys.stderr)
+    return published
 
 
 def finalize(
@@ -2656,8 +2659,10 @@ def main() -> int:
                 verify_presentation(canonical, proposed)
                 proposed = prefix + canonical + suffix
             verify_presentation(canonical, proposed, prefix, suffix)
+            published_paths = []
             if terminal:
-                publish_shared_deliverables(packet_path.parent, terminal, record_content=record_text.encode())
+                published_paths = publish_shared_deliverables(packet_path.parent, terminal,
+                                                               record_content=record_text.encode())
             receipt = {"status": "verified", "run_id": json.loads(packet_path.read_text())["identity"]["Run ID"],
                        "canonical_sha256": hashlib.sha256(canonical).hexdigest(),
                        "presentation_prefix": prefix.decode("utf-8"),
@@ -2676,9 +2681,15 @@ def main() -> int:
                 receipt["proposed_response"] = "generated from canonical response and declared presentation files"
             if recovery:
                 receipt["publication_recovery"] = recovery
+            emitted = proposed
+            if args.publish_response and published_paths:
+                links = "".join(f"- {_artifact_link(str(path), packet_path.parent)}\n" for path in published_paths)
+                deliverables = f"Final deliverables\n\n{links}\n".encode()
+                emitted = prefix + deliverables + proposed[len(prefix):]
+                receipt["emitted_sha256"] = hashlib.sha256(emitted).hexdigest()
             (packet_path.parent / "handoff_delivery.json").write_text(json.dumps(receipt, indent=2) + "\n")
             if args.publish_response:
-                print(proposed.decode(), end="")
+                print(emitted.decode(), end="")
             else:
                 print(json.dumps(receipt, sort_keys=True))
         except (OSError, ValueError, KeyError, TypeError, IndexError, AttributeError, subprocess.CalledProcessError) as error:

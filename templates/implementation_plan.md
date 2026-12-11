@@ -143,8 +143,10 @@ For no additional boundary, record the bounded check and its non-applicability r
 
 # Interface Contract
 
-Complete this table when the change crosses an API, event, payload, schema, or other repository boundary. Copy the exact
-contract from the Fix Design result. Use `Not applicable` only when `interface_change` is `false`.
+Complete this table when the change crosses an API, event, payload, schema, or other repository boundary. Copy the
+accepted design's interface contract, including the exact conditions and outcomes where similar inputs or states
+require different behavior. Check that the plan and its validation cases retain those distinctions. Use
+`Not applicable` only when `interface_change` is `false`.
 
 | Surface | Request shape | Response shape | Absence semantics | Compatibility / precedence | Rollout |
 | --- | --- | --- | --- | --- | --- |
@@ -177,6 +179,9 @@ dependencies; a storage-only prerequisite does not establish that the Story's re
 | Post-release observation | | | Owner | |
 
 State the failure reproduction, regression scenario, fixtures or inputs, and any unavailable or inconclusive validation.
+For each material scenario, identify the entry point, the relevant request or event fields, the starting state, any
+order of operations that matters, and the expected result. Name an existing test target or fixture when one was found
+and distinguish a known fixture from a runner whose availability still needs checking.
 Do not convert an unavailable check into a success claim. Planning normally designs these checks without running them;
 record any decision-changing focused check already run as existing evidence.
 

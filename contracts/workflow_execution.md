@@ -122,7 +122,8 @@ Final handoffs preserve the verified artifact links.
 After verifying the terminal handoff, publication places the final work record and applicable finished engineering
 deliverables at the item root. These include ready implementation plans, portable implementation handoffs,
 clarification briefs, specification assessments, and completed Spike reports. Existing files may cause publication
-to use a run-specific filename. Published copies retain links to supporting files captured in `archive/`. Working
+to use a run-specific filename. The publisher lists the actual item-root paths before the verified handoff in its final
+response. Published copies retain links to supporting files captured in `archive/`. Working
 copies, draft plans, and receipts live in `run/`. Use the work record in `run/` for validation, continuation, and
 recovery. Archived directories
 (`runs/` in the flat layout) are retention only and MUST NOT be searched or
@@ -1665,9 +1666,9 @@ Identity and runtime-closure tables, and emits that block after the validation r
 emitted block verbatim. The canonical artifact contains workflow content only. Higher-priority instructions may require
 surrounding presentation text; publish a separate outgoing file with explicit `--presentation-prefix` and/or
 `--presentation-suffix` files. Publication verifies exact prefix + canonical bytes + suffix and records that text in
-`handoff_delivery.json`. Presentation alone MUST NOT block investigation or alter evidence, closure, or outcome gates.
-Without declared presentation text, the entire answer must match the canonical report.
-No replacement summary is allowed.
+`handoff_delivery.json`. The shared-layout publisher adds links to the files it published at the item root after
+verification and records the emitted response's digest. Send the complete publisher output verbatim. Presentation
+alone MUST NOT block investigation or alter evidence, closure, or outcome gates. No replacement summary is allowed.
 
 The terminal work record MUST retain, at minimum: work-item and repository identity; canonical `state`,
 `engineering_state`, `workflow_outcome`, and `engineering_outcome`; run-isolation decision and related-run check;
