@@ -355,6 +355,10 @@ to report-bearing comments; collect those under the TechOps playbook's evidence 
    already in context. Keep all framework reads in the verified package; do not also load checkout copies.
    Use the documented command forms and prepared script paths. Before using an unfamiliar CLI form, read that script's
    `--help` once. Do not infer flags from prose labels, reuse options from another helper, or invent aliases.
+   Invoking this skill explicitly requests in-task delegation for the workers selected by the playbook and profile.
+   Before `prepare_run.py`, check that the current task exposes its in-task collaboration tool. If the tool is absent
+   or a higher-priority instruction prohibits the required delegation, stop with `worker_runtime_unavailable` and name
+   the missing tool or exact restriction.
 7. Before preparation, create a run-specific JSON input manifest from every material detail in the current request:
    explicit decisions and constraints, unanswered material user questions, observed reports, hypotheses, and repository
    paths, plus named supporting artifacts. When a fresh run is launched from an active conversation, carry each explicit
@@ -778,8 +782,10 @@ to report-bearing comments; collect those under the TechOps playbook's evidence 
    `Coordinator execution: active parent session; no dedicated Coordinator worker spawned`.
    The Coordinator is the only role that performs package preflight and run preparation. Activate every delegated
    worker with `fork_context: false` or the provider-equivalent fresh-context option.
-   For Codex collaboration, use `fork_turns: "none"` and explicit `model` and `reasoning_effort` values from the
-   binding. A fresh run must spawn a fresh handle even when a prior run used the same role. If the provider reports
+   For each required Codex worker, this skill explicitly requests `spawn_agent` with `fork_turns: "none"` and the exact
+   `model` and `reasoning_effort` from the prepared activation guard. When permitted, run that guard and attempt the
+   launch before reporting a worker launch failure. Report the exact guard or provider rejection if it fails.
+   A fresh run must spawn a fresh handle even when a prior run used the same role. If the provider reports
    the task name already exists, retry the guarded spawn with a new unique name; do not follow up on the old handle.
    A `spawn_agent` function result may contain only its task handle; this is expected and does not mean the
    activation metadata is missing. Reconcile the parent-session spawn arguments with the correlated
@@ -792,8 +798,7 @@ to report-bearing comments; collect those under the TechOps playbook's evidence 
    Start its packet with `Coordinator initialization: complete` and explicitly prohibit rerunning this skill,
    `run_preflight.py`, or
    `prepare_run.py`. Workers must use the current task's in-task `spawn_agent`/collaboration runtime. Never use
-   `create_thread`, `fork_thread`, or `send_message_to_thread` for workers. Verify the in-task runtime before
-   `prepare_run.py`; when unavailable, stop with `worker_runtime_unavailable` without creating user-owned tasks.
+   `create_thread`, `fork_thread`, or `send_message_to_thread` for workers.
    For TechOps and Feature Delivery planning, the Coordinator runs the prepared
    `scripts/stage_documenter_packet.py` transition after analytical fan-in and before Documenter activation.
    Before staging, put the verified current work-item title in the packet when available; keep its source in the input
