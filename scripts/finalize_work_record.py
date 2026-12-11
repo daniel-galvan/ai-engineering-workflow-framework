@@ -1484,7 +1484,6 @@ def publish_shared_deliverables(root: Path, terminal: dict, *, record_content: b
             target = item / f"{source.stem}.{run_id}{source.suffix}"
         _retain_exact(target, data, "shared_deliverable_path_conflict:" + target.name, staging_root=root)
         published.append(target)
-        print(f"Published deliverable: {target}", file=sys.stderr)
     return published
 
 

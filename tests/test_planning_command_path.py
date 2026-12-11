@@ -245,15 +245,17 @@ class PlanningCommandPath(unittest.TestCase):
                 "Supporting artifacts to inventory:\n- Development Guide: " + str(guide)}])
 
             commands = []
-            def command(script, *arguments, expected=0, stdin=None):
+            def command(script, *arguments, expected=0, stdin=None, merge_output=False):
                 commands.append((script, arguments))
                 if script == "prepare_run.py" and "--status-projection" in arguments:
                     append(parent, "response_item", type="function_call", name="exec_command",
                            arguments=json.dumps({"cmd": shlex.join([sys.executable,
                                str(package / "scripts" / script), *map(str, arguments)])}))
                 result = subprocess.run([sys.executable, str(package / "scripts" / script), *map(str, arguments)],
-                                        cwd=package, input=stdin, capture_output=True, text=True, timeout=60)
-                self.assertEqual(result.returncode, expected, script + "\n" + result.stdout + result.stderr)
+                                        cwd=package, input=stdin, stdout=subprocess.PIPE,
+                                        stderr=subprocess.STDOUT if merge_output else subprocess.PIPE,
+                                        text=True, timeout=60)
+                self.assertEqual(result.returncode, expected, script + "\n" + result.stdout + (result.stderr or ""))
                 return result.stdout
 
             def render_table(columns, cells):
@@ -1166,7 +1168,8 @@ class PlanningCommandPath(unittest.TestCase):
                 self.assertEqual(json.loads(verified)["status"], "verified")
                 self.assertTrue(delivered_plan.is_file())
                 self.assertFalse(delivered_plan.is_symlink())
-            emitted = command("finalize_work_record.py", "--packet", packet_path, "--publish-response", response)
+            emitted = command("finalize_work_record.py", "--packet", packet_path, "--publish-response", response,
+                              merge_output=True)
             canonical = response.read_text()
             publication_prefix = emitted.removesuffix(canonical)
             if shared_layout:

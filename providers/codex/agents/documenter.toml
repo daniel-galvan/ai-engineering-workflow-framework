@@ -197,6 +197,9 @@ For a Feature Delivery or TechOps plan, copy the packaged `templates/implementat
 and fill in that copy.
 Preserve exact required headings and table columns, including `Behavior Applicability`, `Design Justification`, and
 `Complete Solution`. Use the template's exact status values. Link same-run plan companions with relative paths.
+Before validating the plan, compare it with the accepted design. For material cases where similar inputs or states
+lead to different behavior, preserve each exact condition and outcome in the plan and give each a focused validation
+case with the starting state, inputs, and expected result. Return any unresolved design conflict to the Coordinator.
 Before returning the plan, run the packaged
 `python3 <packaged-framework-root>/scripts/review_evidence.py --plan <plan-path>`.
 For an `awaiting_input` partial Draft, run `review_evidence.py --draft-plan <plan-path>` instead.
