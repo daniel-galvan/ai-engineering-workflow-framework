@@ -429,8 +429,12 @@ class PlanningCommandPath(unittest.TestCase):
                     self.assertFalse(activation.exists())
                 assignment.write_text(json.dumps(payload))
                 guarded = json.loads(command("validate_worker_runtime.py", *args))
-                self.assertIn(str(guide_snapshot), activation.read_text())
-                self.assertNotIn("UNNEEDED_GUIDE_SECTION", activation.read_text())
+                message = activation.read_text()
+                self.assertIn(str(guide_snapshot), message)
+                self.assertNotIn("UNNEEDED_GUIDE_SECTION", message)
+                if playbook == "feature_delivery" and role == "solution_architect":
+                    self.assertIn("fixture path, test name, and target", message)
+                    self.assertIn("separate starting state, input, and expected result", message)
                 return assignment, activation, guarded
 
             def start_worker(worker, index, guarded):

@@ -3919,6 +3919,14 @@ def prepare_run(
                 "Verify the relevant reference claims and record the contract, ownership, observed limitations, and "
                 "design constraints. Reuse the established work-item and primary entry-point evidence. "
             ),
+            "solution_architect": (
+                "Reuse accepted validation evidence. When a material validation case needs a specialized fixture or "
+                "harness and the evidence does not identify one, inspect the owning package's existing tests and "
+                "build targets. Record the fixture path, test name, and target when applicable, and track unverified "
+                "runner prerequisites separately. If no fixture is confirmed, record what you checked. "
+                "In the design's validation steps, give a separate starting state, input, and expected result for "
+                "each case where a difference in state or input changes the required behavior. "
+            ),
         }
         for agent, (worker, namespace) in FEATURE_WORKERS.items():
             manifest["worker_contracts"][agent] = {

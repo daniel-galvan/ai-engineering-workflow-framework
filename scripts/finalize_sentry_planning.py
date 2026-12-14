@@ -541,9 +541,22 @@ def _trace_audit(completed_workers: dict[str, str], trace_specs: list[str],
     if prepared:
         closure_path = artifact_root / "runtime_closure.json"
         closure = json.loads(closure_path.read_text()) if closure_path.is_file() else {}
-        observations = closure.get("terminal_observations", [])
+        proof_fields = ("Dispatch consumed", "Dispatch consumption evidence")
+        observations = [{key: value for key, value in row.items() if key not in proof_fields}
+                        for row in closure.get("terminal_observations", [])]
         if any(row.get("Runtime status", "").lower() == "terminal" for row in closure.get("runtime_closure", [])):
             selected = [row for row in observations if row.get("Provider handle") in completed_workers.values()]
+            audit_by_handle = {row["Provider handle"]: row for row in runtime_audits}
+            turn_fields = ("Thread ID", "Last dispatch at", "Latest turn ID",
+                           "Latest turn started at", "Latest turn completed at")
+            for row in selected:
+                audit = audit_by_handle.get(row["Provider handle"], {})
+                # A message can be consumed during an active turn. Only its audited trace proves delivery.
+                if (row.get("Last dispatch operation") == "send_message" and row.get("Latest turn ID")
+                        and all(row.get(field) == audit.get(field) for field in turn_fields)
+                        and audit.get("Dispatch consumed") is True
+                        and str(audit.get("Dispatch consumption evidence", "")).startswith("native-message:")):
+                    row.update({field: audit[field] for field in proof_fields})
             errors = terminal_observation_errors(selected, list(completed_workers.values()))
             errors.extend(dispatch_audit_errors({"runtime_audits": selected}, artifact_root / "finalization_packet.json"))
             if errors:

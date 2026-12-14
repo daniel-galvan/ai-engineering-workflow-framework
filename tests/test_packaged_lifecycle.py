@@ -516,6 +516,8 @@ class PackagedLifecycle(unittest.TestCase):
                         handle = "/root/" + worker.replace("-", "_")
                         child_id = f"00000000-0000-0000-0000-{index + 1:012d}"
                         offset = index * 10
+                        in_turn = worker == "fix-design" and expected_state == "awaiting_input" and not recover
+                        worker_turn = "00000000-0000-0000-0000-000000000004"
                         rows.extend([
                             event(offset, "response_item", type="function_call", namespace="collaboration",
                                 name="spawn_agent", arguments=json.dumps({"task_name": handle.rsplit("/", 1)[-1],
@@ -530,18 +532,40 @@ class PackagedLifecycle(unittest.TestCase):
                                     for previous in ("evidence-topology", "fix-design")[:index]] +
                                     ([{"agent_name": "/root/failed_original", "agent_status": {"failed": "Synthetic failure"}}] if recover else [])}))])
                         if worker == "fix-design":
-                            rows.insert(-2, event(offset + 0.5, "response_item", type="function_call",
-                                namespace="collaboration", name="followup_task", arguments=json.dumps({
-                                    "target": handle, "message": "Your exact provider handle is " + handle
-                                    + "; record it in the Fix Design result before completing the assignment."})))
+                            message = ("Your exact provider handle is " + handle
+                                       + "; record it in the Fix Design result before completing the assignment.")
+                            rows.insert(-2, event(offset + (2 if in_turn else 0.5), "response_item", type="function_call",
+                                namespace="collaboration", name="send_message" if in_turn else "followup_task",
+                                arguments=json.dumps({"target": handle, "message": message})))
+                        if in_turn:
+                            rows.extend([
+                                event(offset + 5.1, "response_item", type="function_call",
+                                      name="mcp__codex_app__read_thread", call_id="fix-status",
+                                      arguments=json.dumps({"threadId": child_id, "includeOutputs": False})),
+                                event(offset + 5.2, "response_item", type="function_call_output", call_id="fix-status",
+                                      output=json.dumps({"thread": {"id": child_id, "status": {"type": "idle"}},
+                                          "turns": [{"id": worker_turn, "status": "completed",
+                                                     "startedAt": stamp(offset), "completedAt": stamp(offset + 3.5)}]})),
+                            ])
                         parent.write_text("\n".join(map(json.dumps, rows)) + "\n")
                         child = root / (worker + ".jsonl")
-                        child.write_text("\n".join(json.dumps(row) for row in [
+                        child_rows = [
                             event(offset, "session_meta", id=child_id),
                             event(offset + 1, "response_item", type="function_call", name="exec_command",
                                 call_id="read", arguments=json.dumps({"cmd": "cat " + str(activation)})),
                             event(offset + 2, "response_item", type="function_call_output", call_id="read",
-                                output=activation.read_text())]) + "\n")
+                                output=activation.read_text())]
+                        if in_turn:
+                            child_rows.insert(1, event(offset, "turn_context", turn_id=worker_turn,
+                                                      model=guarded["launch_arguments"]["model"],
+                                                      effort=guarded["launch_arguments"]["reasoning_effort"]))
+                            child_rows.extend([
+                                event(offset + 2.5, "response_item", type="agent_message", author="/root",
+                                      recipient=handle, content=[{"type": "text", "text": message}]),
+                                event(offset + 3, "response_item", type="message", role="assistant", phase="final_answer",
+                                      content=[{"type": "output_text", "text": "Fix Design result saved."}]),
+                            ])
+                        child.write_text("\n".join(map(json.dumps, child_rows)) + "\n")
                         if worker == "evidence-topology":
                             (root / "normalized_evidence.md").write_text(fixture["normalized_evidence"])
                         else:
@@ -551,6 +575,8 @@ class PackagedLifecycle(unittest.TestCase):
                             "--parent-thread-id", parent_id, "--started-at", run["runtime_evidence"]["run_started_at"],
                             "--ledger", run["runtime_evidence"]["ledger"], "--worker-session", child,
                             "--agent", role, "--trace", trace)
+                        if in_turn:
+                            self.assertTrue(json.loads(trace.read_text())["status_observation"]["Dispatch consumed"])
                         traces.extend(("--worker-trace", worker + "=" + str(trace)))
                     command("worker_runtime_evidence.py", "--provider-session", parent,
                         "--parent-thread-id", parent_id, "--started-at", run["runtime_evidence"]["run_started_at"],
@@ -562,6 +588,18 @@ class PackagedLifecycle(unittest.TestCase):
                         "--evidence-handle", "/root/evidence_topology", "--coordinator-model-effort",
                         "Not exposed / Not exposed", "--framework-revision", preflight["framework_revision"],
                         "--framework-status", "clean", "--repository", "Execution=" + str(repository), *traces)
+                    if in_turn:
+                        closure_path = root / "runtime_closure.json"
+                        original_closure = closure_path.read_bytes()
+                        closure = json.loads(original_closure)
+                        observation = next(row for row in closure["terminal_observations"]
+                                           if row["Provider handle"] == "/root/fix_design")
+                        self.assertNotIn("Dispatch consumed", observation)
+                        observation["Latest turn ID"] = turn_id
+                        closure_path.write_text(json.dumps(closure))
+                        refused = command("finalize_sentry_planning.py", *finalization_args, expected=2)
+                        self.assertIn("terminal_observation_latest_turn_stale:/root/fix_design", refused)
+                        closure_path.write_bytes(original_closure)
                     if shared_layout and not recover and expected_state == "awaiting_input":
                         trace_path = root / "evidence-topology_trace.json"
                         original = trace_path.read_bytes()
