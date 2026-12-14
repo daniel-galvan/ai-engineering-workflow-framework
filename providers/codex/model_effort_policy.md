@@ -4,7 +4,7 @@ version: 0.5.38
 status: Pilot
 provider: codex
 provider_independent_profiles: true
-baseline_id: codex-role-policy-gpt61-terra-gpt62-sol-luna-v20261210
+baseline_id: codex-role-policy-gpt61-terra-gpt62-sol-luna-v20261214
 owner: Engineering
 last_updated: 2026-12-09
 ---
@@ -31,9 +31,10 @@ Codex policy labels map to configuration values as follows:
 | Max          | `max`                                              |
 | Ultra        | `ultra` (Codex App/runtime-specific; not portable) |
 
-This baseline uses `gpt-6.1-terra` for investigation, dependency analysis, and repository integration, `gpt-6.2-sol` for
-design and review, and `gpt-6-luna` for coordination and focused delivery roles. Verify exact model/effort availability
-for each run. Adopting Astra requires a separate policy revision and runtime verification.
+This baseline uses `gpt-6.1-terra` for coordination, investigation, dependency analysis, repository integration,
+implementation, and testing. It uses `gpt-6.2-sol` for design and review and `gpt-6-luna` for documentation.
+Verify exact model/effort availability for each run. Adopting Astra requires a separate policy revision and runtime
+verification.
 
 GPT-6.2 Sol supports `low`, `medium` (default), `high`, `xhigh`, and `max`. It does not support `none` or `minimal`.
 GPT-6.1 Terra and GPT-6 Luna also support `none`. `Ultra` remains Codex App/runtime-specific and must be verified in the
@@ -58,14 +59,14 @@ verification explicit. See the
 
 | Role                       | Codex model     | Policy effort | TOML value |
 | -------------------------- | --------------- | ------------- | ---------- |
-| Orchestrator               | `gpt-6-luna`    | Extra High    | `xhigh`    |
+| Orchestrator               | `gpt-6.1-terra` | High          | `high`     |
 | Current-State Investigator | `gpt-6.1-terra` | High          | `high`     |
 | Dependency Analyst         | `gpt-6.1-terra` | High          | `high`     |
-| Repository Integrator      | `gpt-6.1-terra` | Light         | `low`      |
+| Repository Integrator      | `gpt-6.1-terra` | Medium        | `medium`   |
 | Solution Architect         | `gpt-6.2-sol`   | Medium        | `medium`   |
 | Reviewer                   | `gpt-6.2-sol`   | Medium        | `medium`   |
-| Implementer                | `gpt-6-luna`    | Extra High    | `xhigh`    |
-| Tester                     | `gpt-6-luna`    | Extra High    | `xhigh`    |
+| Implementer                | `gpt-6.1-terra` | High          | `high`     |
+| Tester                     | `gpt-6.1-terra` | High          | `high`     |
 | Documenter                 | `gpt-6-luna`    | High          | `high`     |
 
 ## Agent selection
@@ -125,10 +126,10 @@ substitute another setting within the current baseline.
 The TOML agent files configure worker identity, model, effort, and instructions; they do not invoke workers or grant
 nested delegation capability.
 
-The active main Codex session must act as the Orchestrator when the runtime does not expose worker delegation to a
-coordinator subagent. It must activate the required workers directly, collect their result envelopes, and complete
-fan-in, and release completed worker handles before reporting profile success. A coordinator subagent that cannot spawn
-descendants is not a successful execution of the selected profile.
+The active main Codex session acts as the Orchestrator with its selected model and effort when the runtime does not
+expose worker delegation to a coordinator subagent. It must activate the required workers directly, collect their
+result envelopes, complete fan-in, and release completed worker handles before reporting profile success. A coordinator
+subagent that cannot spawn descendants is not a successful execution of the selected profile.
 
 ## Pilot safety
 

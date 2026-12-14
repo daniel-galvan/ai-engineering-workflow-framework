@@ -322,10 +322,10 @@ def validate_evaluation_and_provenance() -> None:
         fail("templates/evaluation_work_record_addendum.md is missing evaluation control evidence")
     for phrase in (
         "initial hypothesis: a baseline",
-        "Orchestrator | `gpt-6-luna` | Extra High | `xhigh`",
+        "Orchestrator | `gpt-6.1-terra` | High | `high`",
         "Current-State Investigator | `gpt-6.1-terra` | High | `high`",
         "Dependency Analyst | `gpt-6.1-terra` | High | `high`",
-        "Repository Integrator | `gpt-6.1-terra` | Light | `low`",
+        "Repository Integrator | `gpt-6.1-terra` | Medium | `medium`",
         "Solution Architect | `gpt-6.2-sol` | Medium | `medium`",
         "Reviewer | `gpt-6.2-sol` | Medium | `medium`",
     ):
