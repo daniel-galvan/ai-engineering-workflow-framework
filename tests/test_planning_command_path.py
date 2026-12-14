@@ -1880,16 +1880,18 @@ class PlanningCommandPath(unittest.TestCase):
                     self.assertEqual({row["Provider handle"] for row in receipt["terminal_observations"]},
                                      {"/root/implement", "/root/review", "/root/validate", doc_handle})
                     command("finalize_work_record.py", *finalization)
-                remediation_response = root / "handoff_response.md"
+                response = root / "handoff_response.md"
                 emitted = command("finalize_work_record.py", "--packet", packet_path,
-                    "--publish-response", remediation_response)
-                canonical = remediation_response.read_text()
+                    "--publish-response", response)
+                canonical = response.read_text()
                 if shared_layout:
                     published_record = item / f"work_record.{run['run_id']}.md"
-                    self.assertIn(run["run_id"], published_record.read_text())
+                    published_record_content = published_record.read_bytes()
+                    self.assertIn(run["run_id"].encode(), published_record_content)
                     self.assertEqual(emitted, f"Final deliverables\n\n- [{published_record.name}]({published_record})\n\n" + canonical)
                 else:
                     self.assertEqual(emitted, canonical)
+                publication_prefix = emitted.removesuffix(canonical)
                 self.assertEqual(json.loads((root / "handoff_delivery.json").read_text())["status"], "verified")
             if late_parent_violation:
                 append(parent, "response_item", type="custom_tool_call", name="exec", input=
@@ -1985,7 +1987,11 @@ class PlanningCommandPath(unittest.TestCase):
                 if shared_layout:
                     self.assertEqual(Path(fresh["artifact_root"]), root)
                     self.assertEqual(archive.parent, history_root)
-                    self.assertEqual({path.name for path in item.iterdir()}, {"archive", "run", "implementation_plan.md", "work_record.md"})
+                    expected_names = {"archive", "run", "implementation_plan.md", "work_record.md"}
+                    if continue_to_remediation:
+                        expected_names.add(published_record.name)
+                        self.assertEqual(published_record.read_bytes(), published_record_content)
+                    self.assertEqual({path.name for path in item.iterdir()}, expected_names)
                     self.assertFalse((item / "implementation_plan.md").is_symlink())
                     self.assertFalse(plan.exists())
                     plan.write_text("New run plan")

@@ -3400,6 +3400,8 @@ def context_trace_errors(trace: dict[str, object], *, details: list[dict] | None
         call_contents = instruction_contents.get(row.get("call_id"), {})
         ancestor_instruction_output = output and bool(call_contents.get("ancestor"))
         if output:
+            # The quoted Git exclusion in source output names no artifact being read.
+            candidate = re.sub(r"""(['"]):\(exclude\)\.thoughts/\*\*\1""", "[Git pathspec exclusion]", candidate)
             labeled = labeled_outputs.get(row.get("call_id"))
             if labeled and candidate == labeled[0]:
                 candidate = candidate.replace(labeled[1], '"[current packet archive reference]"', 1)

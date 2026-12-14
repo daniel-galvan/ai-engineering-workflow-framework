@@ -236,6 +236,21 @@ class ContextOperationAudit(unittest.TestCase):
         self.assertIn("forbidden_context_reference:archived_artifact",
                       runtime.context_trace_errors(trace, artifact_root=self.root))
 
+    def test_quoted_git_exclusion_in_source_output_preserves_archive_checks(self):
+        source = self.repository / "tool.py"
+        code = 'def fingerprint():\n    return git("diff", "--", ".", ":(exclude).thoughts/**")\n'
+        source.write_text(code)
+        trace = {"tool_trace": self.paired(
+            "text((await tools.exec_command(" + json.dumps({"cmd": f"sed -n '1,5p' {source}"}) + ")).output)", code)}
+        self.assertEqual(runtime.context_trace_errors(trace, artifact_root=self.root), [])
+        for unsafe in (code + "/tmp/.thoughts/OTHER/archive/secret.md",
+                       code.replace(":(exclude).thoughts/**", ".thoughts/**"),
+                       code.replace(":(exclude).thoughts/**", ":(exclude).thoughts/**/OTHER/archive/secret.md")):
+            with self.subTest(output=unsafe):
+                trace["tool_trace"][1]["output"] = unsafe
+                self.assertIn("forbidden_context_reference:archived_artifact",
+                              runtime.context_trace_errors(trace, artifact_root=self.root))
+
     def test_authorized_thread_output_does_not_execute_quoted_memory_commands(self):
         trace = self.dispatch_trace(["codex://threads/" + SOURCE])
         code = ('const [issue, thread] = await Promise.all(['

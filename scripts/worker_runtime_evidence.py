@@ -218,7 +218,9 @@ def worker_final_response(source: Path, dispatch_at: str, observed_at: str,
     command = re.sub(r"\A(?:(?:set -o pipefail|export PYTHONDONTWRITEBYTECODE=1)\n)+", "", item["command"][-1])
     match = re.fullmatch(r"cat\s*<<'([A-Za-z_][A-Za-z0-9_]*)'\s*\|\s*(.*?)\n(.*?)\n\1\s*", command, re.S)
     direct = re.fullmatch(r"([^\n]*?)\s*<<'([A-Za-z_][A-Za-z0-9_]*)'\s*\n(.*?)\n\2\s*", command, re.S)
-    generated = re.fullmatch(r"(\S+)\s+-\s*<<'([A-Za-z_][A-Za-z0-9_]*)'\s*\|\s*([^\n]+)\n(.*?)\n\2\s*", command, re.S)
+    generated = re.fullmatch(
+        r"(\S+)\s+-(?:[ \t]+[A-Za-z_][A-Za-z0-9_-]*)*\s*"
+        r"<<'([A-Za-z_][A-Za-z0-9_]*)'\s*\|\s*([^\n]+)\n(.*?)\n\2\s*", command, re.S)
     if not (match or direct or generated):
         raise ValueError("worker_final_response_submission_invalid:unsupported_preview_command")
     try:

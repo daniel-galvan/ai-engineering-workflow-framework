@@ -181,7 +181,15 @@ class WorkerResponseMaterialization(unittest.TestCase):
             generated_rows[2]['payload']['item']['command'][-1] = prelude + generated_shell
             generated_rows[2]['payload']['item']['aggregated_output'] = diagnostic + generated.stdout
             self.assertEqual(json.loads(submitted(generated_rows)), response)
+            with_arguments = generated_shell.replace("python3 - ", "python3 - render report-draft ", 1)
+            with_arguments = with_arguments.replace("import json\n", "import json, sys\nassert sys.argv[1:] == ['render', 'report-draft']\n")
+            checked_arguments = subprocess.run(["/bin/bash", "-lc", with_arguments], text=True, capture_output=True)
+            self.assertEqual(checked_arguments.returncode, 0, checked_arguments.stdout + checked_arguments.stderr)
+            generated_rows[2]['payload']['item']['command'][-1] = with_arguments
+            generated_rows[2]['payload']['item']['aggregated_output'] = checked_arguments.stdout
+            self.assertEqual(json.loads(submitted(generated_rows)), response)
             for unsafe in (generated_shell.replace("python3 - <<'PY'", "sh - <<'PY'"),
+                           generated_shell.replace("python3 - ", "python3 - $(cat /secret) ", 1),
                            'set -o pipefail\ncat /secret\n' + generated_shell,
                            'export PYTHONPATH=/untrusted\n' + generated_shell,
                            generated_shell + "\ncat /secret",
