@@ -63,7 +63,10 @@ class ValidationModules(unittest.TestCase):
                 for text in (original, compact):
                     policy.write_text(text)
                     self.assertTrue(provider_policy.validate_provider_policy())
-                policy.write_text(compact.replace("| Orchestrator | `gpt-6-luna`", "| Orchestrator | `wrong-model`"))
+                orchestrator = next(line for line in compact.splitlines() if line.startswith("| Orchestrator |"))
+                model = orchestrator.split("|")[2].strip()
+                self.assertNotEqual(model, "`wrong-model`")
+                policy.write_text(compact.replace(orchestrator, orchestrator.replace(model, "`wrong-model`", 1), 1))
                 with contextlib.redirect_stdout(io.StringIO()), self.assertRaises(SystemExit):
                     provider_policy.validate_provider_policy()
 

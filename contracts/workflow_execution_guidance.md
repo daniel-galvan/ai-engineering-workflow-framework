@@ -1,9 +1,9 @@
 ---
 title: Workflow Execution Guidance
-version: 0.5.38
+version: 0.5.39
 status: Pilot
 owner: Engineering
-last_updated: 2026-12-09
+last_updated: 2026-12-14
 depends_on:
   - ./workflow_execution.md
 ---

@@ -1,9 +1,9 @@
 ---
 title: TechOps Issue Remediation Run Prompt
-version: 0.5.38
+version: 0.5.39
 status: Pilot
 owner: Engineering
-last_updated: 2026-12-09
+last_updated: 2026-12-14
 depends_on:
   - ../contracts/workflow_execution.md
   - ../playbooks/techops_issue_remediation.md

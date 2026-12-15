@@ -165,10 +165,10 @@ def self_test() -> None:
         assert _supplied_asset_reference({
             "Source or path": "/tmp/assessment folder", "Authority": "User-supplied supporting evidence",
         })
-        assert any("IN-003 requires Asset source: true" in error for error in validate_asset_manifest(
+        assert "declared asset source input IN-003 is missing from asset_manifest sources" in validate_asset_manifest(
             manifest, work_item="EXAMPLE-1", expected_input_ids=unmarked_thread_inputs,
             expected_inputs=unmarked_thread_inputs, require_jira_source=True, require_passed=True,
-        ))
+        )
         assert validate_asset_manifest(
             thread, work_item="EXAMPLE-1", expected_input_ids=thread_inputs, expected_inputs=thread_inputs,
             require_jira_source=True, require_passed=True,

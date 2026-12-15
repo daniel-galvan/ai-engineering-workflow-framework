@@ -9,6 +9,7 @@ import re
 import subprocess
 import sys
 import tempfile
+from scripts.artifact_layout import archive_root, item_root
 from scripts.finalize_sentry_planning import (
     INTERFACE_FIELDS,
     ROOT,
@@ -199,9 +200,14 @@ def self_test() -> None:
                     .replace("fix-design=", "sentry_solution_architect="))]], capture_output=True, text=True)
         assert cli.returncode == 0, cli.stdout + cli.stderr
         plan_line = next(line for line in cli.stdout.splitlines() if line.startswith('- Implementation plan:'))
-        assert f'created at [implementation_plan.md]({artifact_root / "implementation_plan.md"});' in plan_line
-        assert any(path.read_bytes() == (artifact_root / 'implementation_plan.md').read_bytes()
-                   for path in (artifact_root / 'runs' / '_published_plans').glob('*/implementation_plan.md'))
+        plan_link = re.search(r'created at \[implementation_plan\.md\]\(([^)]+)\);', plan_line)
+        assert plan_link, plan_line
+        published_plan = Path(plan_link[1])
+        plan_bytes = (artifact_root / 'implementation_plan.md').read_bytes()
+        assert published_plan.is_relative_to(archive_root(artifact_root) / '_published_files')
+        assert published_plan.read_bytes() == plan_bytes
+        assert any(path.read_bytes() == plan_bytes
+                   for path in (archive_root(artifact_root) / '_published_plans').glob('*/implementation_plan.md'))
         verify_recovery_record(artifact_root / 'finalization_packet.json', artifact_root / 'work_record.md',
                                json.loads((artifact_root / 'finalization_packet.json').read_text()),
                                json.loads((artifact_root / 'runtime_closure.json').read_text()), ROOT)
@@ -358,7 +364,11 @@ def self_test() -> None:
             "--packet", str(awaiting_root / "finalization_packet.json"),
             "--publish-response", str(awaiting_root / "handoff_response.md")], capture_output=True, text=True)
         assert response.returncode == 0, response.stdout + response.stderr
-        assert response.stdout == (awaiting_root / "handoff_response.md").read_text()
+        heading, links, canonical = response.stdout.split("\n\n", 2)
+        assert heading == "Final deliverables"
+        delivered = [Path(path) for path in re.findall(r'\[[^\]]+\]\(([^)]+)\)', links)]
+        assert delivered and all(path.parent == item_root(awaiting_root) and path.is_file() for path in delivered)
+        assert canonical == (awaiting_root / "handoff_response.md").read_text()
         assert json.loads((awaiting_root / "handoff_delivery.json").read_text())["status"] == "verified"
         without_audits = dict(awaiting_packet, runtime_audits=[])
         (awaiting_root / "finalization_packet.json").write_text(json.dumps(without_audits))

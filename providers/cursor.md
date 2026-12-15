@@ -1,11 +1,11 @@
 ---
 
 title: Cursor Provider Adapter
-version: 0.5.38
+version: 0.5.39
 status: Pilot
 owner: Engineering
 provider: cursor
-last_updated: 2026-12-09
+last_updated: 2026-12-14
 ---
 
 # Cursor Provider Adapter

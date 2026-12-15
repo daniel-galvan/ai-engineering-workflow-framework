@@ -1,12 +1,12 @@
 ---
 
 title: Work-Record Maintenance
-version: 0.5.38
+version: 0.5.39
 status: Pilot
 category: Documentation
 provider_independent: true
 owner: Engineering
-last_updated: 2026-12-09
+last_updated: 2026-12-14
 ---
 
 # Work-Record Maintenance

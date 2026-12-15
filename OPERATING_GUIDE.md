@@ -1,9 +1,9 @@
 ---
 title: AI-assisted Software Engineering Workflow Framework Operating Guide
-version: 0.5.38
+version: 0.5.39
 status: Pilot
 owner: Engineering
-last_updated: 2026-12-09
+last_updated: 2026-12-14
 ---
 
 # AI-assisted Software Engineering Workflow Framework Operating Guide

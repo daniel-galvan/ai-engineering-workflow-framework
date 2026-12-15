@@ -1,9 +1,9 @@
 ---
 title: Technical Spike Example
-version: 0.5.38
+version: 0.5.39
 status: Pilot
 owner: Engineering
-last_updated: 2026-12-09
+last_updated: 2026-12-14
 depends_on:
   - ../playbooks/technical_spike.md
   - ../templates/technical_spike_run_prompt.md

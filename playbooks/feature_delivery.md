@@ -1,6 +1,6 @@
 ---
 title: Feature Delivery Playbook
-version: 0.5.38
+version: 0.5.39
 status: Pilot
 maturity: exercising
 supported_lifecycles: planning, remediation
@@ -9,9 +9,9 @@ exercise_status_standard_planning: exercised
 exercise_status_deep_planning: pending
 exercise_status_standard_remediation: exercised
 exercise_status_deep_remediation: pending
-validation_summary: standard planning stable-observed; fresh planning passed; earlier failure; recovery unverified
+validation_summary: standard planning and implementation stable-observed. Fresh planning and RECOVER handoff passed.
 owner: Engineering
-last_updated: 2026-12-09
+last_updated: 2026-12-14
 depends_on:
   - ../contracts/workflow_execution.md
   - ../contracts/claims.md
@@ -34,6 +34,9 @@ depends_on:
 > Turn a Jira feature or improvement within an active initiative into an
 > evidence-backed implementation plan, then deliver it through an approved
 > remediation lifecycle.
+
+The Standard profile has exercised fresh planning and same-chat `RECOVER` through local implementation, independent
+review, focused validation, and terminal handoff. Release verification and Deep-profile execution remain open.
 
 ## Use When
 

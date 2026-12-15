@@ -1,10 +1,10 @@
 ---
 title: Workflow Execution Contract
-version: 0.5.38
+version: 0.5.39
 status: Pilot
 provider_independent: true
 owner: Engineering
-last_updated: 2026-12-09
+last_updated: 2026-12-14
 ---
 
 # Workflow Execution Contract

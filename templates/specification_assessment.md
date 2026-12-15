@@ -1,9 +1,9 @@
 ---
 title: Feature Specification Assessment
-version: 0.5.38
+version: 0.5.39
 status: Pilot
 owner: Engineering
-last_updated: 2026-12-09
+last_updated: 2026-12-14
 depends_on:
   - ../playbooks/feature_delivery.md
   - ./work_record.md

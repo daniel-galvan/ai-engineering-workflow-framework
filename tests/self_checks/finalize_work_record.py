@@ -10,6 +10,7 @@ import re
 import subprocess
 import sys
 import tempfile
+from scripts.artifact_layout import archive_root
 from scripts.asset_manifest import ASSET_MANIFEST_FILENAME
 from scripts.finalize_work_record import (
     FINALIZATION_STATUS_FILENAME,
@@ -1448,7 +1449,9 @@ Runtime behavior remains unverified.
         context_binding = spike_manifest["bindings"]["current_state_investigator"]
         assert f"{context_binding['model']} / {context_binding['effort']}" in spike_rendered
         assert "| Role-policy baseline ID | corrupted |" not in spike_rendered
-        assert f"[spike_report.md]({spike_report.resolve()})" in spike_rendered
+        report_links = [Path(path) for path in re.findall(r'\[spike_report\.md\]\(([^)]+)\)', spike_rendered)]
+        assert any(path.is_relative_to(archive_root(spike_root) / '_published_files')
+                   and path.read_bytes() == spike_report.read_bytes() for path in report_links)
         incomplete_terminal = json.loads(spike_packet_path.read_text())
         incomplete_terminal["identity"].update({
             "State": "completed", "Workflow outcome": "completed", "Engineering outcome": "partially_solved",

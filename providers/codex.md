@@ -1,11 +1,11 @@
 ---
 
 title: Codex Provider Adapter
-version: 0.5.38
+version: 0.5.39
 status: Pilot
 owner: Engineering
 provider: codex
-last_updated: 2026-12-09
+last_updated: 2026-12-14
 ---
 
 # Codex Provider Adapter
