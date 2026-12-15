@@ -326,6 +326,13 @@ to report-bearing comments; collect those under the TechOps playbook's evidence 
    or `AUTH_REQUIRED` when the attempted route requires sign-in. For other failures, notify the user promptly and
    preserve the missing evidence and its impact in the run. Apply the same check to links found later in evidence the
    playbook already selects. The Coordinator resolves access or records the limitation before dependent analysis.
+   For Sentry, also apply the [Loki preflight](../../integrations/sentry.md#conditional-correlated-loki-preflight)
+   after any required Sentry source-access gate and before preparation when the event and known configuration identify
+   correlation or trace ID, timestamp, service, data source, and selective query. Use Grafana MCP first and the existing
+   Chrome session only if needed under [Browser Access](#browser-access). Follow the preflight's bounds and pass its
+   result or skip reason to Evidence Topology when activated. Register it in a fresh input manifest; for continuation
+   or recovery reusing a frozen manifest, leave that manifest unchanged and record the observation in current evidence.
+   Do not block on optional log access.
 5e. For an explicit continuation or remediation reentry, after the applicable source-access gate and before repository
    discovery, artifact-tree searches, manifest creation, or provider status calls, run the helper with
    `--status-projection --continuation` and execute its complete projection as described below. Use exact

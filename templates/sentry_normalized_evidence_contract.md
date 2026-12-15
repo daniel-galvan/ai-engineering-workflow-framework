@@ -27,6 +27,30 @@ Use these sections:
    smallest check that could change the disposition.
 8. `# Contract Delta` — the exact table below.
 
+When the selected event has a correlation ID or trace ID, search authorized Grafana Loki logs for the relevant known
+services in a short window around the event before asking an owner for more evidence. Extend the window only as needed
+to check the subsequent outcome. Reuse the assigned preflight observation without repeating a complete query or an
+unchanged failed route. If the preflight was skipped, check logs once the scope is known. Further bounded queries may
+fill incomplete coverage or use restored access. Use a configured Grafana connector first; at most one targeted
+Grafana discovery call is allowed for the whole run, including preflight. If the connector cannot read the needed logs,
+try an authorized browser route when it can answer the same question, following the provider's browser-access policy.
+Do not broaden the search, invent identifiers, or exceed the existing Sentry query limits. If no identifier, relevant
+service, or authorized log route is available, record any material limitation.
+
+In the existing sections, preserve the following with safe identifiers and evidence references:
+
+1. The request sequence: what failed first, what retried, and what happened afterward. Record the services, time
+   window, identifier, source, result, and limits of each search, including empty, failed, or inaccessible searches.
+   An empty result does not prove the request or event did not occur.
+2. Related errors identified by Sentry or the logs in the same request or trace: compare available timestamps, resource
+   IDs, and call paths, including their order relative to retries or follow-on failures. Keep causal links as hypotheses
+   until supported; a shared trace alone does not establish causation.
+3. The parent operation's observed outcome after a dependency failure: failed, retried, continued, reported success, or
+   unknown. Keep queued, delivered, and archived distinct, and do not infer a later state from an earlier one.
+
+If the logs leave a material question unresolved, preserve the uncertainty and the smallest evidence needed from the
+appropriate owner, after other available checks. Do not perform a broad search when no correlation or trace ID exists.
+
 ```markdown
 | Boundary | Representation | Field identity / coordinate space | Evidence refs |
 | --- | --- | --- | --- |

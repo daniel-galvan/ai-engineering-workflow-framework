@@ -81,12 +81,14 @@ identity, retain `supplied_occurrence`, do not perform organization/project/issu
 work-item key is not treated as one)`; organization identity was unavailable for direct lookup. Never send an issue
 with a missing organization parameter. Before worker activation, Coordinator Sentry reads are limited to the
 source-access gate. Pass its successful observations and selected route to Evidence Topology rather than repeating
-those reads.
+those reads. Apply the conditional correlated Loki preflight from the launcher before preparation when its inputs
+are already known. Register and pass the observation or skip reason to Evidence Topology; do not block on optional
+log access or repeat a completed search.
 Request only the latest issue event first (`limit: 1` when supported). Repeat its work only for
 a named discrepancy that is recorded and returned to that worker.
 
-For Standard initialization, do only these actions before that activation:
-capture turn start; verify framework and repository identity/status; register
+For Standard initialization, apply the source-access and applicable Grafana checks, then do only these actions before
+that activation: capture turn start; verify framework and repository identity/status; register
 authoritative inputs; resolve the durable-artifact root; create the minimal
 work-record skeleton; resolve the evidence-worker configuration; and activate
 it. Candidate-source searches, history searches, tests, Sentry queries, and

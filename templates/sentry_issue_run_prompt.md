@@ -157,13 +157,17 @@ If the session runs in a managed worktree, use that worktree for source operatio
   lookup requires a stable issue identifier and organization slug (or a URL carrying both). When only a work-item
   key is present, record `supplied_occurrence` and do not call the issue endpoint with a missing organization.
   If required access later fails, stop analysis and downstream activation and close active workers.
-  Request the latest event first (`limit: 1` when supported). For Standard, allow one tool-discovery call.
+  Request the latest event first (`limit: 1` when supported). For Standard, allow one Sentry tool-discovery call.
   Allow at most three Sentry data queries, 30 seconds per query, and 90 seconds total. Never enumerate projects or fan
   out across organizations and
   datasets. When only a supplied occurrence exists, use it without broad Sentry discovery.
+- Apply the [Loki preflight](../integrations/sentry.md#conditional-correlated-loki-preflight)
+  before preparation when its event and service scope are already known. Pass its observation or skip reason to the
+  evidence worker; do not block on optional log access.
 - Before that worker starts, Standard initialization is limited to turn-start capture, framework/repository/path
-  verification, authoritative-input registration, the minimal work-record skeleton, and worker configuration/activation.
-  Do not search candidate source, history, or tests during initialization; Sentry reads are limited to the access gate.
+  verification, applicable source-access checks, authoritative-input registration, the minimal work-record skeleton,
+  and worker configuration/activation. Do not search candidate source, history, or tests during initialization;
+  Sentry reads are limited to the access gate.
 - Before worker activation, record the concurrent-run decision. Read-only planning may share a clean revision. When
   another run is active, remediation or any writer requires a separate managed worktree and artifact root. Stop with
   `run_already_active` for the same work item unless this is an explicit continuation or recovery run.

@@ -14,9 +14,9 @@ Sentry supplies production failure evidence to the Sentry Issue Remediation Play
 
 ## Acquisition Ownership
 
-Before Evidence Topology activation, the Coordinator performs only the required source-access gate below. After that
-probe, Evidence Topology owns raw Sentry evidence acquisition and initial repository topology. The Coordinator MUST
-NOT perform diagnosis or duplicate the worker's Sentry queries; pass the verified gate observations to the worker.
+Before Evidence Topology activation, the Coordinator performs the required Sentry source-access gate and applicable
+Grafana access checks. Evidence Topology owns subsequent raw Sentry acquisition and initial repository topology. The
+Coordinator MUST NOT perform diagnosis or duplicate the worker's Sentry queries; pass the observations to the worker.
 
 ## Source-Access Gate
 
@@ -41,6 +41,33 @@ If required live access becomes unavailable after activation, stop further analy
 report the access blocker, and close already-started workers. Preserve observations already collected; do not continue
 Fix Design or source changes while waiting for access. Successful gate observations and the selected route are passed
 to Evidence Topology for reuse rather than fetched again.
+
+## Conditional Correlated Loki Preflight
+
+After any required Sentry source-access gate and before preparation or worker activation, check correlated logs when
+the latest event or an already-read supplied occurrence provides a correlation ID or trace ID and timestamp, and the
+relevant service, Loki data source, and selective service query can be determined unambiguously from current evidence
+or an existing configuration. Do not search other services, guess the data source or labels, or invent an identifier.
+If the scope is not known, record that the check was skipped; Evidence Topology checks later when it has enough context.
+
+Use the configured Grafana connector first. Allow at most one targeted Grafana tool-discovery call for the whole run
+and one short-window, bounded-result Loki query in this preflight. Include the event's correlation or trace ID in the
+query and stop it after 30 seconds. If the connector cannot read the needed logs, try an authorized browser route when
+it can answer the same question, following the
+provider's browser-access policy. Do not repeat an unchanged failed route. Linked Grafana evidence still follows its
+[shared access check](README.md#linked-grafana-evidence).
+
+Record the service, source, safe identifier, time window, query coverage, access result, and any limit or failure. A
+successful empty result proves the query was accepted for that scope, not that the request did not occur. A truncated
+result does not establish a complete sequence. Report an access failure promptly and continue with the limitation
+unless the missing logs are independently established as indispensable to the current safe decision; in that case,
+use the existing unavailable-evidence handling. Do not make optional log access a blanket Sentry prerequisite.
+
+For a fresh run, register the preflight observation or skip reason in the input manifest before preparation. When
+continuation or recovery reuses a frozen manifest, leave it unchanged and record the current observation in current-run
+evidence instead. Pass the observation and safe values to Evidence Topology when it is activated. The worker reuses the
+result without repeating the same complete query or an unchanged failed route. It may run further bounded queries when
+coverage is incomplete or access has changed, and checks logs later if the preflight was skipped.
 
 ## Read operations
 

@@ -383,9 +383,10 @@ The active Orchestrator runs first. It may be the current main session or a prov
 worker-delegation capability. A provider coordinator child must not be used when the runtime does not support nested
 delegation; in that case, the current main session owns the worker fan-out directly.
 
-For Standard Sentry planning, initialization is limited to capturing turn start, verifying framework and repository
-identity/status, registering authoritative inputs, resolving the durable-artifact root, creating the minimal work-record
-skeleton, resolving the evidence worker configuration, and activating that worker. Candidate-source searches, history
+For Standard Sentry planning, initialization is limited to the applicable source-access checks, capturing turn start,
+verifying framework and repository identity/status, registering authoritative inputs, resolving the durable-artifact
+root, creating the minimal work-record skeleton, resolving the evidence worker configuration, and activating that
+worker. Candidate-source searches, history
 searches, tests, Sentry queries, and technical diagnosis before activation are control failures.
 The launcher and prepared worker contracts are the compact Standard runtime surface; do not hydrate the complete
 playbook, generic work-record template, workflow execution contract, or claims contract before preparation.
@@ -448,7 +449,9 @@ worker activation. Do not allow a live issue lookup to erase those inputs.
 
 After the Coordinator source-access gate, the `evidence-topology` worker exclusively owns raw Sentry queries and
 initial repository topology for the run. The Orchestrator passes the gate observations and selected route to the worker;
-it does not duplicate evidence acquisition or repository exploration before that worker activates.
+it does not duplicate the worker's acquisition or explore the repository before that worker activates. Apply the
+[conditional correlated Loki preflight](../integrations/sentry.md#conditional-correlated-loki-preflight) before
+preparation when its inputs are already known, and pass its observation or skip reason to the evidence worker.
 When explicit Sentry identity is available,
 use MCP to inspect the issue and request only the latest event first (`limit: 1` when supported); otherwise use the
 supplied occurrence without Sentry discovery.
@@ -461,10 +464,10 @@ and record `Sentry issue: not supplied` plus `Sentry identity: unresolved (no st
 supplied; a work-item key is not treated as one)`. Never call the issue endpoint with a missing organization
 parameter. When required live resolution fails, stop with `required_source_unavailable` and close active workers.
 Do not retain `supplied_occurrence` as a fallback unless the user explicitly selects an offline investigation.
-Standard planning permits
-one tool discovery call and at most three Sentry data queries total: direct issue resolution, latest event, and one
-justified discriminating follow-up. Stop each query after 30 seconds and stop Sentry investigation after 90 seconds
-total. Return a bounded partial result only for optional follow-up limits; required live-access failure is blocked.
+Standard planning permits one Sentry tool discovery call and at most three Sentry data queries total: direct issue
+resolution, latest event, and one justified discriminating follow-up. Stop each query after 30 seconds and stop Sentry
+investigation after 90 seconds total. Return a bounded partial result only for optional follow-up limits; required
+live-access failure is blocked.
 A timeout does not authorize broader searches.
 Bound initial source mapping to the reporting repository's stack or culprit entry, outbound endpoint, and direct return
 boundary required by fix design. Do not inspect an additional repository's internal compatibility or deployment path in
@@ -476,6 +479,29 @@ Capture:
 - affected users and frequency, when available;
 - tags, breadcrumbs, request context, and related event context when needed; and
 - uncertainty, missing data, and possible PII.
+
+When the selected event contains a correlation ID or trace ID, use that identifier, the event timestamp, and the
+relevant known services to search authorized Grafana Loki logs before asking an owner for more evidence. Keep the
+window short and centered on the event; extend it only as needed to check the subsequent outcome. Reuse the
+preflight observation, or check logs once the relevant scope is known if the preflight was skipped. Use a configured
+Grafana connector first; the preflight's discovery limit applies to the whole run. If the connector cannot read the
+needed logs, try an authorized browser route when it can answer the same question, following the provider's
+browser-access policy. Record any unavailable service or log route. Do not broaden the search or invent an identifier.
+The existing Sentry query and time limits still apply.
+
+1. Reconstruct the request from the available logs: what failed first, what retried, and what happened afterward.
+   Record the services, time window, safe identifier, source, and result or access limitation, including failed or
+   empty searches and their limits. An empty search does not prove the request or event did not occur.
+2. If Sentry or the logs identify another error in the same request or trace, compare available timestamps, resource
+   IDs, and call paths. Determine whether it preceded a retry or follow-on failure where the evidence allows. Treat
+   a causal link as a hypothesis until supported; a shared trace alone does not establish causation.
+3. After a dependency failure, follow the correlated logs within the bounded window far enough to check whether the
+   parent operation failed, retried, continued, or reported success. Keep queued, delivered, and archived distinct; do
+   not infer a later outcome from an earlier state. Record an unknown outcome when the evidence stops short.
+
+If these checks cannot resolve a material question, preserve the uncertainty and ask the appropriate owner for the
+smallest needed evidence after the other available checks. Skip the log search when no correlation or trace ID is
+available; record any resulting material uncertainty.
 
 Use an older representative event only when the latest event is insufficient, inconsistent, or the symptom may vary by
 occurrence. Do not inspect every event in a high-volume issue by default. Record the selected event IDs and the reason
