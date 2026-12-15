@@ -160,7 +160,7 @@ def result_artifact_errors(trace: dict, bindings: dict, root: Path, role: str,
                                          turn_id=trace["status_observation"].get("Latest turn ID"),
                                          packet_path=root / "finalization_packet.json", agent=role,
                                          validation_packet=validation_packet,
-                                         builder=Path(contract["response_builder"]) if contract.get("response_builder") else None)
+                                         builder=worker_response_builder(trace, contract))
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
         if str(error).startswith("worker_final_response"):
             return [str(error) + ":" + role]
@@ -997,6 +997,17 @@ def _verified_dispatch_content(trace: dict) -> str | None:
         return content if expected == content else None
     except (OSError, ValueError, TypeError, KeyError, IndexError, AttributeError):
         return None
+
+
+def worker_response_builder(trace: dict, contract: dict) -> Path | None:
+    """Identify the preview command from the authenticated dispatch, even after a package refresh."""
+    content = _verified_dispatch_content(trace)
+    if content:
+        prepared = json.loads(content.split("\n", 2)[1]).get("worker_contract") or {}
+        if builder := prepared.get("response_builder"):
+            return Path(builder)
+    builder = contract.get("response_builder")
+    return Path(builder) if builder else None
 
 
 def background_memory_paths(command: str, *, standalone: bool = False) -> set[str]:

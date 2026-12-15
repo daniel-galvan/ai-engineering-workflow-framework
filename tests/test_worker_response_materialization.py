@@ -460,9 +460,28 @@ class WorkerResponseMaterialization(unittest.TestCase):
             self.assertIn("forbidden_context_reference:session_log",
                           runtime_checks.context_trace_errors(mismatched))
 
+            # A continuation refreshes the bundle and builder but retains the original dispatch receipt.
+            bindings_path = root / "role_bindings.json"
+            bindings = json.loads(bindings_path.read_text())
+            bundle_reference = bindings["activation_packet_bundle"]
+            bundle_path = Path(bundle_reference["path"])
+            bundle = json.loads(bundle_path.read_text())
+            updated_builder = str(repository / "updated_package" / "scripts" / "prepare_worker_response.py")
+            bindings["worker_contracts"][role]["response_builder"] = updated_builder
+            bundle["packets"][role]["worker_contract"]["response_builder"] = updated_builder
+            bundle_path.write_text(json.dumps(bundle))
+            bundle_reference["sha256"] = hashlib.sha256(bundle_path.read_bytes()).hexdigest()
+            bindings_path.write_text(json.dumps(bindings))
+            continued = export_worker_trace(ledger, child, role, run_id=run["run_id"], artifact_root=root)
+            self.assertEqual(continued["audit"]["status"], "passed", continued["audit"]["errors"])
+            self.assertEqual(continued["result_artifact"], trace["result_artifact"])
+            unverified = {**continued, "spawn": {**continued["spawn"], "dispatch_file_sha256": "0" * 64}}
+            self.assertEqual(runtime_checks.worker_response_builder(unverified, bindings["worker_contracts"][role]),
+                             Path(updated_builder))
+
             Path(run["runtime_evidence"]["ledger"]).write_text(json.dumps(ledger))
             trace_path = root / "trace.json"
-            trace_path.write_text(json.dumps(trace))
+            trace_path.write_text(json.dumps(continued))
             packet_path = Path(run["finalization_packet"])
             merge_result(packet_path, role, trace=trace_path)
             self.assertEqual(output_path.read_text(), narrative)

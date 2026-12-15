@@ -361,9 +361,13 @@ def _misassigned_rejection(root: Path, role: str, receipt: dict, current: dict, 
 def export_worker_trace(ledger: dict, source: Path, agent: str, observation: dict | None = None, *, run_id: str | None = None, artifact_root: Path | None = None) -> dict:
     """Export tool activity only, using the exact parent mapping and fresh status receipt."""
     try:
-        from runtime_checks import terminal_observation_errors, trace_errors, observed_dispatch_binding
+        from runtime_checks import (
+            terminal_observation_errors, trace_errors, observed_dispatch_binding, worker_response_builder,
+        )
     except ModuleNotFoundError:
-        from scripts.runtime_checks import terminal_observation_errors, trace_errors, observed_dispatch_binding
+        from scripts.runtime_checks import (
+            terminal_observation_errors, trace_errors, observed_dispatch_binding, worker_response_builder,
+        )
     if observation is None:
         with source.open() as stream:
             thread = json.loads(next(stream))["payload"]["id"]
@@ -459,7 +463,7 @@ def export_worker_trace(ledger: dict, source: Path, agent: str, observation: dic
                                                  turn_id=observation.get("Latest turn ID"),
                                                  packet_path=artifact_root / "finalization_packet.json",
                                                  agent=worker_binding(bindings, agent),
-                                                 builder=Path(contract["response_builder"]) if contract.get("response_builder") else None)
+                                                 builder=worker_response_builder(result, contract))
                 result["result_artifact"] = _materialize_worker_response(
                     artifact_root, worker_binding(bindings, agent), dispatch["Last dispatch at"], response, contract, source)
             except (OSError, ValueError, KeyError, TypeError) as error:
