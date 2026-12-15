@@ -1539,6 +1539,28 @@ class ContextOperationAudit(unittest.TestCase):
         changed["tool_trace"][-2]["input"] = changed["tool_trace"][-2]["input"].replace("import json;", "import json; open('/tmp/secret').read();")
         self.assertIn("forbidden_context_reference:archived_artifact", runtime.trace_errors(changed))
 
+    def test_current_packet_comprehension_preserves_only_verified_reentry_metadata(self):
+        trace = self.instruction_read_trace()
+        packet_path = self.root / "finalization_packet.json"
+        packet = json.loads(packet_path.read_text())
+        archive = str(self.root.parent / "archive" / "prior")
+        packet["reentry"] = {"Prior run ID": "prior", "Prior artifacts": archive}
+        packet_path.write_text(json.dumps(packet))
+        program = (f"import json; packet=json.load(open({str(packet_path)!r})); "
+                   'print(json.dumps({k:v for k,v in packet.items() if k not in ["evidence"]}, indent=2))')
+        command = "python3 -c " + shlex.quote(program)
+        projection = {k: v for k, v in packet.items() if k != "evidence"}
+        call = "text((await tools.exec_command(" + json.dumps({"cmd": command}) + ")).output);"
+        trace["tool_trace"].extend(self.paired(call, [{"type": "text", "text": json.dumps(projection)}]))
+        self.assertEqual(runtime.trace_errors(trace), [])
+        for changed_projection in ({**projection, "unexpected": archive + "/secret.md"},
+                                   {**projection, "reentry": {**packet["reentry"], "Prior artifacts": archive + "/other"}}):
+            changed = json.loads(json.dumps(trace))
+            changed["tool_trace"][-1]["output"][0]["text"] = json.dumps(changed_projection)
+            self.assertIn("forbidden_context_reference:archived_artifact", runtime.trace_errors(changed))
+        trace["tool_trace"][-2]["input"] += ' await tools.exec_command({"cmd":"cat ' + archive + '/secret.md"});'
+        self.assertIn("forbidden_context_reference:archived_artifact", runtime.trace_errors(trace))
+
     def test_mixed_read_output_preserves_only_verified_current_packet_metadata(self):
         packet_path = self.root / "finalization_packet.json"
         packet = json.loads(packet_path.read_text())

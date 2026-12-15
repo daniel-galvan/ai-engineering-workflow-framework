@@ -1765,9 +1765,11 @@ def _python_read_targets(source: str, *, pretty: bool = False, argv: tuple[str, 
                              ast.Delete, ast.Try, ast.AsyncFor, ast.AsyncFunctionDef))
                 or pretty and isinstance(node, ast.Attribute) and id(node) not in called_attributes):
             return []
-        if isinstance(node, (ast.For, ast.comprehension)) and (
-                not isinstance(node.target, ast.Name) or node.target.id in protected):
-            return []
+        if isinstance(node, (ast.For, ast.comprehension)):
+            targets_to_check = (node.target.elts if pretty and isinstance(node, ast.comprehension)
+                                and isinstance(node.target, ast.Tuple) else [node.target])
+            if any(not isinstance(target, ast.Name) or target.id in protected for target in targets_to_check):
+                return []
         if isinstance(node, ast.Import) and any(item.name not in ({"json", "pprint"} if pretty else {"json", "sys", "hashlib", "re"})
                                                 or item.asname for item in node.names):
             return []
@@ -2340,7 +2342,8 @@ def _read_output_prefixes(trace: dict, assigned: list[str], root: Path | None,
             if len(operations) == len(paths) == 1 and paths[0].name in {
                     "role_bindings.json", "runtime_dispatches.json", "finalization_packet.json"}:
                 metadata_cats[row["call_id"]] = content
-    strict_projections = set(packet_projections) | set(_labeled_packet_outputs(trace, root)) | set(_pretty_packet_reads(trace, root))
+    pretty_packet_reads = _pretty_packet_reads(trace, root)
+    strict_projections = set(packet_projections) | set(_labeled_packet_outputs(trace, root)) | set(pretty_packet_reads)
     for index, row in enumerate(trace.get("tool_trace", [])):
         if not isinstance(row, dict):
             continue
@@ -2425,10 +2428,13 @@ def _read_output_prefixes(trace: dict, assigned: list[str], root: Path | None,
                     result = _tool_output_json(item["text"])
                 except (ValueError, TypeError):
                     continue
+                prefix = ("tool_trace", str(index), "output", str(item_index), "text")
+                reentry = pretty_packet_reads.get(row.get("call_id"))
+                if reentry is not None and isinstance(result, dict) and result.get("reentry") == reentry:
+                    outputs.add(prefix + ("reentry", "Prior artifacts"))
                 for fields, metadata in packet_projections.get(row.get("call_id"), []):
                     if not isinstance(result, dict) or set(result) != fields:
                         continue
-                    prefix = ("tool_trace", str(index), "output", str(item_index), "text")
                     if isinstance(metadata.get("reentry"), dict) and result.get("reentry") == metadata["reentry"]:
                         outputs.add(prefix + ("reentry", "Prior artifacts"))
                     audits = result.get("runtime_audits", [])
