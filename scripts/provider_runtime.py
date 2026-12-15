@@ -910,12 +910,18 @@ def _redact_current_runtime_collection(command: str, source: Path, thread: str, 
                 or (Path(args[1]).resolve() not in allowed_collectors
                     and not _same_cached_package_script(Path(args[1]), script_dir, "worker_runtime_evidence.py"))):
             return command
-        values, index = {}, 2
+        values, identity_arguments, index = {}, [], 2
         allowed = {"--provider-session", "--parent-thread-id", "--started-at", "--ledger",
                    "--worker-session", "--worker-thread-id", "--observation", "--agent", "--trace",
                    "--closure", "--pending-closure", "--blocked-closure", "--blocker"}
         while index < len(args):
             option = args[index]
+            if option == "--identity-session":
+                if index + 1 == len(args):
+                    return command
+                identity_arguments.append(index + 1)
+                index += 2
+                continue
             if option not in allowed:
                 # CLI mistakes remain visible; only verified session argument slots are redacted below.
                 index += 1
@@ -925,10 +931,14 @@ def _redact_current_runtime_collection(command: str, source: Path, thread: str, 
             values[option] = args[index + 1]
             index += 2
         required = {"--provider-session", "--parent-thread-id", "--started-at", "--ledger"}
+        identity_paths = {Path(args[position]).resolve() for position in identity_arguments}
+        bound_fragments = {Path(value).resolve() for value in runtime_evidence.get("identity_sessions", [])}
         run_root = artifact_root.resolve()
         ledger = run_root / "runtime_dispatches.json"
         if (not required.issubset(values)
                 or Path(values["--provider-session"]).resolve() != source.resolve()
+                or (identity_arguments and (values["--parent-thread-id"] != thread
+                    or not identity_paths <= bound_fragments))
                 or (timestamp(values["--started-at"]) != timestamp(runtime_evidence["run_started_at"])
                     and (prior_started_at is None or timestamp(values["--started-at"]) != prior_started_at))
                 or Path(runtime_evidence["ledger"]).resolve() != ledger
@@ -982,6 +992,8 @@ def _redact_current_runtime_collection(command: str, source: Path, thread: str, 
                         or worker_ids[0].casefold() != worker_id.casefold()):
                     return command
         args[args.index("--provider-session") + 1] = "<current-parent-session>"
+        for position in identity_arguments:
+            args[position] = "<bound-parent-fragment>"
         if "--worker-session" in values:
             args[args.index("--worker-session") + 1] = "<current-run-worker-session>"
         return shlex.join(args)

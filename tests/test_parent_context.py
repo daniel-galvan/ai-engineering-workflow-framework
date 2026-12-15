@@ -865,6 +865,31 @@ class ParentContext(unittest.TestCase):
                           self.audit(artifact_root=artifact_root, related_run_thread_ids=(),
                                      runtime_evidence=runtime)["errors"])
 
+    def test_collector_audits_only_bound_parent_identity_fragments(self):
+        sessions = self.root / ".codex" / "sessions"
+        sessions.mkdir(parents=True)
+        self.source = sessions / "current.jsonl"
+        earlier = [sessions / name for name in ("earlier.jsonl", "first.jsonl")]
+        for path in earlier:
+            path.write_text(json.dumps(self.rows[0]) + "\n")
+        artifacts = self.root / ".thoughts" / "ITEM-1" / "run"
+        artifacts.mkdir(parents=True)
+        runtime = {"collector": str(Path(__file__).resolve().parents[1] / "scripts/worker_runtime_evidence.py"),
+                   "ledger": str(artifacts / "runtime_dispatches.json"), "run_started_at": self.rows[0]["timestamp"],
+                   "identity_sessions": list(map(str, earlier))}
+        args = ["python3", runtime["collector"], "--provider-session", str(self.source),
+                "--parent-thread-id", PARENT, "--started-at", runtime["run_started_at"], "--ledger", runtime["ledger"],
+                "--identity-session", str(earlier[0]), "--identity-session", str(earlier[1])]
+        self.rows.append(self.call("exec_command", cmd=shlex.join(args)))
+        self.assertEqual(self.audit(artifact_root=artifacts, runtime_evidence=runtime)["errors"], [])
+        for command in (shlex.join(args[:-1] + [str(sessions / "unbound.jsonl")]),
+                        shlex.join(args).replace(PARENT, CHILD),
+                        shlex.join(args) + " && cat " + shlex.quote(str(earlier[0]))):
+            with self.subTest(command=command):
+                self.rows[-1] = self.call("exec_command", cmd=command)
+                self.assertIn("forbidden_context_reference:session_log",
+                              self.audit(artifact_root=artifacts, runtime_evidence=runtime)["errors"])
+
     def test_missing_collector_does_not_turn_current_session_into_history_access(self):
         artifact_root = self.root / ".thoughts" / "ITEM-1"
         artifact_root.mkdir(parents=True)
