@@ -16,6 +16,7 @@ from unittest.mock import patch
 from scripts import prepare_run as preparation
 from scripts import finalize_work_record as finalizer
 from scripts import validate_worker_runtime as runtime
+from scripts.asset_manifest import asset_gate_errors
 from scripts.run_input_manifest import load_manifest
 from scripts.review_evidence import delivery_evidence_fixture, PLAN_FIXTURE
 from tests.worker_response_support import stage_worker_response
@@ -128,6 +129,63 @@ class FeatureDeliveryContinuation(unittest.TestCase):
             packet["identity"]["Run input manifest hash"] = digest
             packet["inputs"][0]["Authority"] = "Changed without an input observation"
             self.assertTrue(finalizer._feature_expected_inputs(packet, manifest_path.parent)[1])
+
+    def test_reentry_rebinds_carried_asset_inputs_without_rewriting_history(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            work_item = "ITEM-219"
+            jira_url = f"https://example.atlassian.net/browse/{work_item}"
+            jira_input = {"Input ID": "IN-001", "Input or artifact": f"Jira {work_item}",
+                          "Source or path": jira_url, "Authority": "User", "Status": "Registered",
+                          "Classification": "work item"}
+            planning = preparation.prepare_run(root, work_item, "feature_delivery", None, False,
+                                               input_data={"inputs": [jira_input]})
+            packet_path = Path(planning["finalization_packet"])
+            artifact_root = packet_path.parent
+            packet = json.loads(packet_path.read_text())
+            packet["identity"].update({"State": "ready_for_implementation", "Workflow outcome": "completed"})
+            packet_path.write_text(json.dumps(packet))
+            (artifact_root / "implementation_plan.md").write_text(PLAN_FIXTURE)
+            (artifact_root / "runtime_closure.json").write_text(json.dumps({"runtime_closure": [{
+                "Run or stage": "planning", "Receipt owner": "Coordinator",
+                "Completed worker handles": "/root/handoff", "Runtime status": "Released",
+                "Remaining active handles": "None", "Closure evidence or blocker": "Provider confirmed release",
+            }]}))
+            asset_path = artifact_root / "asset_manifest.json"
+            asset = {"schema_version": 1, "status": "passed", "work_item": work_item, "assets": [],
+                     "sources": [{"source_id": "SRC-JIRA", "input_id": "IN-001", "kind": "jira_issue_attachments",
+                                  "locator": jira_url, "requiredness": "required", "discovery_status": "empty",
+                                  "discovery_method": "Jira attachment list", "limitation": "No attachments or links",
+                                  "remote_link_inventory": {"status": "empty", "method": "Jira remote link list",
+                                                            "locators": []},
+                                  "asset_ids": [], "evidence_refs": ["E-JIRA-001"]}],
+                     "gate": {"inventory_complete": True, "all_assets_accounted_for": True,
+                              "all_available_assets_reviewed": True, "all_material_assets_linked": True,
+                              "reviewed_before_plan": True, "unresolved_asset_ids": [], "blocking_source_ids": []}}
+            asset_path.write_text(json.dumps(asset))
+            original = asset_path.read_bytes()
+            inputs_path = artifact_root / "run_inputs.json"
+            self.assertEqual(asset_gate_errors(asset_path, inputs_path, work_item), [])
+            new_inputs = [{"Input ID": "IN-001", "Input or artifact": "Approve implementation",
+                           "Source or path": "Current request", "Authority": "User", "Status": "Approved"},
+                          {**jira_input, "Input ID": "IN-002"}]
+            with patch.object(preparation, "_verify_ready_planning"):
+                with self.assertRaisesRegex(ValueError, "asset_manifest_input_binding_ambiguous:SRC-JIRA"):
+                    preparation.prepare_run(root, work_item, "feature_delivery", None, True, remediation_reentry=True,
+                        input_data={"inputs": [*new_inputs, {**jira_input, "Input ID": "IN-003"}]},
+                        approval_reference="User approved plan")
+                self.assertEqual(asset_path.read_bytes(), original)
+                reentry = preparation.prepare_run(root, work_item, "feature_delivery", None, True,
+                    remediation_reentry=True, input_data={"inputs": new_inputs}, approval_reference="User approved plan")
+            rebound = json.loads(asset_path.read_text())
+            self.assertEqual(asset_gate_errors(asset_path, inputs_path, work_item), [])
+            self.assertEqual(rebound["sources"][0].pop("input_id"), "IN-002")
+            asset["sources"][0].pop("input_id")
+            self.assertEqual(rebound, asset)
+            archived = Path(reentry["archived_prior_run"])
+            files = json.loads((archived / "archive_manifest.json").read_text())["files"]
+            archived_asset, = [row for row in files if row["path"] == "asset_manifest.json"]
+            self.assertEqual((archived / archived_asset["snapshot"]).read_bytes(), original)
 
     def test_reentry_requires_approval_preserves_history_and_resets_delivery_state(self):
         with tempfile.TemporaryDirectory() as directory:

@@ -3551,6 +3551,7 @@ def prepare_run(
     if continuation and not (artifact_root / "work_record.md").is_file():
         raise ValueError("continuation_record_unavailable")
     input_bytes: dict[str, bytes] = {}
+    rebound_assets = None
     if validated_supplied:
         preview = _snapshot_input_files(artifact_root, validated_supplied, persist=False, input_bytes=input_bytes)
         if continuation and not prior:
@@ -3561,6 +3562,16 @@ def prepare_run(
             _with_run_goal(preview, workflow_objective, requested_outcome,
                            "Selected playbook defaults" if goal_defaults_used else "Current user request",
                            str(PLAYBOOK_DEFAULT_GOALS[playbook]["authority"]) if goal_defaults_used else "Explicit user outcome")
+            asset_path = artifact_root / ASSET_MANIFEST_TEMPLATE.name
+            if prior and remediation_reentry and asset_path.is_file() and not asset_path.is_symlink():
+                try:
+                    from asset_manifest import rebind_asset_inputs
+                except ModuleNotFoundError:
+                    from scripts.asset_manifest import rebind_asset_inputs
+                saved_assets = json.loads(asset_path.read_text())
+                current_assets = rebind_asset_inputs(saved_assets, preview["inputs"])
+                if current_assets != saved_assets:
+                    rebound_assets = current_assets
     continued_candidate = _continued_candidate(artifact_root, previous_run_bindings) if continuation and not prior else None
     artifact_root.mkdir(parents=True, exist_ok=True)
     archived = None if continuation else _archive_existing_run(
@@ -3627,6 +3638,12 @@ def prepare_run(
         )
     if workflow_objective or playbook == "technical_spike":
         run_inputs = write_manifest(run_inputs_path, run_inputs)
+    if rebound_assets is not None:
+        try:
+            from merge_techops_result import _write_text
+        except ModuleNotFoundError:
+            from scripts.merge_techops_result import _write_text
+        _write_text(asset_path, json.dumps(rebound_assets, indent=2) + "\n")
     manifest["run_input_manifest"] = packet_metadata(run_inputs_path, run_inputs)
     manifest["run_input_manifest"]["inputs"] = run_inputs["inputs"]
     manifest["run_input_manifest"]["precedence_rule"] = run_inputs["precedence_rule"]

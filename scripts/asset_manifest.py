@@ -626,6 +626,25 @@ def link_design_assets(manifest: dict, design_text: str, packet: dict) -> dict:
     return candidate
 
 
+def rebind_asset_inputs(manifest: dict, inputs: list[dict]) -> dict:
+    """Bind carried asset sources by their verified locator, rather than a previous run's input ID."""
+    rebound = copy.deepcopy(manifest)
+    sources = rebound.get("sources", [])
+    jira_locators = {source["input_id"]: source["locator"] for source in sources
+                     if source["kind"] == "jira_issue_attachments"}
+    for source in sources:
+        input_id = source["input_id"]
+        locator = jira_locators.get(input_id, source["locator"])
+        matches = [row["Input ID"] for row in inputs if locator in (row.get("path"), row.get("Source or path"))]
+        if input_id in matches:
+            continue
+        if len(matches) > 1:
+            raise ValueError(f"asset_manifest_input_binding_ambiguous:{source['source_id']}")
+        if matches:
+            source["input_id"] = matches[0]
+    return rebound
+
+
 def asset_gate_errors(manifest_path: Path, inputs_path: Path, work_item: str) -> list[str]:
     """Validate inventory and review before activating downstream workers."""
     try:
