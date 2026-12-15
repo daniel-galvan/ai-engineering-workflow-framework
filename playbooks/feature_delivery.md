@@ -489,6 +489,8 @@ outcome. The finalizer repeats this gate against the execution repository and cu
 For older remediation continuations, preserve prior reports as historical and populate the current candidate fields
 and coverage from verified evidence plus needed focused checks. Do not restart unchanged research or treat historical
 green receipts as proof of subsequent edits.
+Reconcile [mixed-scope check failures](../contracts/code_review.md#mixed-scope-check-failures) with Reviewer and Tester
+before finalizing validation.
 A real environment blocker retains failed-command evidence, impact, owner and next action; report partial/blocked
 engineering value honestly. Completed automated checks are closed. Release checks separately name their deployed
 boundary, environment, owner and additional proof; a generic remaining D3/D4/D6 or DEV/QA reminder is insufficient.

@@ -158,7 +158,9 @@ evidence. Otherwise report that it appears unrelated to the diff and that baseli
 
 Reconcile the independently reviewed Affected Tests inventory with exact execution receipts. Run focused affected
 tests, including unchanged consumers of shared SQL or contracts; do not substitute builds or unrelated green targets.
-Return runnable omissions/failures through Implementer and Reviewer, then rerun on the accepted resulting candidate.
+Return runnable omissions and in-scope failures through Implementer and Reviewer, then rerun on the accepted candidate.
+Bring [mixed-scope check failures](../contracts/code_review.md#mixed-scope-check-failures) to Coordinator and Reviewer
+with the failing case and baseline evidence.
 After CI repairs, preserve failed receipts and refresh candidate identity, affected-test results, active status and
 next actions before delivery. A pending broader run or local pass cannot establish that remote CI passed.
 
@@ -178,8 +180,8 @@ Prioritize testing based on:
 For Feature Delivery remediation, write `validation_report.md` from `templates/validation_report.md`. Reconcile every
 approved criterion with the reviewed behavior inventory and exact tests/assertions, commands, candidate and execution
 evidence. Use identical behavior names to `code_review.md`; record source-only checks as such, not as executed tests.
-Return missing runnable assertions, failing tests, or an incomplete approved validation step to Implementer through
-the Coordinator; do not implement them yourself, declare validation complete, or ask the user to write the tests.
+Return missing runnable assertions, in-scope failures, or an incomplete approved validation step to Implementer
+through the Coordinator. Do not implement them yourself, declare validation complete, or ask the user to write tests.
 A full-suite step skipped under the shared test-scope rule is not an implementation defect.
 After any source or test edit, require Reviewer acceptance of the resulting candidate before validation is accepted.
 Use the packaged fingerprint command to bind both reports to base, HEAD, tracked edits and intended untracked files.

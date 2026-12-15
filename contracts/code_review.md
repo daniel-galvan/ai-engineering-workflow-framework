@@ -121,6 +121,16 @@ historical artifacts as historical; do not silently reintroduce a rejected assum
 Do not commit, push, upload, submit, resolve remote discussions, change external systems, or rewrite/discard user work
 without the corresponding authorization. For Gerrit, preserve Change-Ids and distinguish local and uploaded patch sets.
 
+## Mixed-scope check failures
+
+If a check combines candidate assertions with other assertions, preserve the full failed receipt and identify the
+failing case. Establish with unchanged-baseline evidence that the failure is outside the affected behavior and that
+the candidate does not cause, worsen, or newly expose it. When a narrower check can exercise every affected assertion,
+the Reviewer compares the coverage and updates the affected-test inventory before the Coordinator accepts the revised
+scope. Tester executes the focused check on the reviewed candidate and records the original failure, baseline evidence,
+impact, and follow-up owner separately from the revised affected-test results. If the approved plan requires the broader
+check itself, or any affected assertion remains unverified, keep the validation requirement open.
+
 ## Test Changes and Candidate Continuity
 
 Required tests and assertions are part of the approved implementation. Verify that each test would detect the named
