@@ -1856,19 +1856,47 @@ def _python_read_targets(source: str, *, pretty: bool = False, argv: tuple[str, 
     return targets
 
 
+def _literal_packet_cat(args: dict, packet: Path, cwd: Path) -> bool:
+    command = args.get("cmd", "")
+    tokens = shlex.split(command)
+    if len(tokens) != 2 or tokens[0] != "cat" or _read_targets(command) != tokens[1:]:
+        return False
+    target = Path(args.get("workdir") or cwd) / tokens[1]
+    return not target.is_symlink() and target.resolve() == packet.resolve()
+
+
 def _pretty_packet_reads(trace: dict, root: Path | None) -> dict[str, dict]:
-    """Bind read-only pretty-printed metadata to the one literal current packet input."""
+    """Bind displayed reentry metadata to a literal read of the current packet."""
     result = {}
     if root is None:
+        return result
+    path = root / "finalization_packet.json"
+    if path.is_symlink():
+        return result
+    try:
+        reentry = json.loads(path.read_text()).get("reentry")
+    except (OSError, ValueError, AttributeError):
+        return result
+    if not isinstance(reentry, dict) or not isinstance(reentry.get("Prior artifacts"), str):
         return result
     for row in trace.get("tool_trace", []):
         if not isinstance(row, dict):
             continue
         operations = [(name, args) for name, args in _tool_operations(row)
                       if name != "mcp__codex_app__update_running_summary"]
-        if not row.get("call_id") or len(operations) != 1 or operations[0][0] != "exec_command":
+        if not row.get("call_id") or not operations:
             continue
         try:
+            if len(operations) > 1:
+                # A literal cat can share an output block with other reads. Leave every other
+                # command and output reference subject to the normal context checks.
+                cwd = item_root(root).parent.parent
+                if sum(name == "exec_command" and _literal_packet_cat(args, path, cwd)
+                       for name, args in operations) == 1:
+                    result[row["call_id"]] = reentry
+                continue
+            if operations[0][0] != "exec_command":
+                continue
             args = operations[0][1]
             command = args.get("cmd", "")
             tokens = shlex.split(command)
@@ -1883,15 +1911,12 @@ def _pretty_packet_reads(trace: dict, root: Path | None) -> dict[str, dict]:
                     continue
             cwd = Path(args.get("workdir", item_root(root).parent.parent))
             paths = [Path(target) if Path(target).is_absolute() else cwd / target for target in targets]
-            path = root / "finalization_packet.json"
             package = Path(json.loads((root / "role_bindings.json").read_text())["framework_package"]["root"]).resolve()
-            if (not paths or path.is_symlink() or path.resolve() not in {p.resolve() for p in paths}
+            if (not paths or path.resolve() not in {p.resolve() for p in paths}
                     or any(p.is_symlink() or not p.is_file() or
                            p.resolve() != path.resolve() and not p.resolve().is_relative_to(package) for p in paths)):
                 continue
-            reentry = json.loads(path.read_text()).get("reentry")
-            if isinstance(reentry, dict) and isinstance(reentry.get("Prior artifacts"), str):
-                result[row["call_id"]] = reentry
+            result[row["call_id"]] = reentry
         except (OSError, ValueError, TypeError, SyntaxError):
             continue
     return result

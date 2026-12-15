@@ -1539,6 +1539,32 @@ class ContextOperationAudit(unittest.TestCase):
         changed["tool_trace"][-2]["input"] = changed["tool_trace"][-2]["input"].replace("import json;", "import json; open('/tmp/secret').read();")
         self.assertIn("forbidden_context_reference:archived_artifact", runtime.trace_errors(changed))
 
+    def test_mixed_read_output_preserves_only_verified_current_packet_metadata(self):
+        packet_path = self.root / "finalization_packet.json"
+        packet = json.loads(packet_path.read_text())
+        archive = self.root.parent / "archive" / "prior"
+        packet["reentry"] = {"Prior run ID": "prior", "Prior artifacts": str(archive)}
+        packet_path.write_text(json.dumps(packet))
+        commands = [f"cat {shlex.quote(str(packet_path.relative_to(self.repository.resolve())))}",
+                    "git status --short && git diff --stat"]
+
+        def audit(commands, printed):
+            calls = ", ".join("tools.exec_command(" + json.dumps({"cmd": command}) + ")"
+                              for command in commands)
+            call = ("const results = await Promise.allSettled([" + calls + "]); "
+                    'for (const r of results) text(r.status === "fulfilled" ? r.value.output : String(r.reason));')
+            output = [{"type": "input_text", "text": "Script completed\nWall time 0.3 seconds\nOutput:\n"},
+                      {"type": "input_text", "text": "Earlier output…200 tokens truncated…" + printed}]
+            return runtime.context_trace_errors({"tool_trace": self.paired(call, output)}, artifact_root=self.root)
+
+        printed = json.dumps(packet, indent=2) + "\n M source.go\n"
+        self.assertEqual(audit(commands, printed), [])
+        error = "forbidden_context_reference:archived_artifact"
+        self.assertIn(error, audit(commands, printed.replace(str(archive), str(archive / "secret"))))
+        self.assertIn(error, audit(commands, printed + str(archive)))
+        self.assertIn(error, audit([*commands, f"cat {shlex.quote(str(archive / 'secret.md'))}"], printed))
+        self.assertIn(error, audit(commands[1:], printed))
+
     def test_pretty_current_packet_metadata_keeps_actual_archive_reads_blocked(self):
         packet_path = self.root / "finalization_packet.json"
         packet = json.loads(packet_path.read_text())

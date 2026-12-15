@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import errno
 import hashlib
 import json
 import os
@@ -49,6 +50,9 @@ UUID = re.compile(r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}")
 
 def blocked_collector_result(error: Exception, thread_mappings: dict | None = None) -> dict:
     result = {"status": "blocked", "reason": str(error)}
+    if isinstance(error, OSError) and error.errno == errno.ENOSPC:
+        result["next_action"] = "Free space on the work item's volume, then retry the same collector command."
+        return result
     missing_inventory = str(error) == "terminal_provider_inventory_required"
     if missing_inventory or str(error).startswith(("terminal_inventory_unverified:", "terminal_observation_not_terminal:",
                               "terminal_observation_timestamp_invalid:", "terminal_observation_predates_pre_release:")):
@@ -663,6 +667,19 @@ def blocked_runtime_closure(ledger: dict, blocker: str) -> dict:
     }]}
 
 
+def _write_runtime_json(path: Path, value: dict) -> None:
+    """Publish complete JSON while preserving existing evidence if the write fails."""
+    stream = tempfile.NamedTemporaryFile("w", dir=path.parent, delete=False)
+    temporary = Path(stream.name)
+    try:
+        with stream:
+            json.dump(value, stream, indent=2)
+            stream.write("\n")
+        temporary.replace(path)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
 def _save_worker_trace(requested: Path, trace: dict) -> Path:
     """Keep published evidence immutable and return the path for this observation."""
     data = (json.dumps(trace, indent=2) + "\n").encode()
@@ -726,18 +743,7 @@ def register_worker_audit(packet_path: Path, agent: str, trace_path: Path) -> No
     packet = json.loads(packet_path.read_text())
     packet["runtime_audits"] = [row for row in packet.get("runtime_audits", [])
                                 if row.get("Worker") != worker] + [audit]
-    with tempfile.NamedTemporaryFile("w", dir=root, delete=False) as stream:
-        temporary = Path(stream.name)
-        try:
-            json.dump(packet, stream, indent=2)
-            stream.write("\n")
-        except BaseException:
-            temporary.unlink(missing_ok=True)
-            raise
-    try:
-        temporary.replace(packet_path)
-    finally:
-        temporary.unlink(missing_ok=True)
+    _write_runtime_json(packet_path, packet)
 
 
 def activate_verified_remediation(packet_path: Path, ledger: dict) -> dict | None:
@@ -960,7 +966,7 @@ def main() -> int:
                            "Closure evidence or blocker": "Pending final provider observation after pre-release"}]})
             if args.closure:
                 _preserve_closure(closure_path)
-            closure_path.write_text(json.dumps(receipt, indent=2) + "\n")
+            _write_runtime_json(closure_path, receipt)
         packet_path = args.ledger.parent / "finalization_packet.json"
         if args.trace:
             if (args.trace.is_symlink() or args.trace.resolve().parent != args.ledger.resolve().parent
@@ -999,7 +1005,7 @@ def main() -> int:
                             or _misassigned_rejection(args.trace.parent, role, pending[role], trace, result, run_id)):
                         pending.pop(role)
                 result["rejected_results"] = pending
-        args.ledger.write_text(json.dumps(result, indent=2) + "\n")
+        _write_runtime_json(args.ledger, result)
         if args.trace and trace["audit"]["errors"]:
             output = {"status": "blocked", "errors": trace["audit"]["errors"],
                       "trace": str(args.trace), "ledger": str(args.ledger),

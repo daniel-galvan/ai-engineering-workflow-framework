@@ -1,5 +1,6 @@
 """Candidate recovery verifies exact native edits before reuse."""
 
+import errno
 import importlib
 import hashlib
 import json
@@ -18,6 +19,25 @@ from scripts.runtime_checks import activation_message
 
 
 class CandidateRecoveryTest(unittest.TestCase):
+    def test_runtime_write_preserves_ledger_when_volume_fills(self):
+        from scripts.worker_runtime_evidence import _write_runtime_json, blocked_collector_result
+
+        with tempfile.TemporaryDirectory() as directory:
+            ledger = Path(directory) / "runtime_dispatches.json"
+            original = {"events": [{"Operation": "spawn_agent"}]}
+            _write_runtime_json(ledger, original)
+
+            def fail_write(_, stream, **kwargs):
+                stream.write("{")
+                raise OSError(errno.ENOSPC, "No space left on device")
+
+            with patch("scripts.worker_runtime_evidence.json.dump", side_effect=fail_write):
+                with self.assertRaises(OSError) as error:
+                    _write_runtime_json(ledger, {"events": []})
+            self.assertEqual(json.loads(ledger.read_text()), original)
+            self.assertEqual(list(Path(directory).iterdir()), [ledger])
+            self.assertIn("retry the same collector", blocked_collector_result(error.exception)["next_action"])
+
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
