@@ -101,6 +101,13 @@ def _source_assets(source: dict[str, object], assets_by_id: dict[str, dict[str, 
     return [assets_by_id[asset_id] for asset_id in source["asset_ids"] if asset_id in assets_by_id]
 
 
+def _jira_embedded_link(source: dict[str, object]) -> bool:
+    """Recognize a link found in an issue description or comment."""
+    method = str(source["discovery_method"])
+    return (source["kind"] == "url" and bool(re.search(r"\b(?:jira|issue)\b", method, re.IGNORECASE))
+            and bool(re.search(r"\b(?:descriptions?|comments?)\b", method, re.IGNORECASE)))
+
+
 def _check_source_files(
     source: dict[str, object], assets_by_id: dict[str, dict[str, object]],
     paths: list[Path] | None = None,
@@ -420,7 +427,8 @@ def validate_asset_manifest(
             locators = inventory.get("locators", []) if isinstance(inventory, dict) else []
             locators = {locator for locator in locators if isinstance(locator, str)} if isinstance(locators, list) else set()
             children = [source for source in matching if source not in jira]
-            if (len(jira) != 1 or any(source["kind"] != "url" or source["locator"] not in locators for source in children)
+            if (len(jira) != 1 or any(source["kind"] != "url" or (
+                    source["locator"] not in locators and not _jira_embedded_link(source)) for source in children)
                     or len({source["locator"] for source in children}) != len(children)):
                 errors.append(f"declared asset source input {input_id} has multiple manifest sources")
             if len(jira) == 1:
@@ -458,7 +466,8 @@ def validate_asset_manifest(
         if not isinstance(locators, list):
             locators = []
         if (source["kind"] != "url" or source["requiredness"] != "supporting" or source["asset_ids"]
-                or not jira or source["input_id"] != jira["input_id"] or source["locator"] not in locators):
+                or not jira or source["input_id"] != jira["input_id"]
+                or (source["locator"] not in locators and not _jira_embedded_link(source))):
             errors.append(f"asset source {source['source_id']} not_selected requires an inventoried optional link with no assets")
     if require_jira_source:
         if len(jira_sources) != 1:

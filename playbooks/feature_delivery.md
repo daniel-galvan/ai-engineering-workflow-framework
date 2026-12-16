@@ -100,7 +100,9 @@ the Jira source when its locator is recorded in that source's remote-link invent
 that is not selected, record a supporting URL source with `discovery_status: not_selected`, an empty `asset_ids` list,
 and the reason in `limitation`; this does not claim that the linked content was reviewed. Required or explicitly
 supplied assets still need the normal inventory and review. Also identify relevant links embedded in the issue
-description or selected comments; the separate remote-link collection does not cover them. Inventory links needed to
+description or selected comments; the separate remote-link collection does not cover them. Such URL sources may use
+the Jira input ID; record `Jira` or `issue` and `description` or `comment` in the discovery method. Do not add them to
+the remote-link inventory unless that separate query returned them. Inventory links needed to
 answer the question; record optional links as not selected with a reason instead of making them required assets.
 Do not follow incidental or unrelated links. Inventory each supporting artifact explicitly declared
 as an asset source in the prompt or `run_inputs.json`. Classify source-code roots as `code scope`; do not enter them in

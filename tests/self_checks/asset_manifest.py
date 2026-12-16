@@ -227,6 +227,15 @@ def self_test() -> None:
             return validate_asset_manifest(value, work_item="EXAMPLE-1", expected_input_ids=remote_inputs,
                 expected_inputs=remote_inputs, require_jira_source=True, require_passed=True)
         assert remote_errors(remote) == []
+        for origin in ("Jira current description", "Jira selected comment"):
+            embedded = json.loads(json.dumps(remote))
+            embedded["sources"][0]["discovery_method"] = origin + "; read linked page"
+            embedded["sources"][1]["remote_link_inventory"].update(status="empty", locators=[])
+            assert remote_errors(embedded) == []
+            embedded["sources"][0].update(discovery_status="not_selected", asset_ids=[],
+                                           limitation="Background outside this task")
+            embedded["assets"] = [asset for asset in embedded["assets"] if asset["asset_id"] != "ASSET-REMOTE"]
+            assert remote_errors(embedded) == []
         optional = json.loads(json.dumps(remote))
         optional["sources"][0].update({"discovery_status": "not_selected", "asset_ids": [],
                                       "limitation": "Broad background; not needed for this task."})
@@ -252,6 +261,8 @@ def self_test() -> None:
         assert remote_errors(unbound_optional)
         unbound = json.loads(json.dumps(remote))
         unbound["sources"][0]["locator"] = "https://example.test/other"
+        assert any("multiple manifest sources" in error for error in remote_errors(unbound))
+        unbound["sources"][0]["discovery_method"] = "Read an unrelated document description"
         assert any("multiple manifest sources" in error for error in remote_errors(unbound))
         duplicate = json.loads(json.dumps(remote))
         duplicate["sources"].append(dict(remote["sources"][0], source_id="SRC-DUPLICATE"))

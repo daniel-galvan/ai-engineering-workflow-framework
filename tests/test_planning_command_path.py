@@ -53,6 +53,15 @@ class PlanningCommandPath(unittest.TestCase):
         self.assertTrue(any("--planning-recovery" in arguments for _, arguments in commands))
         self.assertEqual(self.planning_outcome, fresh)
 
+    def test_feature_description_link_has_equivalent_fresh_and_recovered_plans(self):
+        with patch.dict(os.environ, {"GIT_AUTHOR_DATE": "2026-10-12T00:00:00Z",
+                                     "GIT_COMMITTER_DATE": "2026-10-12T00:00:00Z"}):
+            self.planning_path("feature_delivery", embedded_description_link=True)
+            fresh, revision = self.planning_outcome, self.planning_revision
+            self.planning_path("feature_delivery", embedded_description_link=True, planning_recovery=True)
+            self.assertEqual(self.planning_revision, revision)
+            self.assertEqual(self.planning_outcome, fresh)
+
     def test_rejected_documenter_packet_recovers_for_fresh_and_recovered_planning(self):
         for playbook in ("feature_delivery", "techops_issue_remediation"):
             with self.subTest(playbook=playbook):
@@ -184,7 +193,7 @@ class PlanningCommandPath(unittest.TestCase):
                       parallel_integration=False, planning_recovery=False, plan_action="create", invalid_parent_batch=False,
                       rejected_handoff=False, unverified_handoff_dispatch=False, shared_layout=True,
                       observed_progress=False, unreviewed_asset=False, optional_discovered_link=False,
-                      candidate_input=False, candidate_after_failure=False, linked_source=False,
+                      embedded_description_link=False, candidate_input=False, candidate_after_failure=False, linked_source=False,
                       in_turn_evidence=False, publication_collision=False):
         with tempfile.TemporaryDirectory() as directory, ExitStack() as environment:
             package = packaging.PackagedLifecycle().package(directory)
@@ -263,6 +272,7 @@ class PlanningCommandPath(unittest.TestCase):
 
             parent_option = () if native_continuation else ("--provider-session", parent)
             preflight = json.loads(command("run_preflight.py", *parent_option))
+            self.planning_revision = preflight["framework_revision"]
             command("prepare_run.py", "--status-projection", "--execution-repository", repository,
                     "--work-item", "DEMO-1", *parent_option)
             append(parent, "response_item", type="function_call", name="exec_command", call_id="guide-outline",
@@ -766,6 +776,18 @@ class PlanningCommandPath(unittest.TestCase):
                                 "discovery_status": "not_selected", "discovery_method": "Read remote link metadata",
                                 "limitation": "Background outside this work item", "asset_ids": [],
                                 "evidence_refs": ["E-FC-001"]})
+                        if embedded_description_link:
+                            url = "https://example.test/description-document"
+                            response_manifest["sources"].append({"source_id": "SRC-DOC", "input_id": "IN-002",
+                                "kind": "url", "locator": url, "requiredness": "required",
+                                "discovery_status": "complete", "discovery_method": "Jira issue description; read page",
+                                "limitation": "None", "asset_ids": ["ASSET-DOC"], "evidence_refs": ["E-FC-001"]})
+                            response_manifest["assets"].append({"asset_id": "ASSET-DOC", "source_id": "SRC-DOC",
+                                "name": "description-document", "kind": "document", "locator": url,
+                                "availability": "available", "requiredness": "required", "review_method": "text_read",
+                                "review_status": "consumed", "relevance": "material", "observation": "Counter must increment",
+                                "disposition": "Preserve the documented behavior", "used_by": ["feature-context"],
+                                "evidence_refs": ["E-FC-001"]})
                         if unreviewed_asset:
                             response_manifest["status"] = "awaiting_input"
                             response_manifest["assets"][0].update(review_status="not_reviewed", used_by=[],
@@ -782,6 +804,8 @@ class PlanningCommandPath(unittest.TestCase):
                             "| ASSET-001 | E-FC-001 | " +
                             ("The attachment could not be reviewed" if unreviewed_asset else "Counter must increment") +
                             " | Correct the existing numeric operator |\n")
+                        if embedded_description_link:
+                            response["output"] += "| ASSET-DOC | E-FC-001 | Counter must increment | Preserve the documented behavior |\n"
                         invalid = {**response, "output": "Design lacks per-asset consumption evidence"}
                         rejected = command("prepare_worker_response.py", "--packet", packet_path,
                             "--agent", role, "--response-stdin", stdin=json.dumps(invalid), expected=2)
@@ -799,6 +823,9 @@ class PlanningCommandPath(unittest.TestCase):
                         blocked_inventory["assets"] = []
                         blocked_inventory["sources"][0].update(discovery_status="unavailable", asset_ids=[],
                                                        limitation="Asset source is temporarily unavailable")
+                        if embedded_description_link:
+                            blocked_inventory["sources"] = [source for source in blocked_inventory["sources"]
+                                                            if source["source_id"] != "SRC-DOC"]
                         blocked_inventory["gate"].update(inventory_complete=False, all_material_assets_linked=True,
                                                  all_available_assets_reviewed=True, unresolved_asset_ids=[],
                                                  blocking_source_ids=["SRC-JIRA"])
@@ -908,10 +935,14 @@ class PlanningCommandPath(unittest.TestCase):
                     if playbook == "feature_delivery":
                         assets = root / "asset_manifest.json"
                         plan.write_text(plan.read_text() + "\n## Asset Baseline\n\n"
-                            + f"[Asset inventory]({assets.name}): the supplied Jira fixture has one reviewed attachment.\n\n"
-                            "| Asset ID | Evidence refs | Observation | Planning consequence |\n"
+                            + f"[Asset inventory]({assets.name}): the supplied Jira fixture has "
+                            + ("reviewed assets.\n\n" if embedded_description_link else "one reviewed attachment.\n\n")
+                            + "| Asset ID | Evidence refs | Observation | Planning consequence |\n"
                             "| --- | --- | --- | --- |\n"
                             "| ASSET-001 | E-FC-001 | Counter must increment | Correct the existing numeric operator |\n")
+                        if embedded_description_link:
+                            with plan.open("a") as stream:
+                                stream.write("| ASSET-DOC | E-FC-001 | Counter must increment | Preserve the documented behavior |\n")
                         packet["durable_artifacts"].append({"Artifact": "Asset inventory", "Path": str(assets),
                             "Status": "passed", "Purpose": "Current feature-context inventory"})
                         packet["handoff"]["artifacts"].append(str(assets))
@@ -1934,6 +1965,8 @@ class PlanningCommandPath(unittest.TestCase):
                 expected_assets = json.loads(json.dumps(initial_assets))
                 if not unreviewed_asset:
                     expected_assets["assets"][0]["used_by"].append("feature-design")
+                    if embedded_description_link:
+                        expected_assets["assets"][-1]["used_by"].append("feature-design")
                     expected_assets["gate"]["all_material_assets_linked"] = True
                 self.assertEqual(json.loads((root / "asset_manifest.json").read_text()), expected_assets)
             for rejected, original in rejected_traces.items():
