@@ -153,12 +153,10 @@ satisfy the affected requirement.
 Before assigning another check, require the owning worker to name the decision
 its result could change; do not restart settled triage for a simple follow-up.
 
-Resolve each provider agent definition before activation. When the spawn API
-otherwise inherits Coordinator settings, pass the definition's exact `model`
-and `model_reasoning_effort` explicitly. Do not adapt or escalate those values
-without a recorded policy decision. If the definition cannot be resolved or
-bound, stop with `provider_configuration_unavailable`; do not activate inherited
-defaults or accept a mismatch. Give workers typed assignments and relevant
+Resolve each provider agent definition before activation. Use the prepared model mode: pass configured overrides
+only when authorized, or omit them in inherited mode. Record the role baseline separately from observed settings.
+If a required role definition cannot be resolved, stop with `provider_configuration_unavailable`.
+Give workers typed assignments and relevant
 artifacts; do not make them reread the complete playbook or core contracts.
 Activate every delegated worker with `fork_context: false` or the
 provider-equivalent fresh-context option. Start every activation packet with
@@ -176,9 +174,8 @@ For Codex, a `spawn_agent` function result may contain only the task handle.
 Do not treat that handle-only result as missing activation metadata or interrupt
 the worker for that reason. Reconcile the exact launch arguments with the
 correlated `SubAgentActivity` `started` event from the native parent session;
-compare model and effort when that event exposes them, and record absent applied
-telemetry as `Not exposed;` with the explicit launch binding. A provider-reported
-mismatch or rejected spawn remains a configuration failure.
+check the configured binding in configured mode or omitted overrides in inherited mode. Record observed model and
+effort when exposed, or `Not exposed;` with the launch mode. A rejected or mode-mismatched spawn remains a failure.
 
 Before preparation, apply the prompt-completeness gate. For Technical Spike,
 require a populated primary question before reading repositories or creating a

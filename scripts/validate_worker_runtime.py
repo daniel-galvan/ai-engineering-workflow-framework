@@ -505,6 +505,16 @@ def activation_packet_errors(path: Path, expected_agent: str, expected_sha256: s
         errors.append("provider_instructions_unavailable")
     if not packet.get("model") or not packet.get("effort"):
         errors.append("provider_binding_incomplete")
+    model_mode = packet.get("worker_model_mode", "configured")
+    if model_mode not in {"configured", "inherited"}:
+        errors.append("worker_model_mode_invalid")
+    bindings_path = path.parent / "role_bindings.json"
+    if bindings_path.is_file():
+        try:
+            if model_mode != json.loads(bindings_path.read_text()).get("worker_model_mode", "configured"):
+                errors.append("worker_model_mode_mismatch")
+        except (OSError, ValueError, AttributeError):
+            errors.append("role_bindings_invalid")
     contract = packet.get("worker_contract")
     if "run_id" in packet or "finalization_packet" in packet:
         current_path = path.parent / "finalization_packet.json"
@@ -848,9 +858,9 @@ def main() -> int:
         if not errors:
             bundle = json.loads(args.activation_packet_bundle.read_text())
             packet = bundle["packets"][args.expected_agent]
-            result["launch_arguments"] = {
-                "fork_turns": "none", "model": packet["model"], "reasoning_effort": packet["effort"],
-            }
+            result["launch_arguments"] = {"fork_turns": "none"}
+            if packet.get("worker_model_mode", "configured") == "configured":
+                result["launch_arguments"].update(model=packet["model"], reasoning_effort=packet["effort"])
             if args.assignment:
                 try:
                     assignment = json.loads(args.assignment.read_text())

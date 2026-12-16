@@ -146,11 +146,11 @@ close, replacement, or fan-in transitions. It rejects destructive transitions wh
 
 For Codex collaboration, `spawn_agent` may return only the collaboration task handle. That result identifies the
 worker; it is not missing-configuration evidence. Reconcile the native parent-session `spawn_agent` call arguments
-with its correlated `SubAgentActivity` `started` event, using the prepared runtime-evidence collector. The call records
-the requested model, effort, and `fork_turns`; the start event maps the handle and thread UUID and reports model/effort
-when exposed. Compare every reported value with the binding. Record unavailable applied telemetry as `Not exposed;`
-with the exact launch arguments. Never interrupt a worker solely because the spawn result contains only its handle;
-an explicit rejection or a returned mismatch still blocks acceptance.
+with its correlated `SubAgentActivity` `started` event using the prepared runtime-evidence collector. In configured
+mode, check the requested model and effort against the binding. In inherited mode, verify both overrides were omitted.
+Record provider-observed settings when exposed, or `Not exposed;` with the launch mode.
+Never interrupt a worker solely because the spawn result contains only its handle; a rejected or mode-mismatched
+launch still blocks acceptance.
 
 ## Model Capacity Recovery
 

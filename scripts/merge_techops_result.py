@@ -262,11 +262,16 @@ def _coordinator_worker_row(packet: dict, agent: str, result: dict, trace: dict,
         raise ValueError("worker_provider_observation_required:" + worker)
     launch = trace.get("launch", {})
     configured = bindings.get("bindings", {}).get(agent, {})
-    model, effort = launch.get("model"), launch.get("reasoning_effort")
-    if not isinstance(model, str) or not isinstance(effort, str):
-        raise ValueError("worker_launch_binding_unavailable:" + worker)
-    if (model, effort) != (configured.get("model"), configured.get("effort")):
+    try:
+        from provider_runtime import worker_launch_errors
+    except ModuleNotFoundError:
+        from scripts.provider_runtime import worker_launch_errors
+    mode = bindings.get("worker_model_mode", "configured")
+    if worker_launch_errors(launch, configured, mode, agent):
         raise ValueError("worker_launch_binding_mismatch:" + worker)
+    model, effort = launch.get("model"), launch.get("reasoning_effort")
+    launch_description = ("inherited from coordinator" if mode == "inherited"
+                          else f"explicit launch binding {model} / {effort}")
     runtime = next((row for row in reversed(trace.get("runtime_configurations", []))
                     if isinstance(row, dict)), {})
     activation = trace.get("activation_metadata", {})
@@ -279,10 +284,10 @@ def _coordinator_worker_row(packet: dict, agent: str, result: dict, trace: dict,
     elif observed_model or observed_effort:
         observed_model_effort = (
             f"Not exposed; partial provider telemetry model={observed_model or 'unavailable'}, "
-            f"effort={observed_effort or 'unavailable'}; explicit launch binding {model} / {effort}"
+            f"effort={observed_effort or 'unavailable'}; {launch_description}"
         )
     else:
-        observed_model_effort = f"Not exposed; explicit launch binding {model} / {effort}"
+        observed_model_effort = f"Not exposed; {launch_description}"
     inputs = assignment.get("input_paths", [])
     contract = bindings.get("worker_contracts", {}).get(agent, {})
     summary = result.get("worker_result", {})

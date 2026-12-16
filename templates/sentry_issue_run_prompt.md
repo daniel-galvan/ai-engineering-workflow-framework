@@ -124,17 +124,14 @@ If the session runs in a managed worktree, use that worktree for source operatio
 - After preflight, follow the launcher's status check and preparation steps. The Coordinator creates the explicit
   current-run input manifest. Preparation archives prior attempts as applicable and persists `run_inputs.json`.
   If preparation reports a generated-minimum manifest, stop with `run_input_manifest_required` before activating
-  workers. Pass each prepared role's exact configured model and effort explicitly.
+  workers. Use the launch arguments from the prepared model mode and respect host restrictions on overrides.
   Capture the current turn start before checking activity. A task created at or after the
   captured current turn start is the current run.
   If an earlier run still has an active writer, stop with `run_already_active`.
-  Immediately inspect each provider activation's applied model, effort, and fresh-context metadata against the manifest
-  when the runtime exposes those values. The native dispatch record must prove the exact explicit launch arguments;
-  if applied telemetry is unavailable, record `Not exposed; ...` with that binding and do not claim it was observed as
-  applied. Unavailable telemetry alone is not a mismatch. A returned mismatch or rejected binding is a
-  configuration-conformance failure and must not reach fan-in. Do not adapt, escalate, or inherit
-  Coordinator values. If a required definition cannot be
-  resolved or bound, stop with `provider_configuration_unavailable`; do not use inherited defaults.
+  Verify the native dispatch used the prepared model mode and fresh context. Record provider-observed model and effort
+  when exposed; otherwise record `Not exposed;` and the launch mode. In inherited mode, do not claim the role baseline
+  was applied. A rejected or mode-mismatched launch must not reach fan-in. If a required role definition cannot be
+  resolved, stop with `provider_configuration_unavailable`.
 - Activate every delegated worker with `fork_context: false` or the provider-equivalent fresh-context option. Start
   every packet with `Coordinator initialization: complete` and prohibit the worker from running the launcher skill,
   `run_preflight.py`, or `prepare_run.py`. Use only the current task's in-task `spawn_agent`/collaboration runtime.

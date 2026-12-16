@@ -365,7 +365,8 @@ to report-bearing comments; collect those under the TechOps playbook's evidence 
    Invoking this skill explicitly requests in-task delegation for the workers selected by the playbook and profile.
    Before `prepare_run.py`, check that the current task exposes its in-task collaboration tool. If the tool is absent
    or a higher-priority instruction prohibits the required delegation, stop with `worker_runtime_unavailable` and name
-   the missing tool or exact restriction.
+   the missing tool or exact restriction. A restriction on model overrides alone does not make delegation unavailable;
+   use inherited model mode when the host requires it.
 7. Before preparation, create a run-specific JSON input manifest from every material detail in the current request:
    explicit decisions and constraints, unanswered material user questions, observed reports, hypotheses, and repository
    paths, plus named supporting artifacts. When a fresh run is launched from an active conversation, carry each explicit
@@ -461,9 +462,13 @@ to report-bearing comments; collect those under the TechOps playbook's evidence 
    ]}
    ```
    Run `scripts/prepare_run.py` with `--execution-repository <path>`, `--work-item <ID>`, `--playbook <name>`, and
-   `--input-json -`. Supply the complete JSON directly in a quoted heredoc to avoid nesting JSON inside shell quotes:
+   `--input-json -`. For a fresh run, use `--worker-model-mode inherited` unless the user explicitly requests the
+   configured role-specific models and the host permits those overrides. Do not substitute configured models for a
+   different user-requested model. A continuation preserves its prepared mode; recovery or remediation re-entry starts
+   a new run and selects the mode under the current host rules. Supply the
+   complete JSON directly in a quoted heredoc to avoid nesting JSON inside shell quotes:
    ```sh
-   python3 <packaged-framework-root>/scripts/prepare_run.py --execution-repository <path> --work-item <ID> --playbook <name> --input-json - <<'RUN_INPUT_JSON'
+   python3 <packaged-framework-root>/scripts/prepare_run.py --execution-repository <path> --work-item <ID> --playbook <name> --worker-model-mode inherited --input-json - <<'RUN_INPUT_JSON'
    {"schema_version":1,"status":"explicit","inputs":[<all current-run input rows>]}
    RUN_INPUT_JSON
    ```
@@ -681,7 +686,7 @@ to report-bearing comments; collect those under the TechOps playbook's evidence 
    mode with `--activation-packet-bundle <path> --expected-agent <binding> --expected-bundle-sha256 <manifest-sha256>`
    and require an allowed result immediately before that worker's spawn call. Do not batch guards after dispatching
    workers. For a fresh Codex spawn, copy the allowed response's `launch_arguments` into `spawn_agent` alongside
-   the task name and emitted activation message; do not rely on inherited model or effort defaults.
+   the task name and emitted activation message. In inherited mode the guard omits model and effort overrides.
    Give Documenter the staged packet and accepted worker outputs. Raw accepted or rejected audit traces are
    Coordinator inputs. Give Documenter the needed facts from verified evidence and use the packet's audit rows
    for the handoff. This also applies to a corrected or recovered assignment.
@@ -774,13 +779,13 @@ to report-bearing comments; collect those under the TechOps playbook's evidence 
    The same guard enforces the duration budget's finalization reserve. On `run_budget_finalization_reserve`, do not
    activate another worker; preserve the useful result already established and proceed directly to bounded terminal
    reporting with the measured budget status.
-   Treat that manifest as the spawn source of truth: pass each activated worker's exact model and effort, record its
-   baseline ID and `provider_tool_mapping`, and stop if a required binding is absent. Framework tool IDs are abstract
-   capability classes, not literal Codex tool names. Tell each worker to use the manifest's concrete mapping and never
-   search `ALL_TOOLS` for a literal framework tool ID or block merely because that name is absent. A capability is
-   unavailable only when its mapped operation is absent or an attempted in-scope operation fails. The active main
-   session remains the Orchestrator with its
-   already-selected model and effort; do not claim that the Orchestrator agent TOML changed the parent session.
+   Treat that manifest as the spawn source of truth: use its configured or inherited worker model mode, record its
+   baseline ID and `provider_tool_mapping`, and stop if a required role binding is absent. Framework tool IDs are
+   abstract capability classes, not literal Codex tool names. Tell each worker to use the manifest's concrete mapping
+   and never search `ALL_TOOLS` for a literal framework tool ID or block merely because that name is absent. A
+   capability is unavailable only when its mapped operation is absent or an attempted in-scope operation fails. The
+   active main session remains the Orchestrator with its already-selected model and effort; do not claim that the
+   Orchestrator agent TOML changed the parent session.
    Record that active parent-session model and effort exactly as `Coordinator model/effort` so repeated-run comparisons
    expose Coordinator configuration differences. If the execution surface does not expose that telemetry, record
    `Not exposed / Not exposed`; never copy an error message into this field.
@@ -789,19 +794,18 @@ to report-bearing comments; collect those under the TechOps playbook's evidence 
    `Coordinator execution: active parent session; no dedicated Coordinator worker spawned`.
    The Coordinator is the only role that performs package preflight and run preparation. Activate every delegated
    worker with `fork_context: false` or the provider-equivalent fresh-context option.
-   For each required Codex worker, this skill explicitly requests `spawn_agent` with `fork_turns: "none"` and the exact
-   `model` and `reasoning_effort` from the prepared activation guard. When permitted, run that guard and attempt the
-   launch before reporting a worker launch failure. Report the exact guard or provider rejection if it fails.
+   For each required Codex worker, run the prepared activation guard and pass its `launch_arguments` to `spawn_agent`.
+   Both modes require `fork_turns: "none"`. In inherited mode omit `model` and `reasoning_effort`; in configured mode
+   pass the prepared values only when the host permits them. Report the exact guard or provider rejection if it fails.
    A fresh run must spawn a fresh handle even when a prior run used the same role. If the provider reports
    the task name already exists, retry the guarded spawn with a new unique name; do not follow up on the old handle.
    A `spawn_agent` function result may contain only its task handle; this is expected and does not mean the
    activation metadata is missing. Reconcile the parent-session spawn arguments with the correlated
    `SubAgentActivity` `started` event through `runtime_evidence.collector` before deciding metadata is unavailable.
-   Compare event model/effort when present and record `Not exposed;` with the explicit binding when absent. Never
-   interrupt a worker solely because its spawn result contains only the handle; an explicit rejection or mismatch
-   still blocks acceptance.
-   Reading role instructions cannot change an inherited runtime configuration. The native launch and exposed child
-   runtime metadata must match before fan-in; return a mismatch through the rejected-result recovery path.
+   Record event model/effort when present and `Not exposed;` with the launch mode when absent. In configured mode,
+   compare observed values to the explicit binding. In inherited mode, verify overrides were omitted and do not claim
+   the role baseline was applied. Never interrupt a worker solely because its spawn result contains only the handle;
+   an explicit rejection or mode mismatch still blocks acceptance.
    Start its packet with `Coordinator initialization: complete` and explicitly prohibit rerunning this skill,
    `run_preflight.py`, or
    `prepare_run.py`. Workers must use the current task's in-task `spawn_agent`/collaboration runtime. Never use
@@ -839,7 +843,7 @@ to report-bearing comments; collect those under the TechOps playbook's evidence 
    that exact source. Do not read unassigned
    historical `.thoughts` artifacts. The execution repository's `.codex/agents/` runtime view is
    optional. If absent, resolve the bundled provider definitions or selected work-graph model/effort
-   binding; record the source and status, and never inherit unverified Coordinator settings. Active artifacts are direct
+   binding; record the source, status, and prepared model mode. Active artifacts are direct
    children of the prepared artifact root; do not search or reuse archived runs unless the user
    explicitly requests continuation or recovery. Preserve template field
    names, use `Unknown` or `None` for unavailable values, and ask only for a business, scope, ownership, or approval

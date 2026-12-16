@@ -123,9 +123,9 @@ def validate_provider_policy() -> dict:
     for phrase in ("nearest available", "then the parent session"):
         if phrase in policy_text:
             fail(f"{CODEX_POLICY.relative_to(ROOT)} permits unstable provider fallback: {phrase}")
-    for phrase in ("do not inherit Coordinator values", "provider_configuration_unavailable", "new baseline ID"):
+    for phrase in ("When the host prohibits model overrides", "omit both model", "Record the role baseline"):
         if phrase not in policy_text:
-            fail(f"{CODEX_POLICY.relative_to(ROOT)} is missing fail-closed provider resolution: {phrase}")
+            fail(f"{CODEX_POLICY.relative_to(ROOT)} is missing host-compatible provider resolution: {phrase}")
 
     for agent_name, config in agent_configs.items():
         if config.get("name") != agent_name:

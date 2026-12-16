@@ -173,7 +173,7 @@ confidence label and one short reason for each. Prefer common words and short
 sentences; explain framework terms when they must appear.
 For Codex workers, retain the exact configured manifest binding. Record returned
 provider-observed model/effort when exposed; otherwise use `Not exposed; ...`
-with the explicit launch binding. Never relabel configured values as observed.
+with the configured or inherited launch mode. Never relabel configured values as observed.
 A work-record link does not replace the lines in the final answer. If an immutable identity
 value or canonical role name is absent from the Coordinator packet, return a
 packet-input error instead of inferring it. When all required planning workers have returned terminal result

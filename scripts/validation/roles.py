@@ -202,8 +202,8 @@ def validate_coordination_and_delivery_roles() -> None:
 def validate_sentry_roles() -> None:
     sentry_orchestrator = (CODEX_AGENT_DIR / "sentry_orchestrator.toml").read_text()
     for phrase in (
-        "Pass its exact",
-        "binds configuration",
+        "prepared model mode",
+        "inherited mode",
         "Do not instruct downstream workers to reread",
         "minimal work-record skeleton",
         "`standard_planning_finalization.finalizer`",
@@ -225,7 +225,7 @@ def validate_sentry_roles() -> None:
         "provider_configuration_unavailable",
         "concurrent-run decision",
         "IDs without values are not delivered",
-        "`spawnAgent` return metadata",
+        "matches the prepared model mode",
         "Never fan-in a worker whose provider binding was not verified",
         "direct children",
         "Inspect the worker tool trace",

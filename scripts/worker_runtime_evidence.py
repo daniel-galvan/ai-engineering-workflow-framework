@@ -24,6 +24,7 @@ try:
         latest_worker_dispatch,
         runtime_configurations,
         launch_binding_errors,
+        worker_launch_errors,
         worker_binding,
         strict_json_loads,
         validate_prepared_provider_source,
@@ -38,6 +39,7 @@ except ModuleNotFoundError:
         latest_worker_dispatch,
         runtime_configurations,
         launch_binding_errors,
+        worker_launch_errors,
         worker_binding,
         strict_json_loads,
         validate_prepared_provider_source,
@@ -540,8 +542,7 @@ def dispatch_audit_errors(packet: dict, packet_path: Path, *, closure_only: bool
                 expected = manifest["bindings"][role]
                 launch = next((row.get("Launch", {}) for row in current["events"]
                     if row.get("Provider handle") == handle and row.get("Operation") == "spawn_agent"), {})
-                if (launch.get("fork_turns") != "none" or launch.get("model") != expected["model"]
-                        or launch.get("reasoning_effort") != expected["effort"]):
+                if worker_launch_errors(launch, expected, manifest.get("worker_model_mode", "configured"), role):
                     errors.append("worker_launch_binding_mismatch:" + role)
         return errors
     except (OSError, ValueError, KeyError, TypeError, AttributeError, StopIteration) as error:

@@ -584,6 +584,7 @@ def _write_activation_packets(
             "definition_sha256": binding["definition_sha256"],
             "model": binding["model"],
             "effort": binding["effort"],
+            "worker_model_mode": manifest.get("worker_model_mode", "configured"),
             "source": binding["source"],
             "provider_tool_mapping": manifest["provider_tool_mapping"],
             "run_input_manifest": manifest["run_input_manifest"],
@@ -3234,8 +3235,11 @@ def prepare_run(
     execution_profile: str | None = None,
     input_data: dict[str, object] | None = None,
     authorize_prior_parent_thread: str | None = None,
+    worker_model_mode: str | None = None,
 ) -> dict[str, object]:
     playbook = _playbook_name(playbook)
+    if worker_model_mode not in {None, "configured", "inherited"}:
+        raise ValueError("worker_model_mode_invalid")
     try:
         from provider_runtime import current_parent_session, scoped_prior_run_status_thread_ids
     except ModuleNotFoundError:
@@ -3370,6 +3374,14 @@ def prepare_run(
                           validate_manifest(input_data, explicit=True) if input_data is not None else None)
     bindings_path = artifact_root / "role_bindings.json"
     saved_bindings = json.loads(bindings_path.read_text()) if continuation and bindings_path.is_file() else {}
+    if continuation and not (planning_recovery or remediation_reentry) and saved_bindings:
+        previous_mode = saved_bindings.get("worker_model_mode", "configured")
+        if previous_mode not in {"configured", "inherited"}:
+            raise ValueError("worker_model_mode_invalid")
+        if worker_model_mode and worker_model_mode != previous_mode:
+            raise ValueError("worker_model_mode_conflict")
+        worker_model_mode = previous_mode
+    worker_model_mode = worker_model_mode or "configured"
     previous_source_baseline = saved_bindings.get("coordinator_execution", {}).get("source_read_only_baseline")
     previous_run_bindings = {}
     if not (remediation_reentry or planning_recovery):
@@ -3543,6 +3555,7 @@ def prepare_run(
     )
     resolved_runtime_agents = runtime_agents.resolve() if runtime_agents else None
     manifest = resolve_bindings(playbook, resolved_runtime_agents)
+    manifest["worker_model_mode"] = worker_model_mode
     manifest["prepared_at"] = datetime.now(UTC).isoformat().replace("+00:00", "Z")
     manifest["execution_repository"] = str(resolved_execution_repository)
     manifest["source_checkout"] = str(source_checkout)
@@ -4310,6 +4323,8 @@ def main() -> int:
     parser.add_argument("--work-item")
     parser.add_argument("--playbook")
     parser.add_argument("--runtime-agents", type=Path)
+    parser.add_argument("--worker-model-mode", choices=("configured", "inherited"),
+                        help="Use configured worker overrides or inherit the active parent model and effort")
     parser.add_argument("--provider-session", type=Path,
                         help="Optional assertion of the current native parent record; normally omit for automatic binding")
     parser.add_argument("--lifecycle", choices=("planning", "remediation"),
@@ -4396,6 +4411,7 @@ def main() -> int:
             args.execution_profile,
             input_data,
             args.authorize_prior_parent_thread,
+            args.worker_model_mode,
         )
     except PermissionError as error:
         root = resolve_repository_paths(args.execution_repository)[0] / ".thoughts" / args.work_item

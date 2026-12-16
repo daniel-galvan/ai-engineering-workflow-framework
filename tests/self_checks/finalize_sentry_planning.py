@@ -52,11 +52,14 @@ def self_test() -> None:
             notice = dispatch_message(packet, activation_message(packet, {"objective": "Synthetic worker receipt"}), contract)
             rows.extend([event(index, "response_item", type="function_call", namespace="collaboration",
                 name="spawn_agent", arguments=json.dumps({"task_name": handle.rsplit("/", 1)[-1], "message": notice,
-                    "fork_turns": "none", "model": packet["model"], "reasoning_effort": packet["effort"]})),
+                    "fork_turns": "none", **({} if bindings.get("worker_model_mode") == "inherited" else
+                    {"model": packet["model"], "reasoning_effort": packet["effort"]})})),
                 event(index, "event_msg", item={"type": "SubAgentActivity", "kind": "started",
                                                "agent_path": handle, "agent_thread_id": child_id})])
             child = root / f"{worker}.jsonl"
             child.write_text("\n".join(json.dumps(row) for row in [event(index, "session_meta", id=child_id),
+                *([event(index + 1, "turn_context", model="gpt-6.1-terra", effort="high")]
+                  if bindings.get("worker_model_mode") == "inherited" else []),
                 event(index + 1, "response_item", type="custom_tool_call", call_id="contract", name="exec",
                       input='await tools.exec_command(' + json.dumps({"cmd": "cat " + str(contract)}) + ')'),
                 event(index + 2, "response_item", type="custom_tool_call_output", call_id="contract", output=contract.read_text())]) + "\n")
@@ -141,7 +144,8 @@ def self_test() -> None:
         prepared = subprocess.run(
             [sys.executable, str(ROOT / "scripts" / "prepare_run.py"),
              "--execution-repository", str(execution_repository), "--work-item", "ITEM-34",
-             "--playbook", "sentry_issue_remediation", "--input-manifest", str(input_source)],
+             "--playbook", "sentry_issue_remediation", "--worker-model-mode", "inherited",
+             "--input-manifest", str(input_source)],
             capture_output=True, text=True, check=True,
         )
         artifact_root = Path(json.loads(prepared.stdout)["artifact_root"])
@@ -188,6 +192,9 @@ def self_test() -> None:
         assert fixture_fix['supported_intended_change'] in summary
         assert fixture_fix['plan']['residual_uncertainty'] in summary
         recorded = json.loads((artifact_root / "finalization_packet.json").read_text())
+        fix_worker = next(row for row in recorded["workers"] if row["Worker"] == "fix-design")
+        assert fix_worker["Configured model/effort"] != fix_worker["Provider-observed model/effort"]
+        assert fix_worker["Provider-observed model/effort"] == "gpt-6.1-terra / high"
         assert len(recorded["repositories"]) == 2
         assert recorded["repositories"][1]["Full revision"] == _git(receiver, "rev-parse", "HEAD")
         cli = subprocess.run([sys.executable, str(ROOT / "scripts/finalize_sentry_planning.py"),

@@ -30,6 +30,89 @@ class V7SentryAcceptance(unittest.TestCase):
         repository.mkdir()
         return self.builder.fixture(str(repository), "sentry_issue_remediation", "sentry_solution_architect")
 
+    def test_worker_can_inherit_parent_model_without_overrides(self):
+        repository = self.root / "inherited"
+        repository.mkdir()
+        fixture = self.builder.fixture(str(repository), "sentry_issue_remediation",
+                                       "sentry_solution_architect", worker_model_mode="inherited")
+        run, root, role = fixture[:3]
+        bundle = run["activation_packet_bundle"]
+        result = subprocess.run([sys.executable, str(ROOT / "scripts/validate_worker_runtime.py"),
+            "--activation-packet-bundle", bundle["path"], "--expected-agent", role,
+            "--expected-bundle-sha256", bundle["sha256"]], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(json.loads(result.stdout)["launch_arguments"], {"fork_turns": "none"})
+        trace, ledger = self.builder.export(fixture)
+        self.assertEqual(trace["audit"]["status"], "passed", trace["audit"])
+        self.assertEqual(launch_binding_errors(trace, root, role, ledger), [])
+        self.assertEqual(trace["runtime_configurations"][0]["model"], "gpt-6.1-terra")
+        from scripts.finalize_sentry_planning import _binding
+        baseline, actual = _binding(run, role, trace["runtime_configurations"][0])
+        self.assertNotEqual(baseline, actual)
+        self.assertEqual(actual, "gpt-6.1-terra / high")
+        self.assertEqual(_binding(run, role)[1], "Not exposed; inherited from coordinator")
+
+    def test_preparation_cli_selects_inherited_mode(self):
+        repository = self.root / "cli-repo"
+        repository.mkdir()
+        for args in (("init", "-q"), ("config", "user.name", "Fixture"),
+                     ("config", "user.email", "fixture@example.invalid"),
+                     ("commit", "--allow-empty", "-qm", "Fixture")):
+            subprocess.run(["git", "-C", str(repository), *args], check=True, capture_output=True)
+        inputs = {"schema_version": 1, "status": "explicit", "inputs": [{"Input ID": "IN-001",
+                  "Input or artifact": "Synthetic issue", "Source or path": "Current user request",
+                  "Authority": "User", "Status": "Registered"}]}
+        command = [sys.executable, str(ROOT / "scripts/prepare_run.py"), "--execution-repository", str(repository),
+                   "--work-item", "CASE-1", "--playbook", "sentry_issue_remediation",
+                   "--worker-model-mode", "inherited", "--input-json", "-"]
+        result = subprocess.run(command, input=json.dumps(inputs), capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        run = json.loads(result.stdout)
+        self.assertEqual(run["worker_model_mode"], "inherited")
+        bundle = json.loads(Path(run["activation_packet_bundle"]["path"]).read_text())
+        self.assertEqual(bundle["packets"]["sentry_solution_architect"]["worker_model_mode"], "inherited")
+
+    def test_continuation_keeps_the_prepared_model_mode(self):
+        repository = self.root / "continuation"
+        repository.mkdir()
+        fixture = self.builder.fixture(str(repository), "sentry_issue_remediation",
+                                       "sentry_solution_architect", worker_model_mode="inherited")
+        original = fixture[0]
+        continued = prepare_run.prepare_run(repository, "ITEM-1", "sentry_issue_remediation", None, True,
+                                            input_manifest=Path(original["run_input_manifest"]["path"]))
+        self.assertEqual(continued["worker_model_mode"], "inherited")
+        self.assertEqual(continued["run_id"], original["run_id"])
+        with self.assertRaisesRegex(ValueError, "worker_model_mode_conflict"):
+            prepare_run.prepare_run(repository, "ITEM-1", "sentry_issue_remediation", None, True,
+                                    input_manifest=Path(original["run_input_manifest"]["path"]),
+                                    worker_model_mode="configured")
+
+    def test_activation_guard_rejects_a_changed_model_mode(self):
+        import hashlib
+        repository = self.root / "tampered"
+        repository.mkdir()
+        fixture = self.builder.fixture(str(repository), "sentry_issue_remediation",
+                                       "sentry_solution_architect", worker_model_mode="inherited")
+        bundle = fixture[0]["activation_packet_bundle"]
+        path = Path(bundle["path"])
+        payload = json.loads(path.read_text())
+        payload["packets"]["sentry_solution_architect"]["worker_model_mode"] = "configured"
+        path.write_text(json.dumps(payload))
+        digest = hashlib.sha256(path.read_bytes()).hexdigest()
+        self.assertIn("worker_model_mode_mismatch", runtime.activation_packet_errors(
+            path, "sentry_solution_architect", digest))
+
+    def test_inherited_mode_rejects_model_override_and_nonfresh_context(self):
+        from scripts.provider_runtime import worker_launch_errors
+        expected = {"model": "configured-model", "effort": "medium"}
+        self.assertEqual(worker_launch_errors({"fork_turns": "none"}, expected, "inherited", "role"), [])
+        self.assertIn("worker_inherited_model_override:role", worker_launch_errors(
+            {"fork_turns": "none", "model": "other"}, expected, "inherited", "role"))
+        self.assertIn("worker_fresh_context_required:role", worker_launch_errors(
+            {"fork_turns": "all"}, expected, "inherited", "role"))
+        self.assertIn("worker_launch_model_mismatch:role", worker_launch_errors(
+            {"fork_turns": "none"}, expected, "configured", "role"))
+
     def test_native_wrong_launch_and_inherited_context_are_rejected(self):
         for index, changes in enumerate(({"fork_turns": "all", "model": None, "reasoning_effort": None},
                                           {"model": "wrong-model"}, {"reasoning_effort": "low"})):

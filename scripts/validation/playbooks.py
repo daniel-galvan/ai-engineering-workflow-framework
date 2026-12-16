@@ -897,7 +897,7 @@ def validate_sentry_execution() -> None:
         "15-17 minutes when cross-repository analysis",
         "deterministic finalization",
         "initialization acknowledgement",
-        "exact model and reasoning effort",
+        "prepared model mode",
         "framework_revision_mismatch",
         "make a stale prompt match",
         "minimal work-record skeleton",

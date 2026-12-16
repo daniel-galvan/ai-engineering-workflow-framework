@@ -766,7 +766,8 @@ def _validate_work_record(path: Path, require_terminal: bool = False, *, allow_u
                     f"{path}: Codex worker ledger must record provider-observed model/effort or an explicit "
                     f"unavailable marker for {row.get('Worker', role)}"
                 )
-            elif not model_observation_unavailable(observed) and observed != configured:
+            elif (manifest.get("worker_model_mode", "configured") == "configured"
+                  and not model_observation_unavailable(observed) and observed != configured):
                 fail(f"{path}: {row.get('Worker', role)} provider-observed model/effort must match configured model/effort")
     fix_worker_rows = [
         row for row in worker_rows

@@ -2144,6 +2144,24 @@ def runtime_configurations(source: Path, thread: str, observed_at: str) -> list[
                 if row.get("type") == "turn_context" and timestamp(row["timestamp"]) <= timestamp(observed_at)]
 
 
+def worker_launch_errors(launch: dict, expected: dict, mode: str, role: str) -> list[str]:
+    """Validate fresh context and either configured overrides or genuine inheritance."""
+    errors = []
+    if launch.get("fork_turns") != "none":
+        errors.append("worker_fresh_context_required:" + role)
+    if mode == "inherited":
+        if launch.get("model") is not None or launch.get("reasoning_effort") is not None:
+            errors.append("worker_inherited_model_override:" + role)
+    elif mode == "configured":
+        if launch.get("model") != expected["model"]:
+            errors.append("worker_launch_model_mismatch:" + role)
+        if launch.get("reasoning_effort") != expected["effort"]:
+            errors.append("worker_launch_effort_mismatch:" + role)
+    else:
+        errors.append("worker_model_mode_invalid:" + role)
+    return errors
+
+
 def launch_binding_errors(trace: dict, root: Path, role: str, ledger: dict | None = None) -> list[str]:
     """Check provider launch and child execution metadata, independently of instruction delivery."""
     try:
@@ -2165,18 +2183,13 @@ def launch_binding_errors(trace: dict, root: Path, role: str, ledger: dict | Non
         if not contract.get("launch_binding_required") and not any(launch.values()):
             return []
         expected = bindings["bindings"][role]
-        errors = []
-        if launch.get("fork_turns") != "none":
-            errors.append("worker_fresh_context_required:" + role)
-        if launch.get("model") != expected["model"]:
-            errors.append("worker_launch_model_mismatch:" + role)
-        if launch.get("reasoning_effort") != expected["effort"]:
-            errors.append("worker_launch_effort_mismatch:" + role)
+        mode = bindings.get("worker_model_mode", "configured")
+        errors = worker_launch_errors(launch, expected, mode, role)
         for field, expected_field, error in (
                 ("Observed model", "model", "worker_activation_model_mismatch"),
                 ("Observed effort", "effort", "worker_activation_effort_mismatch")):
             value = launches[0].get(field)
-            if value is not None and value != expected[expected_field]:
+            if mode == "configured" and value is not None and value != expected[expected_field]:
                 errors.append(error + ":" + role)
         activation_metadata = {
             target: launches[0][field]
@@ -2191,8 +2204,11 @@ def launch_binding_errors(trace: dict, root: Path, role: str, ledger: dict | Non
         if trace.get("launch") != launch or trace.get("runtime_configurations") != observed:
             errors.append("worker_launch_receipt_mismatch:" + role)
         for value in observed:
-            if (value.get("model") is not None and value["model"] != expected["model"]
-                    or value.get("effort") is not None and value["effort"] != expected["effort"]):
+            expected_runtime = expected if mode == "configured" else activation_metadata
+            if (expected_runtime.get("model") is not None and value.get("model") is not None
+                    and value["model"] != expected_runtime["model"]
+                    or expected_runtime.get("effort") is not None and value.get("effort") is not None
+                    and value["effort"] != expected_runtime["effort"]):
                 errors.append("worker_runtime_configuration_mismatch:" + role)
         return list(dict.fromkeys(errors))
     except (OSError, ValueError, KeyError, TypeError, AttributeError, StopIteration) as error:

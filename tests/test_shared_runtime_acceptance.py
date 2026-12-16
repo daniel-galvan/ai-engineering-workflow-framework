@@ -561,13 +561,15 @@ class SharedRuntimeAcceptance(unittest.TestCase):
             self.assertEqual(closure.read_bytes(), before)
             self.assertEqual(json.loads(separate.read_text())["runtime_closure"][0]["Runtime status"], "Pending")
 
-    def fixture(self, directory, playbook="feature_delivery", role="current_state_investigator", remediation=False):
+    def fixture(self, directory, playbook="feature_delivery", role="current_state_investigator", remediation=False,
+                worker_model_mode=None):
         repository = Path(directory)
         inputs = repository / "inputs.json"
         inputs.write_text(json.dumps({"schema_version": 1, "status": "explicit", "inputs": [{
             "Input ID": "IN-001", "Input or artifact": "Supplied synthetic occurrence", "Source or path": "User",
             "Authority": "User", "Classification": "supplied occurrence", "Expected use": "Investigate", "Status": "Verified"}]}))
-        run = preparation.prepare_run(repository, "ITEM-1", playbook, None, False, input_manifest=inputs)
+        run = preparation.prepare_run(repository, "ITEM-1", playbook, None, False, input_manifest=inputs,
+                                      worker_model_mode=worker_model_mode)
         root = Path(run["artifact_root"])
         if remediation:
             from scripts.review_evidence import PLAN_FIXTURE
@@ -586,7 +588,7 @@ class SharedRuntimeAcceptance(unittest.TestCase):
             with patch.object(preparation, "_verify_ready_planning"):
                 run = preparation.prepare_run(repository, "ITEM-1", playbook, None, True,
                     input_manifest=Path(run["run_input_manifest"]["path"]), remediation_reentry=True,
-                    approval_reference="Synthetic explicit user approval")
+                    approval_reference="Synthetic explicit user approval", worker_model_mode=worker_model_mode)
         packet = json.loads(Path(run["activation_packet_bundle"]["path"]).read_text())["packets"][role]
         result_contract = packet.get("worker_contract") or {}
         if result_contract.get("result_hash_required"):
@@ -646,7 +648,8 @@ class SharedRuntimeAcceptance(unittest.TestCase):
         parent_rows = [event(0, "session_meta", id=PARENT),
             event(1, "response_item", type="function_call", namespace="collaboration", name="spawn_agent",
                   call_id="spawn", arguments=json.dumps({"task_name": "worker", "message": "opaque",
-                    "fork_turns": "none", "model": packet["model"], "reasoning_effort": packet["effort"]})),
+                    "fork_turns": "none", **({} if worker_model_mode == "inherited" else
+                    {"model": packet["model"], "reasoning_effort": packet["effort"]})})),
             event(1, "event_msg", item={"type": "SubAgentActivity", "kind": "started",
                                       "agent_path": handle, "agent_thread_id": CHILD}),
             event(2, "response_item", type="function_call_output", call_id="spawn", output=""),
@@ -660,7 +663,8 @@ class SharedRuntimeAcceptance(unittest.TestCase):
                   input='const r = await tools.exec_command(' + json.dumps({"cmd": "cat " + str(contract)}) + '); text(r.output);'),
             event(3, "response_item", type="custom_tool_call_output", call_id="contract", output=contract.read_text()),
             event(5, "turn_context", turn_id="00000000-0000-0000-0000-000000000004",
-                  model=packet["model"], effort=packet["effort"]),
+                  model="gpt-6.1-terra" if worker_model_mode == "inherited" else packet["model"],
+                  effort="high" if worker_model_mode == "inherited" else packet["effort"]),
             event(8, "response_item", type="custom_tool_call", call_id="current", name="exec",
                   input='await tools.exec_command({cmd:"pwd"})')]
         if result_contract.get("result_hash_required"):
@@ -711,6 +715,28 @@ class SharedRuntimeAcceptance(unittest.TestCase):
             row["Status source"] = "list_agents"
             errors = _worker_runtime_audit_errors(packet, root / "finalization_packet.json", {row["Worker"]})
             self.assertIn("fan_in_requires_completed_status:current_state_investigator", errors)
+
+    def test_merger_accepts_and_reports_inherited_worker_settings(self):
+        from scripts.merge_techops_result import merge_result
+        with tempfile.TemporaryDirectory() as directory:
+            fixture = self.fixture(directory, "techops_issue_remediation", "current_state_investigator",
+                                   worker_model_mode="inherited")
+            run, root, role, *_ = fixture
+            template = json.loads((preparation.ROOT / "templates/finalization_packet.json").read_text())
+            self.set_worker_response(fixture, {"run_id": run["run_id"], "worker_result": {
+                **dict.fromkeys(template["worker_results"][0], "Current evidence"),
+                "Worker": "issue-evidence", "Outcome": "complete"},
+                "evidence": [{**dict.fromkeys(template["evidence"][0], "Current evidence"), "Evidence ID": "E-ISS-1"}],
+                "integration_decision": {"decision": "not_required", "reason": "Single component",
+                                         "evidence_refs": "E-ISS-1"}})
+            trace, ledger = self.export(fixture)
+            Path(run["runtime_evidence"]["ledger"]).write_text(json.dumps(ledger))
+            trace_path = root / "trace.json"
+            trace_path.write_text(json.dumps(trace))
+            packet_path = root / "finalization_packet.json"
+            merge_result(packet_path, role, trace=trace_path)
+            row = json.loads(packet_path.read_text())["workers"][0]
+            self.assertEqual(row["Provider-observed model/effort"], "gpt-6.1-terra / high")
 
     def test_merger_registers_passed_trace_with_result_atomically(self):
         from scripts.merge_techops_result import merge_result

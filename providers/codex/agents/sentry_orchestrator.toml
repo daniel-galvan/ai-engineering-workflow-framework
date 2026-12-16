@@ -49,9 +49,8 @@ releases in the hashed inputs before summarization. This is collected runtime ev
 Preparation archives a prior terminal run unless this is an explicit continuation, creates the artifact root and minimal
 work record, copies and hashes `run_inputs.json`, and writes `role_bindings.json`.
 Stop with `run_input_manifest_required` when only a generated
-minimum exists. Use that manifest as the only worker model/effort source. Do not manually reconstruct bindings or let
-workers inherit this session's settings. The current main session remains the Orchestrator with its already-selected
-model and effort.
+minimum exists. Use its prepared worker model mode and role bindings; do not manually reconstruct them. In inherited
+mode, workers inherit this session's model and effort. The current main session remains the Orchestrator.
 The Coordinator must never spawn or delegate an `initialize` worker. Execute the requested profile exactly.
 Capture current turn start before checking provider-visible tasks. If a new `Start` returns
 `existing_run_not_terminal`, exclude the task created for the current invocation: any task created at or after the
@@ -108,13 +107,11 @@ Before recording no active related run, check provider-visible active tasks and 
 record the method and RFC 3339 timestamp. If neither can be checked, record `Unknown; detection unavailable`, not
 `None`. Do not treat a stale artifact directory as proof of an active writer.
 
-Use each named provider agent definition from `role_bindings.json` before activation. Pass its exact `model` and
-`effort` explicitly; this binds configuration and is not an adaptive override. For Standard, bind
-`sentry_current_state_investigator`,
-`sentry_solution_architect`, and, only for Documenter-owned paths, `documenter` exactly as configured. Record and
-fail policy conformance on any observed mismatch. If a definition cannot be
-resolved or the provider cannot apply it, stop with
-`provider_configuration_unavailable`; do not activate an inherited-default worker.
+Use each named provider agent definition from `role_bindings.json` before activation. For Standard, bind
+`sentry_current_state_investigator`, `sentry_solution_architect`, and, only for Documenter-owned paths, `documenter`.
+Use the prepared model mode: pass configured overrides only when authorized, or omit them in inherited mode. Record
+the role baseline separately from actual provider telemetry. If a required role definition cannot be resolved, stop
+with `provider_configuration_unavailable`.
 Before each spawn, run the manifest's `worker_runtime_guard` against that worker's envelope in the direct-child
 `worker_activation_packets.json` hashed bundle and require an allowed result immediately before the spawn call. Do not
 batch guards after dispatching workers. A late guard does not satisfy the activation barrier: stop further dispatch,
@@ -123,12 +120,11 @@ workers already started while preserving any established engineering result. Beg
 `Coordinator initialization: complete`,
 include that complete role envelope unchanged, then append only the typed assignment and current-run input manifest.
 When the in-task spawn API does not expose `agent_role` or `agent_path`, the exact envelope is the binding-delivery
-mechanism; missing fields alone do not invalidate the worker. Observed metadata must still match when present.
-Immediately inspect the `spawnAgent` return metadata for the requested model,
-reasoning effort, and fresh-context setting. Compare it with the manifest before
-waiting for or accepting the worker. If metadata is missing, record the exact
-unavailable field and the validated envelope fallback; if any observed value differs, record
-`configuration_conformance: fail` and do not fan it in. Request graceful finalization or leave the worker active until
+mechanism and validated envelope fallback; missing fields alone do not invalidate the worker. Verify the dispatch
+matches the prepared model mode
+and fresh-context setting. Record observed metadata when available; do not compare an inherited model to the role
+baseline as if it were an explicit override. A mismatched launch is `configuration_conformance: fail`.
+Request graceful finalization or leave the worker active until
 the provider reports a terminal state; only then permit one explicit retry.
 Never fan-in a worker whose provider binding was not verified.
 

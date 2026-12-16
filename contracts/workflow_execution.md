@@ -105,16 +105,11 @@ authorized, say that earlier decisions were not reviewed. Do not assume no decis
 would materially change the outcome, resolve it with the user or an explicitly authorized source before claiming
 readiness.
 
-For every delegated activation, the Coordinator MUST pass the exact manifest
-`model`, reasoning effort, and fresh-context setting to the provider primitive.
-The native dispatch record MUST prove those exact launch arguments were sent.
-When the provider exposes applied activation metadata, inspect it before
-accepting or waiting on the worker; a mismatch or rejected binding is a
-configuration-conformance failure. Missing applied telemetry alone does not
-invalidate a launch proven by the native dispatch record: record `Not exposed;`
-with the exact explicit binding and do not claim that binding was observed as
-applied. The Coordinator MUST stop a rejected or mismatched worker, allow at
-most one explicit retry, and MUST NOT fan in an unverified worker result.
+For every delegated activation, the Coordinator MUST use the prepared model mode and fresh-context setting. In
+configured mode, the native dispatch must prove the exact model and effort were sent. In inherited mode, it must
+prove those overrides were omitted. Record provider-observed model and effort when exposed, or `Not exposed;` with
+the actual launch mode. Do not claim a role baseline was applied when the worker inherited its settings. A rejected
+or mismatched launch is a configuration-conformance failure; do not fan in an unverified result.
 
 Active-run artifacts MUST be direct children of the declared durable artifact
 root. New items use the item's `run/` directory as the durable artifact root. Existing flat items keep their layout.
@@ -175,14 +170,14 @@ the source of truth.
 | `INV-29` | Ready independent workers MUST run in parallel when runtime capacity exists; duplicate investigation requires a recorded discrepancy. | [Parallelism Semantics](#parallelism-semantics) |
 | `INV-30` | A managed worktree of the declared repository MUST be the source checkout, while durable artifacts remain under the declared repository path. | [Durable Artifact Root](#durable-artifact-root) |
 | `INV-31` | After delegation, the owning technical worker MUST perform the assigned investigation; the Coordinator may repeat it only for a recorded discrepancy. | [Stage Completion and Fan-In](#stage-completion-and-fan-in) |
-| `INV-32` | Provider-configured worker model and effort MUST be bound explicitly when the runtime otherwise inherits Coordinator settings. | [Profile Execution Semantics](#profile-execution-semantics) |
+| `INV-32` | Worker model mode MUST follow the prepared binding and the provider's higher-priority runtime restrictions. | [Profile Execution Semantics](#profile-execution-semantics) |
 | `INV-33` | A final handoff MUST reconcile durable artifact state with fan-in, runtime closure, worker outcomes, and engineering outcome before release. Evaluation runs additionally reconcile declared metrics and timing. | [Final Handoff Reconciliation](#final-handoff-reconciliation) |
 | `INV-34` | A remediation run sharing an execution repository with another active run MUST use an isolated managed worktree and run artifact root. | [Concurrent Run Isolation](#concurrent-run-isolation) |
 | `INV-35` | Every worker activation MUST include a compact value/source/authority manifest for its assigned Input IDs. | [Input Delivery and Consumption Gate](#input-delivery-and-consumption-gate) |
 | `INV-36` | A terminal work record MUST retain the required finalization fields, and the final answer MUST reproduce their canonical values without relabeling them. | [Final Handoff Reconciliation](#final-handoff-reconciliation) |
 | `INV-37` | A terminal work record MUST pass the packaged framework validator before the handoff is released. | [Final Handoff Reconciliation](#final-handoff-reconciliation) |
 | `INV-38` | A new run MUST start from fresh current-run artifacts; only an explicit continuation may reuse the current record. Evaluation telemetry is required only for declared evaluation runs. | [Run Identity and Continuation](#run-identity-and-continuation) |
-| `INV-39` | Worker model and effort MUST come from the prepared role-binding manifest and be explicit in the native dispatch record; compare provider-applied values when exposed and record unavailable telemetry as `Not exposed;` with the exact launch binding. | [Profile Execution Semantics](#profile-execution-semantics) |
+| `INV-39` | Native dispatch MUST prove the prepared configured or inherited model mode; record provider-observed model and effort or an explicit unavailable marker. | [Profile Execution Semantics](#profile-execution-semantics) |
 | `INV-40` | Delegated workers MUST start in fresh context and MUST NOT repeat Coordinator initialization. | [Worker Contract](#worker-contract) |
 | `INV-41` | Explicit current-run skill or plugin enable/disable directives MUST be propagated to every worker and correction turn. | [Authoritative Run Inputs](#authoritative-run-inputs) |
 | `INV-42` | Feature Delivery MUST inventory and review Jira attachments and every declared asset source before planning readiness. | [Feature Delivery Asset Gate](#feature-delivery-asset-gate) |
@@ -837,15 +832,13 @@ status.
 The Orchestrator must not silently downgrade a profile to a smaller worker graph. If required delegation is unavailable,
 the run is `not_executed` or `blocked`; it is not a successful execution of the requested profile.
 
-Before each AI-worker activation, resolve the provider agent definition and bind its configured model and reasoning
-effort. Resolve the definition through the selected adapter and record its source and status; an absent optional
-runtime view does not make the canonical provider definition unavailable. When the activation operation inherits the
-Coordinator by default, pass those exact values explicitly; this is configuration binding,
-not adaptive escalation. If provider telemetry exposes the applied model and effort, record the returned values. If the
-runtime does not expose applied telemetry, record an explicit `Not exposed; ...` marker alongside the exact launch
-binding; this is not a substitution. If the runtime rejects or reports a mismatch, record the mismatch and do not
-activate the worker. Unrecorded or accepted model/effort substitution is prohibited. A run whose required worker cannot
-be bound stops with `provider_configuration_unavailable`; it does not continue on inherited defaults.
+Before each AI-worker activation, resolve the provider role definition and record its source and status. An absent
+optional runtime view does not make the canonical definition unavailable. Use the prepared model mode: configured
+mode passes the role's model and effort when authorized; inherited mode omits both overrides and inherits the active
+Coordinator's settings. The hashed role envelope still delivers the worker's instructions in either mode. Record the
+role baseline separately from provider-observed values. If telemetry is unavailable, record `Not exposed;` and the
+launch mode. If a required role cannot be resolved, stop with `provider_configuration_unavailable`. Reject a dispatch
+that violates its prepared mode or uses inherited conversation context.
 
 `requested` means the graph has not started, `in_progress` means required workers are active or awaiting fan-in, and
 `executed` means all required workers returned terminal envelopes and fan-in passed. `not_executed` means the graph

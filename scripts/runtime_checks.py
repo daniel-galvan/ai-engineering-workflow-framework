@@ -44,10 +44,10 @@ FORBIDDEN_CONTEXT_PATTERNS = (
 
 
 try:
-    from provider_runtime import (worker_binding, DELIVERY_WORKERS, launch_binding_errors, read_runtime_events,
-                                  validate_prepared_provider_source, latest_worker_dispatch, timestamp)
+    from provider_runtime import (worker_binding, DELIVERY_WORKERS, launch_binding_errors, worker_launch_errors,
+                                  read_runtime_events, validate_prepared_provider_source, latest_worker_dispatch, timestamp)
 except ModuleNotFoundError:
-    from scripts.provider_runtime import (worker_binding, DELIVERY_WORKERS, launch_binding_errors,
+    from scripts.provider_runtime import (worker_binding, DELIVERY_WORKERS, launch_binding_errors, worker_launch_errors,
                                           read_runtime_events, validate_prepared_provider_source,
                                           latest_worker_dispatch, timestamp)
 
@@ -356,7 +356,10 @@ def dispatch_notice(packet: dict, message: str, path: Path) -> str:
               "Do not include or rely on unrelated chats, sessions, or other memory files unless the current user "
               "explicitly identifies and authorizes the exact source. Verify current claims against current evidence. "
               "Do not search the artifact directory or archives.\n"
-            + f"Role: {packet['agent']}; model/effort: {packet['model']} / {packet['effort']}.\n"
+            + (f"Role: {packet['agent']}; model/effort inherited from the coordinator "
+               f"(role baseline: {packet['model']} / {packet['effort']}).\n"
+               if packet.get("worker_model_mode") == "inherited" else
+               f"Role: {packet['agent']}; model/effort: {packet['model']} / {packet['effort']}.\n")
             + f"Run ID: {packet['run_id']}.\n"
             + file_identity
             + f"Verify its SHA256 is {digest}; stop on mismatch.\n"
@@ -531,8 +534,7 @@ def _feature_delivery_activation_errors(path: Path, manifest: dict, implementer_
                 return ["delivery_activation_fresh_inventory_required"]
             expected = manifest.get("bindings", {}).get(role, {})
             launch = dispatch.get("Launch", {})
-            if (launch.get("fork_turns") != "none" or launch.get("model") != expected.get("model")
-                    or launch.get("reasoning_effort") != expected.get("effort")):
+            if worker_launch_errors(launch, expected, manifest.get("worker_model_mode", "configured"), role):
                 return ["worker_launch_binding_mismatch:" + role]
             trace = {"run_id": run_id, "spawn": {
                 "agent": handle.rsplit("/", 1)[-1], "binding_agent": role, "provider_handle": handle,

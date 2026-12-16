@@ -1843,6 +1843,8 @@ def prepare_analytical_failure(
         _append_unique_artifact(artifacts, artifact)
     packet["durable_artifacts"] = artifacts
     configured = f"{binding['model']} / {binding['effort']}"
+    observed = ("Not exposed; inherited from coordinator"
+                if manifest.get("worker_model_mode") == "inherited" else configured)
     normalized_handles = list(dict.fromkeys(completed_handles))
     worker_handle = ", ".join(normalized_handles) if normalized_handles else "None"
     workers = _material_rows(packet.get("workers"), "Worker")
@@ -1857,7 +1859,7 @@ def prepare_analytical_failure(
             "Worker": stage["worker"], "Role": stage["role"], "Assigned inputs": "IN-001",
             "Mode": "investigation", "Depth": "standard", "Skills": "Bounded Sentry analysis",
             "Tools": "Mapped provider operations", "Capacity": "one worker", "Configured model/effort": configured,
-            "Provider-observed model/effort": configured, "Usage": "Provider telemetry unavailable",
+            "Provider-observed model/effort": observed, "Usage": "Provider telemetry unavailable",
             "Depends on": "Coordinator initialization", "Outcome": "failed", "Confidence": "High",
         })
     packet["workers"] = workers
@@ -1882,7 +1884,7 @@ def prepare_analytical_failure(
         "Worker": stage["worker"], "Outcome": "failed", "Confidence": "High",
         "Unique contribution": unique_contribution,
         "Evidence / claim refs": f"{evidence_id} / {claim_id}", "Uncertainties / blockers": reason,
-        "Actual model/effort": configured, "Usage/credits": "Provider telemetry unavailable",
+        "Actual model/effort": observed, "Usage/credits": "Provider telemetry unavailable",
     }
     if failed_result:
         failed_result.update(result_row)

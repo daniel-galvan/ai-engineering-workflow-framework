@@ -431,8 +431,12 @@ def _binding(manifest: dict[str, object], agent: str, observed: dict | None = No
     if not isinstance(value, dict):
         raise ValueError(f"missing role binding: {agent}")
     model_effort = f"{value['model']} / {value['effort']}"
-    actual = f"{observed['model']} / {observed['effort']}" if observed else (
-        f"Not exposed; configured binding {value['model']} / {value['effort']}")
+    if observed and observed.get("model") and observed.get("effort"):
+        actual = f"{observed['model']} / {observed['effort']}"
+    elif manifest.get("worker_model_mode") == "inherited":
+        actual = "Not exposed; inherited from coordinator"
+    else:
+        actual = f"Not exposed; configured binding {value['model']} / {value['effort']}"
     return model_effort, actual
 
 

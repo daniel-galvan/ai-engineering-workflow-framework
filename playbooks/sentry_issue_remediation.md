@@ -326,10 +326,9 @@ Workers use the shared result envelope defined in the execution contract. Sentry
 For `deep`, start `failure-topology` and `repository-integration` in parallel after `evidence-topology`. Both consume
 the normalized evidence artifact and repeat raw queries only for a recorded discrepancy.
 
-Provider-specific model, effort, and agent mappings are supplied by the selected provider adapter. The Orchestrator
-MUST pass each named definition's exact model and reasoning effort when the runtime would otherwise inherit its own
-settings. This explicit configuration binding is required; a different value is an adaptive escalation and control
-failure.
+Provider-specific role definitions are supplied by the selected provider adapter. Use the prepared model mode and
+honor host restrictions: configured mode passes the authorized role settings; inherited mode omits overrides. Record
+the role baseline separately from provider-observed settings.
 
 ## Effort Escalation
 
