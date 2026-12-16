@@ -50,11 +50,11 @@ relevant service, Loki data source, and selective service query can be determine
 or an existing configuration. Do not search other services, guess the data source or labels, or invent an identifier.
 If the scope is not known, record that the check was skipped; Evidence Topology checks later when it has enough context.
 
-Use the configured Grafana connector first. Allow at most one targeted Grafana tool-discovery call for the whole run
-and one short-window, bounded-result Loki query in this preflight. Include the event's correlation or trace ID in the
-query and stop it after 30 seconds. If the connector cannot read the needed logs, try an authorized browser route when
-it can answer the same question, following the
-provider's browser-access policy. Do not repeat an unchanged failed route. Linked Grafana evidence still follows its
+Use the configured Grafana connector first. Use targeted tool discovery as needed, reusing known tool details and
+avoiding repeated unchanged lookups when their results are available. Allow one short-window, bounded-result Loki
+query in this preflight. Include the event's correlation or trace ID in the query and stop it after 30 seconds. If the
+connector cannot read the needed logs, try an authorized browser route when it can answer the same question, following
+the provider's browser-access policy. Do not repeat an unchanged failed route. Linked Grafana evidence still follows its
 [shared access check](README.md#linked-grafana-evidence).
 
 Record the service, source, safe identifier, time window, query coverage, access result, and any limit or failure. A

@@ -483,9 +483,10 @@ When the selected event contains a correlation ID or trace ID, use that identifi
 relevant known services to search authorized Grafana Loki logs before asking an owner for more evidence. Keep the
 window short and centered on the event; extend it only as needed to check the subsequent outcome. Reuse the
 preflight observation, or check logs once the relevant scope is known if the preflight was skipped. Use a configured
-Grafana connector first; the preflight's discovery limit applies to the whole run. If the connector cannot read the
-needed logs, try an authorized browser route when it can answer the same question, following the provider's
-browser-access policy. Record any unavailable service or log route. Do not broaden the search or invent an identifier.
+Grafana connector first; use targeted tool discovery as needed, reusing known tool details and avoiding repeated
+unchanged lookups when their results are available. If the connector cannot read the needed logs, try an authorized
+browser route when it can answer the same question, following the provider's browser-access policy. Record any
+unavailable service or log route. Do not broaden the search or invent an identifier.
 The existing Sentry query and time limits still apply.
 
 1. Reconstruct the request from the available logs: what failed first, what retried, and what happened afterward.

@@ -31,9 +31,10 @@ When the selected event has a correlation ID or trace ID, search authorized Graf
 services in a short window around the event before asking an owner for more evidence. Extend the window only as needed
 to check the subsequent outcome. Reuse the assigned preflight observation without repeating a complete query or an
 unchanged failed route. If the preflight was skipped, check logs once the scope is known. Further bounded queries may
-fill incomplete coverage or use restored access. Use a configured Grafana connector first; at most one targeted
-Grafana discovery call is allowed for the whole run, including preflight. If the connector cannot read the needed logs,
-try an authorized browser route when it can answer the same question, following the provider's browser-access policy.
+fill incomplete coverage or use restored access. Use a configured Grafana connector first; use targeted tool discovery
+as needed, reusing known tool details and avoiding repeated unchanged lookups when their results are available. If the
+connector cannot read the needed logs, try an authorized browser route when it can answer the same question, following
+the provider's browser-access policy.
 Do not broaden the search, invent identifiers, or exceed the existing Sentry query limits. If no identifier, relevant
 service, or authorized log route is available, record any material limitation.
 
