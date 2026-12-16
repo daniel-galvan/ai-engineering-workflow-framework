@@ -61,7 +61,10 @@ was supplied. A Sentry-shaped work-item key is not an issue ID unless the prompt
 and `evidence source: supplied_occurrence`. When an explicit issue ID or URL and organization identity are
 available,
 reuse the Coordinator's successful source-access observations and selected route before requesting further data.
-For a necessary new lookup, resolve that issue directly before any project or issue search.
+Preserve the selected event's material safe resource and workflow identifiers, not just its trace ID. If the handoff
+is missing a material detail, first request it from the Coordinator's existing observation. If unavailable, use the
+exact selected event for a justified follow-up within the existing limits, or record the limitation. For a necessary
+new issue lookup, resolve that issue directly before any project or issue search.
 If required live issue or event access fails, return a blocked result with `required_source_unavailable` immediately.
 Do not continue repository analysis, downgrade to supplied logs, or authorize downstream Fix Design. Only an explicitly
 selected offline investigation may use `supplied_occurrence` without live access. Never send an issue request with a

@@ -39,8 +39,17 @@ occurrence and no live issue identity remains supported without Sentry access.
 
 If required live access becomes unavailable after activation, stop further analysis and downstream worker activation,
 report the access blocker, and close already-started workers. Preserve observations already collected; do not continue
-Fix Design or source changes while waiting for access. Successful gate observations and the selected route are passed
-to Evidence Topology for reuse rather than fetched again.
+Fix Design or source changes while waiting for access. Pass the selected route and safe gate observations to Evidence
+Topology for reuse. Include the selected event ID, timestamp, release, trace or correlation IDs, and material resource,
+operation, workflow, or participant identifiers present in its structured context or tags. Pass the safe values or a
+safe current-run artifact containing them; a trace-only summary is not enough. Mark material fields not present or
+unavailable, and omit secrets and unnecessary personal data.
+
+If a material detail is missing from the handoff, first obtain it from the Coordinator's existing observation when
+available. Otherwise, Evidence Topology may read the exact selected event as the justified follow-up within the existing
+Sentry query and time limits, or record the limitation. On recovery, check that reused observations belong to the
+selected occurrence and retain its needed details. Keep a frozen input manifest unchanged, and record any new
+observations in current-run evidence. Do not silently substitute a newer event for the selected occurrence.
 
 ## Conditional Correlated Loki Preflight
 

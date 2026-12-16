@@ -38,9 +38,12 @@ class PlanningRecovery(unittest.TestCase):
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name)
         self.inputs = self.root / "inputs.json"
+        self.gate_observation = {"issue": "ITEM-1", "route": "synthetic Jira connector",
+                                 "updated": "2026-10-12T00:00:00Z", "criterion": "Preserve the retry reason"}
         self.inputs.write_text(json.dumps({"inputs": [{
             "Input ID": "IN-001", "Input or artifact": "Jira ITEM-1",
             "Source or path": "Current request", "Authority": "User", "Status": "Verified",
+            "Source access observation": self.gate_observation,
         }]}))
         self.prepared = preparation.prepare_run(self.root, "ITEM-1", "feature_delivery", None, False,
                                                 input_manifest=self.inputs)
@@ -102,6 +105,8 @@ class PlanningRecovery(unittest.TestCase):
                 self.assertIn('Do not run a full test suite unless the user specifically requested it',
                               packet['repository_instructions'])
             context = packets['current_state_investigator']
+            source = next(row for row in context['run_input_manifest']['inputs'] if row['Input ID'] == 'IN-001')
+            self.assertEqual(source['Source access observation'], self.gate_observation)
             self.assertIn('Source checkout row', context['repository_instructions'])
             self.assertIn('source_read_only_baseline is a source-tree fingerprint', context['repository_instructions'])
             self.assertIn('Keep nested tool calls individually auditable', context['repository_instructions'])
@@ -840,9 +845,12 @@ class TechOpsPlanningRecovery(unittest.TestCase):
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name)
         self.inputs = self.root / "inputs.json"
+        self.gate_observation = {"issue": "ECHO-2781", "route": "synthetic Jira connector",
+                                 "updated": "2026-10-12T00:00:00Z", "criterion": "Preserve the retry reason"}
         self.inputs.write_text(json.dumps({"inputs": [{
             "Input ID": "IN-001", "Input or artifact": "Jira ECHO-2781",
             "Source or path": "Current request", "Authority": "User", "Status": "Verified",
+            "Source access observation": self.gate_observation,
         }]}))
         self.prepared = preparation.prepare_run(
             self.root, "ECHO-2781", "techops_issue_remediation", None, False,
@@ -913,7 +921,20 @@ class TechOpsPlanningRecovery(unittest.TestCase):
                 planning_recovery=True, approval_reference="Authorized same-chat recovery",
             )
 
+    def test_techops_recovery_rejects_a_modified_saved_observation(self):
+        self.close_blocked_prior()
+        inputs = self.artifacts / "run_inputs.json"
+        data = json.loads(inputs.read_text())
+        data["inputs"][0]["Source access observation"]["criterion"] = "Changed after preparation"
+        inputs.write_text(json.dumps(data))
+        with self.assertRaisesRegex(ValueError, "run_input_manifest_hash_mismatch"):
+            preparation.prepare_run(
+                self.root, "ECHO-2781", "techops_issue_remediation", None, True,
+                planning_recovery=True, approval_reference="Authorized same-chat recovery",
+            )
+
     def test_techops_recovery_archives_failure_and_preserves_accepted_findings(self):
+        fresh_packets = json.loads(Path(self.prepared["activation_packet_bundle"]["path"]).read_text())["packets"]
         packet_bytes, failure_path, _, receipt = self.close_blocked_prior()
         failure_bytes = failure_path.read_bytes()
         rejected_trace = self.artifacts / "trace_repository_integrator.json"
@@ -932,6 +953,12 @@ class TechOpsPlanningRecovery(unittest.TestCase):
             self.root, "ECHO-2781", "techops_issue_remediation", None, True,
             planning_recovery=True, approval_reference="Authorized same-chat recovery",
         )
+        recovered_packets = json.loads(Path(result["activation_packet_bundle"]["path"]).read_text())["packets"]
+        for packets in (fresh_packets, recovered_packets):
+            for role in ("current_state_investigator", "dependency_analyst", "solution_architect"):
+                source = next(row for row in packets[role]["run_input_manifest"]["inputs"]
+                              if row["Input ID"] == "IN-001")
+                self.assertEqual(source["Source access observation"], self.gate_observation)
         current = json.loads(self.packet_path.read_text())
         archived = Path(result["archived_prior_run"])
         archived_files = {row["path"]: row for row in

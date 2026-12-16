@@ -114,6 +114,17 @@ their own source-access rules; do not probe optional sources.
 
 ## Read path
 
+When a source-access gate has already read the issue, the Coordinator passes the successful route, exact issue
+identity, update time when available, and material safe facts already returned to the context worker. Include relevant
+reported behavior, constraints, and acceptance criteria without dropping material details. Pass the safe values or a
+safe current-run artifact reference, and identify missing or truncated fields. For a fresh run, use the input manifest
+or typed assignment. For a continuation or recovery with a frozen manifest, leave it unchanged and pass current
+observations in the typed assignment or assigned current-run evidence.
+
+The worker reuses the observation when its identity, coverage, and freshness are sufficient. Otherwise, it reads the
+missing or updated fields through the applicable authorized route and records any limitation. This does not establish
+access to comments, attachments, hierarchy, or other scopes that the playbook requires separately.
+
 Start with `item`: read the exact issue's summary, current description, acceptance criteria, status, type, and
 explicit constraints. The selected playbook states what evidence its question requires. Add a scope only for that
 requirement or a recorded unresolved question; do not request `hierarchy`, `selected_links`, and `history` together by

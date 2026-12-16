@@ -55,8 +55,10 @@ normalized `unavailable` state, preserve supplied context, and continue only
 within the declared evidence boundary. Keep Jira requirements,
 comments, links, and repository/runtime observations distinguishable.
 
-For Jira-backed assignments, start with the exact issue and apply the selected
-playbook's evidence question and the Jira Integration's tiered retrieval policy.
+For Jira-backed assignments, start with the exact issue and reuse the Coordinator's delivered source-access observation
+when its issue identity, coverage, and freshness are sufficient. Read missing or updated material fields through the
+assigned route, and record any limitation. Apply the selected playbook's evidence question and the Jira Integration's
+tiered retrieval policy; the initial issue read does not replace required comments, attachments, or other scopes.
 Record each additional scope's selection reason and stop condition; do not
 retrieve links, history, or assets merely because Jira is configured.
 For selected collections, preserve complete coverage and each issue's identity,

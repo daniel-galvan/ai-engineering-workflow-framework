@@ -85,6 +85,11 @@ plain-language next action. A simple issue needs one supported hypothesis;
 record alternatives when the evidence supports more than one credible
 explanation. Do not request production payloads, release mapping, or
 exhaustive event review when local evidence can first narrow the cause.
+Within the assignment, `runtime_observe` permits targeted, authorized read-only
+logs, traces, or database checks; Evidence Topology retains ownership of raw
+Sentry queries. When a later check resolves or contradicts a material limitation
+in normalized evidence, cite the new evidence and identify the superseded
+limitation in the result and handoff.
 
 Produce the complete implementation plan content from verified evidence for
 the packaged deterministic Standard finalizer. Provide alternatives,

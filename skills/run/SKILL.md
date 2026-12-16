@@ -262,19 +262,22 @@ run the blocked receipt command in the Jira Integration's
 using `OPERATION_UNAVAILABLE` when no provider code exists. Copy its JSON receipt and give one access-restoration
 action. Stop before repository analysis, before creating an input manifest, before `prepare_run.py`, and before artifact
 root or work-record creation; make zero worker activation attempts. Create no artifact root or work record. Do not
-substitute historical Jira data. A successful issue read does not prove access
-to report-bearing comments; collect those under the TechOps playbook's evidence requirements after initialization.
+substitute historical Jira data. After success, pass the route and safe material issue observations to the
+`issue-evidence` worker as specified in the [Jira read path](../../integrations/jira.md#read-path). A successful issue
+read does not prove access to report-bearing comments; collect those under the TechOps playbook's evidence requirements
+after initialization.
 5b. For Jira-backed Feature Delivery, before loading the full playbook, contracts, or template, select an available
    Jira connector and read the exact supplied issue key once through its issue-read operation, with only the
    bounded retries in [Jira Transient Read Recovery](../../integrations/jira.md#transient-read-recovery). Try the direct
    Atlassian MCP connector first when available; Rovo is an app-backed alternative, not a mandatory route. A resource
-   or account lookup is not this probe. Bind the successful connector and issue-read operation in the fresh
-   `feature-context` worker packet; the worker MUST use that connector first for its Jira reads. A missing required
-   scope may use one distinct app-backed route only after that route reads the same exact issue; record the route per
-   scope. If the initial issue read returns an authentication failure such as `USER_NOT_LOGGED_IN`, or no issue-read
-   operation exists, try at most one *distinct* configured Jira connector. Never retry the same failed connector
-   through another operation. If neither route can read the issue,
-   run (use `OPERATION_UNAVAILABLE` when no provider code exists):
+   or account lookup is not this probe. Bind the successful connector, issue-read operation, and safe material issue
+   observations in the `feature-context` worker packet as specified in the
+   [Jira read path](../../integrations/jira.md#read-path); the worker MUST use that connector first for its Jira reads.
+   A missing required scope may use one distinct app-backed route only after that route reads the same exact issue.
+   Record the route per scope. If the initial issue read returns an authentication failure such as `USER_NOT_LOGGED_IN`,
+   or no issue-read operation exists, try at most one *distinct* configured Jira connector. Never retry the same failed
+   connector through another operation. If neither route can read the issue, run (use `OPERATION_UNAVAILABLE` when no
+   provider code exists):
    ```bash
    python3 <framework-root>/scripts/source_access_receipt.py --source Jira --work-item <key> \
      --operation <attempted-operation> --provider-code <SAFE_ERROR_CODE> \
@@ -303,9 +306,11 @@ to report-bearing comments; collect those under the TechOps playbook's evidence 
    action, then stop with zero worker activation attempts and no artifact root or work record. Supplied logs do not
    waive this gate or silently change `live_sentry` or `mixed` to `supplied_occurrence`. Proceed without live access
    only when the user explicitly selects an offline supplied-occurrence investigation; record that changed scope and
-   do not claim the supplied data belongs to the inaccessible issue. Pass the successful route and issue/event
-   observations to Evidence Topology so it does not repeat the access probe. If live access fails later, stop further
-   analysis and downstream activation, report `required_source_unavailable`, and close already-started workers.
+   do not claim the supplied data belongs to the inaccessible issue. Pass the successful route and safe issue/event
+   observations to Evidence Topology, including the selected event's material resource and workflow identifiers as
+   specified in the source-access gate, so it can reuse them without repeating the access probe. If live access fails
+   later, stop further analysis and downstream activation, report `required_source_unavailable`, and close
+   already-started workers.
    For a live Sentry URL, use the current parent record resolved by preflight and preparation.
    Preparation retains provider and supplied-log releases in the hashed input rows before summarization.
    The packaged resolver checks exact parent identity and current-turn metadata across reopened fragments;

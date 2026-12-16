@@ -14,7 +14,9 @@ Use these sections:
 3. `## Source Register` — stable evidence IDs, exact source or path, observation, authority, and verification status.
    Retain each input's `Observed releases` with its Input ID on the same line. Compare named source releases for the
    inspected paths; separate the Sentry event from supplied-log occurrences and distinguish client revision identity
-   from receiver deployment mapping. Use the supplied occurrence's UTC times and safe identifiers for correlation.
+   from receiver deployment mapping. Preserve the selected event ID, UTC time, and material safe correlation, trace,
+   resource, operation, workflow, and participant identifiers when present, with their source. Use the supplied
+   occurrence's UTC times and safe identifiers for correlation without assuming it is the same event.
    Surface Grafana links in selected evidence to the Coordinator with their source and access status.
 4. `## Confirmed Facts` — facts with evidence references; do not mix hypotheses into this section.
 5. `## Best Current Hypotheses` — each hypothesis, supporting and contradicting evidence, confidence, and limits.

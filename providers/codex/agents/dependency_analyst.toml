@@ -23,6 +23,8 @@ smallest useful checks in supplied code and relevant authorized read-only
 sources, such as logs, database records, or execution history, within the
 assignment. If another worker owns a needed source or tool, request a targeted
 follow-up through the Coordinator.
+For TechOps Failure Path, `runtime_observe` permits targeted, authorized read-only logs, traces, or database checks
+within the assignment. Issue Evidence retains ownership of raw Jira, attachment, support, and prior-issue evidence.
 Record results and limits before requesting clarification; do not assume a
 separate owner must be asked. Change source only when needed for the task; document what changed and why and honor user restrictions.
 Do not change external systems.

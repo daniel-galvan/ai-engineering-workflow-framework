@@ -198,9 +198,11 @@ class PackagedLifecycle(unittest.TestCase):
                     repository = Path(directory) / (playbook + str(recover))
                     repository.mkdir()
                     inputs = repository / "inputs.json"
+                    observation = {"issue": "ITEM-1", "route": "synthetic Jira connector",
+                                   "updated": "2026-10-12T00:00:00Z", "criterion": "Preserve the retry reason"}
                     inputs.write_text(json.dumps({"inputs": [{"Input ID": "IN-001",
                         "Input or artifact": "Synthetic current issue", "Source or path": "User",
-                        "Authority": "User", "Status": "Registered"}]}))
+                        "Authority": "User", "Status": "Registered", "Source access observation": observation}]}))
                     run = json.loads(command("prepare_run.py", "--execution-repository", repository,
                         "--work-item", "ITEM-1", "--playbook", playbook, "--input-manifest", inputs))
                     root = Path(run["artifact_root"])
@@ -212,6 +214,12 @@ class PackagedLifecycle(unittest.TestCase):
                         run["activation_packet_bundle"]["path"], "--expected-agent", "current_state_investigator",
                         "--expected-bundle-sha256", run["activation_packet_bundle"]["sha256"],
                         "--assignment", assignment, "--dispatch-file", activation))
+                    def check_observation(message):
+                        envelope = json.loads(message.splitlines()[1])
+                        source = next(row for row in envelope["run_input_manifest"]["inputs"]
+                                      if row["Input ID"] == "IN-001")
+                        self.assertEqual(source["Source access observation"], observation)
+                    check_observation(activation.read_text())
                     self.assertIn("continue in this same turn", guarded["activation_message"])
                     contract = run["worker_contracts"]["current_state_investigator"]
                     template = json.loads((package / "templates/finalization_packet.json").read_text())
@@ -294,6 +302,7 @@ class PackagedLifecycle(unittest.TestCase):
                                     "--last-dispatch-at", stamp(1), "--provider-status", "completed")
                         corrected = json.loads(command("validate_worker_runtime.py", *recovery,
                                                        "--dispatch-file", corrected_activation))
+                        check_observation(corrected_activation.read_text())
                         repeated = command("validate_worker_runtime.py", *recovery, "--dispatch-file",
                                            root / "activation_forbidden.txt", expected=2)
                         self.assertIn("activation_repair_limit_reached", repeated)
@@ -396,8 +405,10 @@ class PackagedLifecycle(unittest.TestCase):
                     for args in (("add", "."), ("commit", "-qm", "Synthetic source baseline")):
                         subprocess.run(["git", "-C", str(repository), *args], check=True, capture_output=True)
                     inputs = repository / "inputs.json"
+                    observation = {"event": "event-01", "trace": "trace-01", "workflow": "workflow-01",
+                                   "resource": "resource-01"}
                     inputs.write_text(json.dumps({"inputs": [{"Input ID": "IN-001",
-                        "Input or artifact": "Synthetic occurrence", "Source or path": "User",
+                        "Input or artifact": json.dumps(observation, sort_keys=True), "Source or path": "User",
                         "Authority": "User", "Status": "Registered"}]}))
                     parent_id = "00000000-0000-0000-0000-000000000001"
                     turn_id = "00000000-0000-0000-0000-000000000099"
@@ -422,6 +433,7 @@ class PackagedLifecycle(unittest.TestCase):
                                         "answer": "Preserve the current service route."})))
                     if planning_recovery:
                         prior_id = run["run_id"]
+                        (root / "normalized_evidence.md").write_text("Incomplete prior evidence: trace-01 only\n")
                         assignment = root / "prior_assignment.json"
                         assignment.write_text(json.dumps({"objective": "Inspect the synthetic issue"}))
                         guarded = json.loads(command("validate_worker_runtime.py", "--activation-packet-bundle",
@@ -458,7 +470,17 @@ class PackagedLifecycle(unittest.TestCase):
                             "--work-item", "ITEM-1", "--playbook", "sentry_issue_remediation", "--continuation",
                             "--planning-recovery", "--approval-reference", "Resume synthetic planning"))
                         self.assertNotEqual(run["run_id"], prior_id)
-                        self.assertTrue((Path(run["archived_prior_run"]) / "finalization_failure.json").is_file())
+                        archive = Path(run["archived_prior_run"])
+                        self.assertTrue((archive / "finalization_failure.json").is_file())
+                        archived_files = json.loads((archive / "archive_manifest.json").read_text())["files"]
+                        evidence = next(row for row in archived_files if row["path"] == "normalized_evidence.md")
+                        self.assertIn("Incomplete prior evidence", (archive / evidence["snapshot"]).read_text())
+                        self.assertFalse((root / "normalized_evidence.md").exists())
+                    bundle = json.loads(Path(run["activation_packet_bundle"]["path"]).read_text())
+                    for role in ("sentry_current_state_investigator", "sentry_solution_architect"):
+                        delivered = bundle["packets"][role]["run_input_manifest"]["inputs"]
+                        event_input = next(row for row in delivered if row["Input ID"] == "IN-001")
+                        self.assertEqual(json.loads(event_input["Input or artifact"]), observation)
                     fixture = json.loads((package / "tests/fixtures" / name).read_text())
                     fix = fixture[result_key]
                     fix["worker_handle"] = "/root/fix_design"

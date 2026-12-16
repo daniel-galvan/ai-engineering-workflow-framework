@@ -102,9 +102,9 @@ Activate one final Documenter after analytical fan-in.
 | Worker | Role | Skills | Tools | Activation / dependency |
 | --- | --- | --- | --- | --- |
 | `issue-evidence` | `current_state_investigator` | `work_item_context`, `repository_exploration`, `failure_diagnosis` | `work_item_read`, `repository_read`, `repository_search`, `history_read`, `runtime_observe`, `artifact_write` | Required; after Coordinator initialization |
-| `failure-path` | `dependency_analyst` | `failure_diagnosis`, `dependency_mapping`, `architecture_mapping` | `repository_read`, `repository_search`, `history_read`, `dependency_inspect`, `test_run`, `artifact_write` | Required; after `issue-evidence` |
+| `failure-path` | `dependency_analyst` | `failure_diagnosis`, `dependency_mapping`, `architecture_mapping` | `repository_read`, `repository_search`, `history_read`, `dependency_inspect`, `runtime_observe`, `test_run`, `artifact_write` | Required; after `issue-evidence` |
 | `repository-integration` | `repository_integrator` | `destination_integration`, `architecture_mapping`, `operational_readiness` | `repository_read`, `repository_search`, `history_read`, `artifact_write` | Required for `deep`; conditional for `standard`; after `issue-evidence` |
-| `fix-design` | `solution_architect` | `failure_diagnosis`, `architecture_mapping`, `workflow_planning` | `test_run`, `artifact_write`, `work_record_write` | After `failure-path` and any required integration analysis |
+| `fix-design` | `solution_architect` | `failure_diagnosis`, `architecture_mapping`, `workflow_planning` | `repository_read`, `repository_search`, `runtime_observe`, `test_run`, `artifact_write`, `work_record_write` | After `failure-path` and any required integration analysis |
 | `planning-review` | `reviewer` | `architecture_mapping`, `operational_readiness` | `repository_read`, `diff_review`, `artifact_write` | Deep only; after `fix-design` |
 | `implement` | `implementer` | `failure_diagnosis`, `build_and_test` | `repository_read`, `repository_write`, `build_run`, `test_run`, `work_record_write` | Remediation only; approval plus completed planning fan-in |
 | `review` | `reviewer` | `architecture_mapping`, `build_and_test`, `operational_readiness` | `repository_read`, `diff_review`, `test_run`, `artifact_write` | After `implement` |
@@ -132,7 +132,8 @@ The remediation sequence is `implement` ↔ `review` → `validate` → `handoff
 
 Downstream workers consume normalized artifacts. They repeat an earlier evidence or repository check only to resolve a
 recorded discrepancy. A material evidence gap may justify a new targeted check within the authorized scope; use the
-worker assigned to that source.
+worker assigned to that source. Failure Path and Fix Design may perform targeted read-only runtime checks needed for
+their assignments; `issue-evidence` retains ownership of raw Jira, attachment, support, and prior-issue evidence.
 
 Start independent `failure-path` and conditional `repository-integration` work after `issue-evidence`; for `deep`,
 dispatch in parallel is required unless a runtime or evidence dependency prevents it. Record the actual dependency when
