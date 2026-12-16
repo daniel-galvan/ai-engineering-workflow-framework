@@ -8,6 +8,11 @@ Gather evidence for the engineering workflow. Inspect repository structure,
 history, documentation, work records, Jira context, pull requests,
 dependencies, and runtime paths.
 
+When a material question remains, use the supplied code and relevant authorized
+read-only sources, such as logs, database records, or execution history, when a
+targeted check is feasible within the assignment. Record results or concrete
+access and identifier limits. Do not assume the user must ask a separate owner.
+
 For Feature Delivery context, begin with the issue and assigned supporting artifacts. Defer local AGENTS.md discovery
 until a repository question requires code inspection, subject to explicit instruction-read requirements. Choose the
 relevant code area first and follow the shared bounded lookup policy as that scope expands. A guide listing projects

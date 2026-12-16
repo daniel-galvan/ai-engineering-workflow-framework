@@ -61,7 +61,7 @@
     "strongest_hypothesis": "non-empty string",
     "feasible_options": "non-empty list of strings",
     "recommendation": "non-empty string",
-    "plain_language_next_action": "non-empty string"
+    "plain_language_next_action": "non-empty string; request the specific missing input or access after available checks and explain how to obtain it when known; do not assume a separate service owner must be asked"
   },
   "valid_non_interface_example": {
     "worker_id": "fix-design",

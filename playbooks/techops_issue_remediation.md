@@ -130,8 +130,9 @@ The remediation sequence is `implement` ↔ `review` → `validate` → `handoff
 - `planning-review` independently challenges diagnosis, scope, risk, and validation only for `deep`.
 - `handoff` persists result envelopes, confidence, claims, decisions, actions, usage, and next action.
 
-Downstream workers consume normalized artifacts. They repeat evidence or repository analysis only to resolve a recorded
-discrepancy.
+Downstream workers consume normalized artifacts. They repeat an earlier evidence or repository check only to resolve a
+recorded discrepancy. A material evidence gap may justify a new targeted check within the authorized scope; use the
+worker assigned to that source.
 
 Start independent `failure-path` and conditional `repository-integration` work after `issue-evidence`; for `deep`,
 dispatch in parallel is required unless a runtime or evidence dependency prevents it. Record the actual dependency when
@@ -191,9 +192,11 @@ executable reproduction.
 
 Before returning `needs_input` or `blocked`, execute the smallest safe
 reproduction or source check and record its command, symbol, inputs, and result
-in `checks_performed`. For an original rule, text, and reachable Python path,
-run the repository-native activity or test before requesting a production
-trace. Record only genuinely unavailable or external checks in
+in `checks_performed`. When relevant, use authorized read-only logs, database
+records, or execution history for a targeted check, or request a follow-up from
+the worker assigned to that source. For an original rule, text, and reachable
+Python path, run the repository-native activity or test before requesting a
+production trace. Record unavailable checks and their reasons in
 `checks_remaining`; do not stop with only “more investigation is needed.”
 
 When supplied production input reproduces the symptom in the reachable current
@@ -217,7 +220,8 @@ The fix-design result must include consumed inputs, confirmed facts, ranked
 causes when alternatives are credible, evidence references, confidence,
 `checks_performed`, `checks_remaining`, remediation options, recommendation,
 and a plain-language next action. The Coordinator rejects a clarification
-result that omits an available local check or reports only a proposed check.
+result that omits a specific, feasible check within scope that could materially
+change the conclusion, or reports only a proposed check.
 
 If a product or operational decision remains, perform bounded discovery, record feasible options and a recommendation,
 then use `awaiting_input` with a Clarification Brief. Do not create an implementation plan until that decision is
@@ -305,7 +309,9 @@ Report:
 4. implementation-plan path/status, change, regression, validation, rollback, and monitoring plan;
 5. requested, activated, and executed profile, fan-in, and runtime-closure status; and
 6. residual risks, owner, and next action. The next action must name the owner,
-   location, and completion condition in plain language.
+   location, and completion condition in plain language. When evidence is unavailable, request the specific missing
+   code path, identifier, access, or data and explain how to obtain it when known. Do not assume a separate service
+   owner must be asked.
 
 Workflow result must summarize the investigation's findings, proposed disposition/change and main limitation in
 plain English. A readiness/state token such as ready_for_implementation is not a work summary; use the distinct state

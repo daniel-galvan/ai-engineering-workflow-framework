@@ -321,6 +321,8 @@ def self_test() -> None:
         awaiting_root = Path(json.loads(awaiting_prepared.stdout)["artifact_root"])
         (awaiting_root / "normalized_evidence.md").write_text(v37_v38_fixture["normalized_evidence"])
         awaiting_fix = json.loads(json.dumps(v37_v38_fixture["valid_awaiting_fix_design_result"]))
+        next_action = "Provide the run ID or the path to the available event data."
+        awaiting_fix["clarification_brief"]["plain_language_next_action"] = next_action
         awaiting_fix["inputs_consumed"] = [*awaiting_fix["inputs_consumed"], "USER-001"]
         original_input = awaiting_fix["inputs_consumed"][0]
         awaiting_fix["inputs_consumed"][0] = {"input_id": "UPSTREAM-001", "disposition": original_input}
@@ -345,6 +347,10 @@ def self_test() -> None:
         assert "# Clarification Brief" in awaiting_brief
         assert "## Smallest next action" in awaiting_brief
         awaiting_packet = json.loads((awaiting_root / "finalization_packet.json").read_text())
+        assert awaiting_packet["handoff"]["next_action"]["owner"] == "User"
+        assert awaiting_packet["handoff"]["next_action"]["action"] == next_action
+        assert awaiting_packet["actions"][0]["Owner"] == "User"
+        assert awaiting_packet["actions"][0]["Action"] == next_action
         normalized_fix = json.loads((awaiting_root / "fix_design_result.json").read_text())
         assert isinstance(normalized_fix["inputs_consumed"][0], str)
         assert original_input in normalized_fix["inputs_consumed"][0]

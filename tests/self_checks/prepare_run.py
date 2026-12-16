@@ -141,6 +141,9 @@ def self_test() -> None:
             "sentry_current_state_investigator"
         ]
         assert evidence_packet["required_prefix"] == "Coordinator initialization: complete"
+        assert evidence_packet["provider_tool_mapping"]["runtime_observe"] == (
+            fixture["expected_codex_mapping"]["runtime_observe"]
+        )
         assert evidence_packet["developer_instructions"].startswith("Own raw Sentry evidence")
         assert evidence_packet["worker_contract"]["output"].endswith("normalized_evidence.md")
         assert hashlib.sha256(activation_bundle.read_bytes()).hexdigest() == first[

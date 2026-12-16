@@ -447,8 +447,10 @@ A diagnosis or fix-design worker MUST pass this gate before returning
    artifact. List the paths or facts actually used in `inputs_consumed`. If an
    input cannot be read, record the access failure and its owner.
 2. Perform bounded repository, contract, test, runtime, or artifact discovery
-   when that evidence can reduce the uncertainty. Do not request evidence that
-   the worker can obtain or evaluate locally.
+   when that evidence can reduce the uncertainty. Use relevant, authorized
+   read-only tools, such as logs, database records, or execution history, when
+   they can be queried safely and narrowly. Do not request evidence that the
+   worker can obtain or evaluate with the available inputs and tools.
 3. Record confirmed facts with evidence references and confidence.
 4. Record the strongest current hypothesis, its supporting evidence, confidence,
    and remaining uncertainty. If no defensible hypothesis is possible, explain
@@ -458,12 +460,16 @@ A diagnosis or fix-design worker MUST pass this gate before returning
    artifact comparison, or other concrete check and its result in
    `checks_performed`. A proposed check is not a performed check. If any safe
    local or repository check is available, run it before requesting external
-   evidence.
+   evidence. Continue with a specific, feasible check that could materially
+   change the conclusion when it fits the current scope; record why a material
+   check cannot be performed.
 6. Record feasible options and a recommendation when a technical or design
-   choice remains. Ask the user only for a business, scope, ownership, or
-   incompatible-alternatives decision that bounded discovery cannot resolve.
+   choice remains. Ask for a business, scope, ownership, or
+   incompatible-alternatives decision only when bounded discovery cannot resolve it.
 7. State the next action in plain language, including who acts, where the action
-   occurs, and what result completes it.
+   occurs, and what result completes it. If user input is needed, request the
+   specific code path, identifier, access, or evidence and how to obtain it when
+   known. Do not assume the user needs to ask a separate service owner.
 
 One supported hypothesis is sufficient for a simple issue. Record ranked
 alternatives when the evidence supports more than one credible explanation.
@@ -508,7 +514,7 @@ These provider-neutral tool IDs cover the current pilot workflows. Providers map
 | `build_run`          | Run the destination or source build.                                    |
 | `test_run`           | Run tests or validation commands.                                       |
 | `diff_review`        | Inspect and assess a change set.                                        |
-| `runtime_observe`    | Inspect runtime, deployment, logs, metrics, traces, or health signals.  |
+| `runtime_observe`    | Inspect runtime, deployment, logs, metrics, traces, health signals, or scoped read-only database state. |
 
 The tool list is an allowlist. A worker may not use an unlisted tool merely because the provider exposes it.
 

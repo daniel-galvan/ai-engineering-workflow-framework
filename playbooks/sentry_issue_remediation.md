@@ -319,7 +319,8 @@ Workers use the shared result envelope defined in the execution contract. Sentry
   activation handle. The Coordinator validates that file and does not reconstruct it from a worker message.
 - A ready Standard result includes complete structured `plan` content. An `awaiting_input` result includes a complete
   structured `clarification_brief`. Packaged code renders the selected artifact; no model translates or paraphrases it.
-- Workers repeat Sentry or repository analysis only when they identify and record a specific discrepancy.
+- Workers repeat an earlier Sentry query or repository check only for a recorded discrepancy. A specific material
+  evidence gap may justify a new targeted check within the authorized scope.
 - On Deep and remediation paths, the Documenter records every worker result, blocker, synchronization state, model,
   effort, usage, and credits when available.
 
@@ -480,7 +481,7 @@ Capture:
 - uncertainty, missing data, and possible PII.
 
 When the selected event contains a correlation ID or trace ID, use that identifier, the event timestamp, and the
-relevant known services to search authorized Grafana Loki logs before asking an owner for more evidence. Keep the
+relevant known services to search authorized Grafana Loki logs before requesting more evidence. Keep the
 window short and centered on the event; extend it only as needed to check the subsequent outcome. Reuse the
 preflight observation, or check logs once the relevant scope is known if the preflight was skipped. Use a configured
 Grafana connector first; use targeted tool discovery as needed, reusing known tool details and avoiding repeated
@@ -499,9 +500,11 @@ The existing Sentry query and time limits still apply.
    parent operation failed, retried, continued, or reported success. Keep queued, delivered, and archived distinct; do
    not infer a later outcome from an earlier state. Record an unknown outcome when the evidence stops short.
 
-If these checks cannot resolve a material question, preserve the uncertainty and ask the appropriate owner for the
-smallest needed evidence after the other available checks. Skip the log search when no correlation or trace ID is
-available; record any resulting material uncertainty.
+If a material question remains, inspect the supplied repository and use relevant authorized read-only sources, such as
+database records or execution history, when a targeted check is feasible. Record the result or the specific reason a
+check cannot be performed. If evidence remains unavailable, request the smallest useful code path, identifier, access,
+or data and explain how to obtain it when known. Do not assume the user needs to ask a separate service owner. Skip the
+log search when no correlation or trace ID is available; record any resulting material uncertainty.
 
 Use an older representative event only when the latest event is insufficient, inconsistent, or the symptom may vary by
 occurrence. Do not inspect every event in a high-volume issue by default. Record the selected event IDs and the reason
@@ -680,9 +683,10 @@ materially different boundary or fix and at least one structured `observed_compe
 competing boundary, an affirmative current-run observation, and its evidence refs. Missing runtime confirmation,
 unavailable release mapping, and a merely possible code path are validation gates, not observed competing evidence.
 
-A clarification result is incomplete if it only requests production data or
-repeats an unresolved question without reporting the consumed evidence,
-strongest hypothesis, `checks_performed`, and concrete next action. Record
+A clarification result is incomplete if a specific, feasible check within scope
+that could materially change the conclusion remains unperformed, or if it only
+requests production data or repeats an unresolved question without reporting the
+consumed evidence, strongest hypothesis, `checks_performed`, and concrete next action. Record
 unavailable checks in `checks_remaining`. The Coordinator must return that
 result for continuation when the worker runtime supports it, or preserve the
 incomplete status and limitation.

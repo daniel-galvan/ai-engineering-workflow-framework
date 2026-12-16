@@ -922,8 +922,8 @@ def _finalize_standard_sentry_in_place(
         }]
         packet["actions"] = [{
             "Action ID": "A-001",
-            "Action": question or "Provide the indispensable evidence recorded by Fix Design.",
-            "Decision ref": "D-001", "Owner": "Work-item owner and evidence owners", "Status": "Open",
+            "Action": str(fix["clarification_brief"]["plain_language_next_action"]),
+            "Decision ref": "D-001", "Owner": "User", "Status": "Open",
         }]
     else:
         packet["claims"] = [
@@ -941,7 +941,7 @@ def _finalize_standard_sentry_in_place(
         }]
         packet["actions"] = [{
             "Action ID": "A-001", "Action": "Review and approve the implementation plan before remediation.",
-            "Decision ref": "D-001", "Owner": "Work-item owner", "Status": "Proposed",
+            "Decision ref": "D-001", "Owner": "User", "Status": "Proposed",
         }]
 
     for table, rows in confirmed_user_rows.items():
@@ -1000,7 +1000,7 @@ def _finalize_standard_sentry_in_place(
             "established": [str(value) for value in clarification["confirmed_facts"]],
             "best_current_explanations": explanations,
             "next_action": {
-                "owner": "Work-item owner and named evidence owners",
+                "owner": "User",
                 "action": str(clarification["plain_language_next_action"]),
                 "complete_when": (
                     f"Source-backed evidence answers this question: {question}"
@@ -1027,7 +1027,7 @@ def _finalize_standard_sentry_in_place(
             "established": [str(fix["supported_remediation_boundary"]), str(fix["supported_intended_change"])],
             "best_current_explanations": ([{"explanation": str(confidence_basis), "confidence": "high",
                                             "reason": str(residual)}] if confidence_basis else []),
-            "next_action": {"owner": "Work-item owner", "action": "Review and explicitly approve the implementation plan.",
+            "next_action": {"owner": "User", "action": "Review and explicitly approve the implementation plan.",
                             "complete_when": "Implementation approval is recorded before a remediation run begins."},
             "artifacts": [str(record_path), str(evidence_path), str(plan_path)],
             "execution": (

@@ -159,7 +159,7 @@ CODEX_TOOL_MAPPING = {
     "build_run": "exec_command",
     "test_run": "exec_command",
     "diff_review": "exec_command",
-    "runtime_observe": "connected runtime tool or exec_command for local runtime evidence",
+    "runtime_observe": "connected runtime or read-only database tool, or exec_command for local runtime evidence",
 }
 
 

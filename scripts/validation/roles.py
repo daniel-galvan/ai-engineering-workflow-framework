@@ -273,7 +273,7 @@ def validate_sentry_roles() -> None:
         "Keep the plan `Draft`",
         "Do not reread the complete playbook",
         "do not remap them unless",
-        "one smallest check",
+        "perform specific, feasible checks",
         "During planning, run a unit or integration test only",
         "expected discriminating outcomes",
         "event emitter, comparison owner, baseline producer",

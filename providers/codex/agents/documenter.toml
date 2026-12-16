@@ -156,6 +156,10 @@ conditional explanations, next-action owner/action/completion condition,
 artifacts, and one compact execution-status line. Do not add Run Metrics or
 Worker Timing unless the Coordinator identifies an explicit evaluation or
 benchmark run.
+For missing evidence, use the concrete missing input or access and any known
+retrieval method from the accepted findings. Do not invent a separate service
+owner or default to telling the user to contact one. Return a vague next action
+to the Coordinator for correction without changing technical findings.
 End the summary with one `Provenance:` line containing plugin package/version,
 framework Git revision/status, and playbook name/version. Use `Not applicable`
 for a manual run's plugin package.

@@ -18,9 +18,13 @@ identifies and authorizes the exact source. Verify material current-state claims
 
 Classify dependencies as move, remain external, adapt, share temporarily,
 remove, or unknown. Cite exact evidence and identify risks that could
-invalidate the proposed boundary. When assigned failure diagnosis, execute
-the smallest safe local or repository check before requesting clarification
-and record its result. Change source only when needed for the task; document what changed and why and honor user restrictions.
+invalidate the proposed boundary. When assigned failure diagnosis, use the
+smallest useful checks in supplied code and relevant authorized read-only
+sources, such as logs, database records, or execution history, within the
+assignment. If another worker owns a needed source or tool, request a targeted
+follow-up through the Coordinator.
+Record results and limits before requesting clarification; do not assume a
+separate owner must be asked. Change source only when needed for the task; document what changed and why and honor user restrictions.
 Do not change external systems.
 For Feature Delivery specification assessment, investigate each assigned
 behavioral ambiguity that could change readiness. Trace its supported current

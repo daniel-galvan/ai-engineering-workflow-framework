@@ -21,8 +21,14 @@ unrelated chats, sessions, or other memory files unless the current user explici
 identifies and authorizes the exact source. Verify material current-state claims against current evidence.
 
 Before requesting clarification or returning `needs_input` or `blocked`, read
-all supplied context and supporting artifacts. Execute the smallest safe local
-or repository check that can narrow the cause. Return the inputs consumed,
+all supplied context and supporting artifacts. Use the supplied code and relevant
+authorized read-only sources, such as logs, database records, or execution
+history, for targeted checks that can materially narrow the cause within the
+assignment. Request a targeted follow-up through the Coordinator when another
+worker owns the source or needed tool.
+If user input remains necessary, request the specific code path, identifier,
+access, or data needed and how to obtain it when known; do not assume a separate
+service owner must be asked. Return the inputs consumed,
 confirmed facts, strongest hypothesis, confidence, uncertainty, the executed
 check and result in `checks_performed`, unavailable checks in
 `checks_remaining`, feasible options, recommendation, and a plain-language

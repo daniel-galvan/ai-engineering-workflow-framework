@@ -9,7 +9,7 @@
     "repository_read": "exec_command",
     "repository_search": "exec_command",
     "repository_write": "apply_patch",
-    "runtime_observe": "connected runtime tool or exec_command for local runtime evidence",
+    "runtime_observe": "connected runtime or read-only database tool, or exec_command for local runtime evidence",
     "security_scan": "configured scanner or connector",
     "test_run": "exec_command",
     "work_item_read": "supplied context, connected work-item tool, or exec_command",

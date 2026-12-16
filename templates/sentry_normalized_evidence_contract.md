@@ -28,7 +28,7 @@ Use these sections:
 8. `# Contract Delta` — the exact table below.
 
 When the selected event has a correlation ID or trace ID, search authorized Grafana Loki logs for the relevant known
-services in a short window around the event before asking an owner for more evidence. Extend the window only as needed
+services in a short window around the event before requesting more evidence. Extend the window only as needed
 to check the subsequent outcome. Reuse the assigned preflight observation without repeating a complete query or an
 unchanged failed route. If the preflight was skipped, check logs once the scope is known. Further bounded queries may
 fill incomplete coverage or use restored access. Use a configured Grafana connector first; use targeted tool discovery
@@ -49,8 +49,11 @@ In the existing sections, preserve the following with safe identifiers and evide
 3. The parent operation's observed outcome after a dependency failure: failed, retried, continued, reported success, or
    unknown. Keep queued, delivered, and archived distinct, and do not infer a later state from an earlier one.
 
-If the logs leave a material question unresolved, preserve the uncertainty and the smallest evidence needed from the
-appropriate owner, after other available checks. Do not perform a broad search when no correlation or trace ID exists.
+If a material question remains, inspect the supplied repository and use relevant authorized read-only sources, such as
+database records or execution history, when a targeted check is feasible. Record the check and result or the specific
+reason it cannot be performed. If evidence remains unavailable, identify the smallest useful code path, identifier,
+access, or data needed and how to obtain it when known. Do not assume a separate service owner must be asked. Do not
+perform a broad search when no correlation or trace ID exists.
 
 ```markdown
 | Boundary | Representation | Field identity / coordinate space | Evidence refs |

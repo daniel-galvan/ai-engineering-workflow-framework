@@ -136,6 +136,9 @@ class TechOpsCorrections(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             run = prepare.prepare_run(Path(directory), "FIELDS-1", "techops_issue_remediation", None, False)
             bindings = json.loads(Path(run["role_binding_manifest"]).read_text())
+            packets = json.loads(Path(run["activation_packet_bundle"]["path"]).read_text())["packets"]
+            self.assertEqual(packets["current_state_investigator"]["provider_tool_mapping"]["runtime_observe"],
+                             bindings["provider_tool_mapping"]["runtime_observe"])
             for role, fields in {
                 "current_state_investigator": ("result.integration_decision",),
                 "dependency_analyst": ("result.reproduction",),
