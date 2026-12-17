@@ -30,7 +30,6 @@ Select `ai-engineering-workflows:run` in Codex; a plugin mention alone does not 
 
 ```text
 Use $ai-engineering-workflows:run. Run the Sentry Issue Remediation playbook.
-I explicitly request each worker's assigned model and reasoning effort from the Model Effort Policy.
 
 Work item: MAIL-API-42
 Sentry issue: https://example-org.sentry.io/issues/1234567890/
@@ -42,7 +41,6 @@ If you want an offline investigation, state that choice and provide the occurren
 
 ```text
 Use $ai-engineering-workflows:run. Run the Sentry Issue Remediation playbook.
-I explicitly request each worker's assigned model and reasoning effort from the Model Effort Policy.
 
 Work item: MAIL-API-42
 Playbook: playbooks/sentry_issue_remediation.md

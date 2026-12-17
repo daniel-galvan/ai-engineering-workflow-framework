@@ -18,9 +18,6 @@ from .common import (
 def validate_run_prompt_basics() -> None:
     for path in TEMPLATES:
         text = path.read_text()
-        launch = text.partition("```text\n")[2].partition("```")[0]
-        if "I explicitly request each worker's assigned model and reasoning effort from the Model Effort Policy." not in launch:
-            fail(f"{path.relative_to(ROOT)} is missing the worker model and effort request in its launch prompt")
         if path.name == "techops_issue_run_prompt.md":
             text = " ".join(text.split())
             for phrase in (
@@ -325,7 +322,7 @@ def validate_evaluation_and_provenance() -> None:
         fail("templates/evaluation_work_record_addendum.md is missing evaluation control evidence")
     for phrase in (
         "initial hypothesis: a baseline",
-        "Orchestrator | `gpt-6.1-terra` | High | `high`",
+        "Orchestrator | `gpt-6.1-terra` | Medium | `medium`",
         "Current-State Investigator | `gpt-6.1-terra` | High | `high`",
         "Dependency Analyst | `gpt-6.1-terra` | High | `high`",
         "Repository Integrator | `gpt-6.1-terra` | Medium | `medium`",

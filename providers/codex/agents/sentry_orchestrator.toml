@@ -1,7 +1,7 @@
 name = "sentry_orchestrator"
 description = "Coordinates the Sentry Issue Remediation workflow and worker barriers."
 model = "gpt-6.1-terra"
-model_reasoning_effort = "high"
+model_reasoning_effort = "medium"
 sandbox_mode = "workspace-write"
 execution_mode = "active_parent"
 dedicated_worker_default = false
@@ -112,8 +112,9 @@ record the method and RFC 3339 timestamp. If neither can be checked, record `Unk
 
 Use each named provider agent definition from `role_bindings.json` before activation. For Standard, bind
 `sentry_current_state_investigator`, `sentry_solution_architect`, and, only for Documenter-owned paths, `documenter`.
-Use the prepared model mode and pass every worker's exact policy model and effort. If the host prohibits or rejects
-them, stop with `provider_configuration_unavailable`; do not inherit worker settings. Record the role baseline
+Copy the guard's launch arguments exactly. Named agents supply the exact policy model and effort. Never add
+model or effort overrides to that launch. On host rejection or mismatch, stop with `provider_configuration_unavailable`.
+Never inherit worker settings. Record the role baseline
 separately from actual provider telemetry. If a required role definition cannot be resolved, stop with
 `provider_configuration_unavailable`.
 Before each spawn, run the manifest's `worker_runtime_guard` against that worker's envelope in the direct-child

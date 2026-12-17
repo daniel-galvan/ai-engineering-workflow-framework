@@ -59,6 +59,14 @@ class PlanningCommandPath(unittest.TestCase):
             self.assertEqual((self.planning_revision, self.planning_source_revision), (revision, source))
             self.assertEqual(self.planning_outcome, fresh)
 
+    def test_native_roles_in_fresh_and_recovered_feature_planning(self):
+        with patch.dict(os.environ, {"GIT_AUTHOR_DATE": "2026-10-12T00:00:00Z",
+                                     "GIT_COMMITTER_DATE": "2026-10-12T00:00:00Z"}):
+            self.planning_path("feature_delivery", native_workers=True)
+            fresh = self.planning_outcome, self.planning_revision, self.planning_source_revision
+            self.planning_path("feature_delivery", native_workers=True, planning_recovery=True)
+            self.assertEqual((self.planning_outcome, self.planning_revision, self.planning_source_revision), fresh)
+
     def test_feature_description_link_has_equivalent_fresh_and_recovered_plans(self):
         with patch.dict(os.environ, {"GIT_AUTHOR_DATE": "2026-10-12T00:00:00Z",
                                      "GIT_COMMITTER_DATE": "2026-10-12T00:00:00Z"}):
@@ -214,7 +222,7 @@ class PlanningCommandPath(unittest.TestCase):
                 self.planning_path(playbook, observed_progress=True, planning_recovery=True)
                 self.assertEqual(self.planning_outcome, fresh)
 
-    def planning_path(self, playbook, *, late_parent_violation=False, recover_failed_worker=False,
+    def planning_path(self, playbook, *, native_workers=False, late_parent_violation=False, recover_failed_worker=False,
                       native_continuation=False, continue_to_remediation=False,
                       blocked_runtime_snapshot=False, targeted_runtime_observation=False,
                       recover_unactivated_remediation=False, opaque_delivery=False, recover_interrupted_delivery=False,
@@ -330,8 +338,18 @@ class PlanningCommandPath(unittest.TestCase):
                 inputs.write_text(json.dumps(input_data))
             if not shared_layout:
                 (main_repository / ".thoughts" / "DEMO-1" / "runs").mkdir(parents=True)
+            native_args = ()
+            if native_workers:
+                agents = Path(directory) / "framework" / ".codex" / "agents"
+                agents.mkdir(parents=True)
+                native_args = ("--native-workers", "--runtime-agents", agents)
+                for definition in (package / "providers/codex/agents").glob("*.toml"):
+                    (agents / definition.name).symlink_to(definition)
             run = json.loads(command("prepare_run.py", "--execution-repository", repository, "--work-item", "DEMO-1",
-                "--playbook", playbook, "--input-manifest", inputs, *parent_option, "--lifecycle", "planning"))
+                "--playbook", playbook, "--input-manifest", inputs, *parent_option, *native_args, "--lifecycle", "planning"))
+            if native_workers:
+                self.assertEqual(Path(run["provider_runtime_configuration"]), agents.resolve())
+                self.assertFalse((repository / ".codex/agents").exists())
             root, packet_path = Path(run["artifact_root"]), Path(run["finalization_packet"])
             if shared_layout:
                 item = main_repository.resolve() / ".thoughts" / "DEMO-1"
@@ -395,7 +413,7 @@ class PlanningCommandPath(unittest.TestCase):
                 run = json.loads(command("prepare_run.py", "--execution-repository", repository,
                     "--work-item", "DEMO-1", "--playbook", playbook, "--continuation", "--planning-recovery",
                     "--approval-reference", "Current user requests planning recovery", "--input-manifest", inputs,
-                    *parent_option))
+                    *parent_option, *native_args))
                 self.assertNotEqual(run["run_id"], original_id)
                 if shared_layout:
                     self.assertEqual(Path(run["artifact_root"]), root)
@@ -478,8 +496,9 @@ class PlanningCommandPath(unittest.TestCase):
                 assignment.write_text(json.dumps(payload))
                 guarded = json.loads(command("validate_worker_runtime.py", *args))
                 binding = run["bindings"][role]
-                self.assertEqual(guarded["launch_arguments"], {"fork_turns": "none", "model": binding["model"],
-                                                              "reasoning_effort": binding["effort"]})
+                expected = ({"fork_turns": "none", "agent_type": role} if native_workers else
+                            {"fork_turns": "none", "model": binding["model"], "reasoning_effort": binding["effort"]})
+                self.assertEqual(guarded["launch_arguments"], expected)
                 message = activation.read_text()
                 self.assertIn(str(guide_snapshot), message)
                 self.assertNotIn("UNNEEDED_GUIDE_SECTION", message)
@@ -652,8 +671,9 @@ class PlanningCommandPath(unittest.TestCase):
                 append(child, "session_meta", id=child_id, cwd=str(repository))
                 worker_turn_id = str(UUID(int=index + 200))
                 worker_started_at = datetime.now(timezone.utc).isoformat()
+                settings = run["bindings"][role]
                 append(child, "turn_context", turn_id=worker_turn_id,
-                       model=guarded["launch_arguments"]["model"], effort=guarded["launch_arguments"]["reasoning_effort"])
+                       model=settings["model"], effort=settings["effort"])
                 send_evidence = in_turn_evidence and role == "solution_architect"
                 if send_evidence:
                     message = "The focused fixture covers incrementing a positive value."
@@ -732,7 +752,7 @@ class PlanningCommandPath(unittest.TestCase):
                 summary = {**dict.fromkeys(template["worker_results"][0], "Current counter source inspected"),
                     "Worker": worker, "Outcome": "complete", "Confidence": "High", "Uncertainties / blockers": "None",
                     "Evidence / claim refs": "E-" + (first_namespace if worker == "handoff" else namespace) + "-001",
-                    "Actual model/effort": guarded["launch_arguments"]["model"] + " / " + guarded["launch_arguments"]["reasoning_effort"],
+                    "Actual model/effort": settings["model"] + " / " + settings["effort"],
                     "Usage/credits": "Not exposed"}
                 summary["Unique contribution"] = {
                     "current_state_investigator": "Bounded the supplied symptom and expected counter behavior.",

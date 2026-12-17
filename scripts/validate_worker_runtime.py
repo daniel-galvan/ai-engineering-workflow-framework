@@ -518,7 +518,7 @@ def activation_packet_errors(path: Path, expected_agent: str, expected_sha256: s
                 errors.append("worker_model_mode_mismatch")
             if "bindings" in bindings:
                 expected = bindings["bindings"].get(expected_agent, {})
-                if any(packet.get(key) != expected.get(key) for key in ("model", "effort")):
+                if any(packet.get(key) != expected.get(key) for key in ("model", "effort", "agent_type")):
                     errors.append("provider_binding_mismatch:" + expected_agent)
         except (OSError, ValueError, TypeError, AttributeError):
             errors.append("role_bindings_invalid")
@@ -865,8 +865,11 @@ def main() -> int:
         if not errors:
             bundle = json.loads(args.activation_packet_bundle.read_text())
             packet = bundle["packets"][args.expected_agent]
-            result["launch_arguments"] = {"fork_turns": "none", "model": packet["model"],
-                                          "reasoning_effort": packet["effort"]}
+            if packet.get("agent_type"):
+                result["launch_arguments"] = {"fork_turns": "none", "agent_type": args.expected_agent}
+            else:
+                result["launch_arguments"] = {"fork_turns": "none", "model": packet["model"],
+                                              "reasoning_effort": packet["effort"]}
             if args.assignment:
                 try:
                     assignment = json.loads(args.assignment.read_text())

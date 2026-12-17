@@ -529,12 +529,13 @@ def _initial_packet(
     return packet
 
 
-def _agent_binding(name: str, runtime_agents: Path | None) -> dict[str, str]:
+def _agent_binding(name: str, runtime_agents: Path | None, *, native: bool = False) -> dict[str, str]:
     runtime_file = runtime_agents / f"{name}.toml" if runtime_agents else None
     source = runtime_file if runtime_file and runtime_file.is_file() else BUNDLED_AGENTS / f"{name}.toml"
     if not source.is_file():
         raise ValueError(f"provider_configuration_unavailable:{name}")
-    data = tomllib.loads(source.read_text())
+    raw = source.read_bytes()
+    data = tomllib.loads(raw.decode())
     model = data.get("model")
     effort = data.get("model_reasoning_effort")
     if not model or not effort:
@@ -543,13 +544,19 @@ def _agent_binding(name: str, runtime_agents: Path | None) -> dict[str, str]:
         bundled = BUNDLED_AGENTS / f"{name}.toml"
         if not bundled.is_file():
             raise ValueError(f"provider_configuration_unavailable:{name}")
-        baseline = tomllib.loads(bundled.read_text())
+        baseline_raw = bundled.read_bytes()
+        baseline = tomllib.loads(baseline_raw.decode())
         if (model, effort) != (baseline.get("model"), baseline.get("model_reasoning_effort")):
             raise ValueError(f"provider_configuration_policy_mismatch:{name}")
+        if native and (data.get("name") != name or raw != baseline_raw):
+            raise ValueError("native_worker_definition_mismatch:" + name)
+    elif native:
+        raise ValueError("native_worker_definition_mismatch:" + name)
     return {
         "agent": name,
-        "definition": str(source.resolve()),
-        "definition_sha256": hashlib.sha256(source.read_bytes()).hexdigest(),
+        **({"agent_type": name} if native else {}),
+        "definition": str(source if native else source.resolve()),
+        "definition_sha256": hashlib.sha256(raw).hexdigest(),
         "model": model,
         "effort": effort,
         "source": "runtime" if runtime_file and source == runtime_file else "bundled",
@@ -587,6 +594,7 @@ def _write_activation_packets(
             "lifecycle": manifest["lifecycle"],
             "execution_profile": manifest["execution_profile"],
             "finalization_packet": str(artifact_root / "finalization_packet.json"),
+            **({"agent_type": agent} if "agent_type" in binding else {}),
             "definition": binding["definition"],
             "definition_sha256": binding["definition_sha256"],
             "model": binding["model"],
@@ -2886,7 +2894,7 @@ def _recover_unactivated_remediation(artifact_root: Path, bindings: dict) -> tup
     return failure_path, raw, closure_bytes
 
 
-def resolve_bindings(playbook: str, runtime_agents: Path | None) -> dict[str, object]:
+def resolve_bindings(playbook: str, runtime_agents: Path | None, *, native_workers: bool = False) -> dict[str, object]:
     playbook = _playbook_name(playbook)
     names = SENTRY_AGENTS if playbook == "sentry_issue_remediation" else GENERIC_AGENTS
     runtime_files = [runtime_agents / f"{name}.toml" for name in names] if runtime_agents else []
@@ -2896,6 +2904,7 @@ def resolve_bindings(playbook: str, runtime_agents: Path | None) -> dict[str, ob
         provider_status = f"runtime / resolved ({len(resolved_runtime)} definitions; {symlink_count} symlinked)"
     else:
         provider_status = "bundled / resolved"
+    coordinator = "sentry_orchestrator" if playbook == "sentry_issue_remediation" else "orchestrator"
     return {
         "framework_package": {
             "root": str(ROOT.resolve()),
@@ -2907,12 +2916,13 @@ def resolve_bindings(playbook: str, runtime_agents: Path | None) -> dict[str, ob
         "provider_configuration_source_status": provider_status,
         "provider_tool_mapping": CODEX_TOOL_MAPPING,
         "coordinator_execution": {
-            "role": "sentry_orchestrator" if playbook == "sentry_issue_remediation" else "orchestrator",
+            "role": coordinator,
             "mode": "active_parent",
             "dedicated_worker_spawned": False,
             "description": "The active parent session performs orchestration and coordination.",
         },
-        "bindings": {name: _agent_binding(name, runtime_agents) for name in names},
+        "bindings": {name: _agent_binding(name, runtime_agents, native=native_workers and name != coordinator)
+                     for name in names},
     }
 
 
@@ -3240,6 +3250,7 @@ def prepare_run(
     input_data: dict[str, object] | None = None,
     authorize_prior_parent_thread: str | None = None,
     worker_model_mode: str | None = None,
+    native_workers: bool = False,
 ) -> dict[str, object]:
     playbook = _playbook_name(playbook)
     if worker_model_mode == "inherited":
@@ -3381,6 +3392,15 @@ def prepare_run(
     bindings_path = artifact_root / "role_bindings.json"
     saved_bindings = json.loads(bindings_path.read_text()) if continuation and bindings_path.is_file() else {}
     if continuation and not (planning_recovery or remediation_reentry) and saved_bindings:
+        previous_native = any(row.get("agent_type") for row in saved_bindings["bindings"].values())
+        if native_workers and not previous_native:
+            raise ValueError("worker_launch_method_conflict")
+        native_workers = previous_native
+        if native_workers:
+            registered = Path(saved_bindings["provider_runtime_configuration"])
+            if runtime_agents and runtime_agents.resolve() != registered:
+                raise ValueError("native_worker_directory_conflict")
+            runtime_agents = registered
         previous_mode = saved_bindings.get("worker_model_mode", "configured")
         if previous_mode == "inherited":
             raise ValueError("worker_model_policy_requires_configured:prior_run_requires_recovery")
@@ -3562,7 +3582,9 @@ def prepare_run(
         allow_default_provenance=goal_defaults_used,
     )
     resolved_runtime_agents = runtime_agents.resolve() if runtime_agents else None
-    manifest = resolve_bindings(playbook, resolved_runtime_agents)
+    if native_workers and not resolved_runtime_agents:
+        raise ValueError("native_worker_directory_required")
+    manifest = resolve_bindings(playbook, resolved_runtime_agents, native_workers=native_workers)
     manifest["worker_model_mode"] = worker_model_mode
     manifest["prepared_at"] = datetime.now(UTC).isoformat().replace("+00:00", "Z")
     manifest["execution_repository"] = str(resolved_execution_repository)
@@ -4334,6 +4356,7 @@ def main() -> int:
     parser.add_argument("--work-item")
     parser.add_argument("--playbook")
     parser.add_argument("--runtime-agents", type=Path)
+    parser.add_argument("--native-workers", action="store_true", help="Use registered project roles exposed by Codex")
     parser.add_argument("--worker-model-mode", choices=("configured", "inherited"),
                         help="Use configured worker models and effort; inherited is no longer supported")
     parser.add_argument("--provider-session", type=Path,
@@ -4423,6 +4446,7 @@ def main() -> int:
             input_data,
             args.authorize_prior_parent_thread,
             args.worker_model_mode,
+            args.native_workers,
         )
     except PermissionError as error:
         root = resolve_repository_paths(args.execution_repository)[0] / ".thoughts" / args.work_item

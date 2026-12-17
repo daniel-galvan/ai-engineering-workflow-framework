@@ -920,7 +920,7 @@ def validate_coordinator_authority() -> None:
         "sole writer for its assigned non-record artifacts and packet",
         "MUST NOT reread",
         "Use only this chat and the current run's",
-        "dispatch must prove the exact policy model and effort were sent",
+        "dispatch must prove the exact policy model and effort through a verified named role or explicit settings",
         "do not substitute inherited settings",
         "Active-run artifacts MUST be direct children",
         "Never reduce a useful hypothesis result",

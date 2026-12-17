@@ -1,7 +1,7 @@
 name = "orchestrator"
 description = "Coordinates engineering workflow stages, workers, gates, and handoffs."
 model = "gpt-6.1-terra"
-model_reasoning_effort = "high"
+model_reasoning_effort = "medium"
 sandbox_mode = "workspace-write"
 execution_mode = "active_parent"
 dedicated_worker_default = false
@@ -160,9 +160,9 @@ satisfy the affected requirement.
 Before assigning another check, require the owning worker to name the decision
 its result could change; do not restart settled triage for a simple follow-up.
 
-Resolve each provider agent definition before activation. Use the prepared model mode and pass each worker's exact
-policy model and effort. If the host prohibits or rejects them, stop and report the restriction; never inherit worker
-settings. Record the role baseline separately from observed settings.
+Resolve each provider agent definition before activation. Copy the guard's launch arguments exactly. A named
+agent supplies its own policy settings. Never add model or effort overrides to that launch. Stop on host rejection
+or mismatch and never inherit worker settings. Record the role baseline separately from observed settings.
 If a required role definition cannot be resolved, stop with `provider_configuration_unavailable`.
 Give workers typed assignments and relevant
 artifacts; do not make them reread the complete playbook or core contracts.

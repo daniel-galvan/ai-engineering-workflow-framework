@@ -106,9 +106,10 @@ would materially change the outcome, resolve it with the user or an explicitly a
 readiness.
 
 For every delegated activation, the Coordinator MUST use the prepared model mode and fresh-context setting. The native
-dispatch must prove the exact policy model and effort were sent. Record provider-observed model and effort when exposed,
-or `Not exposed;` with the explicit binding; do not claim unavailable telemetry was observed. A rejected or mismatched
-launch is a configuration-conformance failure; do not fan in an unverified result.
+dispatch must prove the exact policy model and effort through a verified named role or explicit settings.
+Record provider-observed model and effort when exposed. Otherwise record `Not exposed;` with the configured
+binding and do not claim unavailable telemetry was observed.
+A rejected or mismatched launch is a configuration-conformance failure. Do not fan in an unverified result.
 
 Active-run artifacts MUST be direct children of the declared durable artifact
 root. New items use the item's `run/` directory as the durable artifact root. Existing flat items keep their layout.

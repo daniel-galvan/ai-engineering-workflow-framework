@@ -113,7 +113,7 @@ def self_test() -> None:
         )
         assert first["playbook"] == "sentry_issue_remediation"
         for agent, model, effort in (
-            ("sentry_orchestrator", "gpt-6.1-terra", "high"),
+            ("sentry_orchestrator", "gpt-6.1-terra", "medium"),
             ("sentry_current_state_investigator", "gpt-6.1-terra", "high"),
             ("sentry_dependency_analyst", "gpt-6.1-terra", "high"),
             ("sentry_repository_integrator", "gpt-6.1-terra", "medium"),

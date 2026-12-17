@@ -89,7 +89,6 @@ Select the `ai-engineering-workflows:run` skill in the prompt. A plugin mention 
 
 ```text
 Use $ai-engineering-workflows:run.
-I explicitly request each worker's assigned model and reasoning effort from the Model Effort Policy.
 Work item: <stable ID or URL>
 ```
 
@@ -119,7 +118,6 @@ the bundled definitions, or supply an installed and verified local view.
 
 ```text
 $ai-engineering-workflows:run Run the TechOps Issue Remediation playbook.
-I explicitly request each worker's assigned model and reasoning effort from the Model Effort Policy.
 
 Work item: TECHOPS-12345 (https://your-company.atlassian.net/browse/TECHOPS-12345)
 Playbook: playbooks/techops_issue_remediation.md
@@ -133,7 +131,6 @@ current one is not the source repository.
 
 ```text
 Use $ai-engineering-workflows:run.
-I explicitly request each worker's assigned model and reasoning effort from the Model Effort Policy.
 
 Execution repository (main checkout for durable .thoughts artifacts):
 /absolute/path/to/execution-repository
@@ -162,7 +159,6 @@ NONE
 
 ```text
 Use $ai-engineering-workflows:run. Run the Sentry Issue Remediation playbook.
-I explicitly request each worker's assigned model and reasoning effort from the Model Effort Policy.
 
 Work item: MAIL-API-42
 Sentry issue: https://example-org.sentry.io/issues/1234567890/
@@ -176,28 +172,27 @@ The [Sentry example](examples/sentry_issue_remediation.md) includes an offline r
 
 ## Codex agent setup
 
-This optional local runtime view exposes the framework's provider agents in the execution repository. Plugin runs
-resolve bundled definitions when no local view is supplied. To configure a local view, use explicit paths from the
-framework checkout:
+Start a chat in the framework checkout and name the target repository in the run prompt. When Codex exposes the
+framework's named roles, the launcher checks them against the installed package. The target needs no local agents.
+Keep the checkout and plugin in sync. If the chat project lacks the role links, the optional setup below creates them.
 
 ```bash
 FRAMEWORK_DIR="/absolute/path/to/ai-engineering-workflow-framework"
-EXECUTION_REPO="/absolute/path/to/execution-repository"
 
-mkdir -p "$EXECUTION_REPO/.codex/agents"
+mkdir -p "$FRAMEWORK_DIR/.codex/agents"
 for agent_file in "$FRAMEWORK_DIR/providers/codex/agents"/*.toml; do
   agent_name="$(basename "$agent_file")"
-  ln -s "$agent_file" "$EXECUTION_REPO/.codex/agents/$agent_name"
+  ln -s "$agent_file" "$FRAMEWORK_DIR/.codex/agents/$agent_name"
 done
 ```
 
 The symlinks are a local runtime view, not a second source of truth. Keep the framework agent files in the framework
-repository. If the execution repository already has `.codex/agents/`, inspect existing entries before adding links.
+repository. If the framework checkout already has `.codex/agents/`, inspect existing entries before adding links.
 
 Verify the runtime view with a directory listing that preserves symlinks. For example:
 
 ```bash
-AGENT_DIR="$EXECUTION_REPO/.codex/agents"
+AGENT_DIR="$FRAMEWORK_DIR/.codex/agents"
 test -d "$AGENT_DIR" && ls -la "$AGENT_DIR"
 find "$AGENT_DIR" -maxdepth 1 \( -type f -o -type l \) -print
 for agent_file in "$AGENT_DIR"/*.toml; do
@@ -215,7 +210,7 @@ links.
 
 The links are useful because they:
 
-- let Codex discover the provider-specific workers from the execution-repository session;
+- let Codex discover the provider-specific workers in the framework chat;
 - keep one authoritative copy of each agent definition in the framework;
 - make agent policy updates available to execution repositories without copying or manually synchronizing files; and
 - keep provider configuration local to the developer's machine rather than adding runtime-specific files to the code

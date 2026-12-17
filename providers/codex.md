@@ -147,7 +147,9 @@ close, replacement, or fan-in transitions. It rejects destructive transitions wh
 For Codex collaboration, `spawn_agent` may return only the collaboration task handle. That result identifies the
 worker; it is not missing-configuration evidence. Reconcile the native parent-session `spawn_agent` call arguments
 with its correlated `SubAgentActivity` `started` event using the prepared runtime-evidence collector. Check the
-requested model and effort against the policy binding. If the host prohibits or rejects them, stop and report the
+named role or explicit settings against the policy binding. For named roles, use `--native-workers` only when
+Codex exposes the registered roles. The guard supplies `agent_type` without model or effort overrides. Compare
+observed settings against the same policy in both paths. If the host prohibits or rejects them, stop and report the
 restriction; do not inherit worker settings. Record provider-observed settings when exposed, or `Not exposed;` with
 the explicit binding. The active parent session remains the Coordinator and uses its own settings.
 Never interrupt a worker solely because the spawn result contains only its handle; a rejected or mode-mismatched

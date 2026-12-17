@@ -43,7 +43,7 @@ class ExecutionLayers(unittest.TestCase):
 
     def test_worker_binding_uses_dispatch_arguments_when_applied_telemetry_is_unavailable(self):
         core = " ".join((ROOT / "contracts/workflow_execution.md").read_text().split())
-        self.assertIn("dispatch must prove the exact policy model and effort were sent", core)
+        self.assertIn("dispatch must prove the exact policy model and effort through a verified named role or explicit settings", core)
         self.assertIn("do not claim unavailable telemetry was observed", core)
         self.assertNotIn("Missing metadata is an unverified binding", core)
 
@@ -158,8 +158,7 @@ class ExecutionLayers(unittest.TestCase):
         launch = re.search(r"## Minimal launch\s+.*?```text\n(.*?)```", template, re.S)
         self.assertIsNotNone(launch)
         self.assertEqual(launch.group(1).strip(), (
-            "$ai-engineering-workflows:run Run the TechOps Issue Remediation playbook.\n"
-            "I explicitly request each worker's assigned model and reasoning effort from the Model Effort Policy.\n\n"
+            "$ai-engineering-workflows:run Run the TechOps Issue Remediation playbook.\n\n"
             "Work item: <TECHOPS-JIRA-ID-OR-URL>\n"
             "Playbook: playbooks/techops_issue_remediation.md"
         ))

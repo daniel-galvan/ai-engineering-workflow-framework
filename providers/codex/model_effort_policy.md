@@ -4,7 +4,7 @@ version: 0.5.39
 status: Pilot
 provider: codex
 provider_independent_profiles: true
-baseline_id: codex-role-policy-gpt61-terra-gpt63-astra-luna-v20261216
+baseline_id: codex-role-policy-gpt61-terra-gpt63-astra-luna-v20261216-2
 owner: Engineering
 last_updated: 2026-12-14
 ---
@@ -57,7 +57,7 @@ proportionate verification explicit. See the
 
 | Role                       | Codex model     | Policy effort | TOML value |
 | -------------------------- | --------------- | ------------- | ---------- |
-| Orchestrator               | `gpt-6.1-terra` | High          | `high`     |
+| Orchestrator               | `gpt-6.1-terra` | Medium        | `medium`   |
 | Current-State Investigator | `gpt-6.1-terra` | High          | `high`     |
 | Dependency Analyst         | `gpt-6.1-terra` | High          | `high`     |
 | Repository Integrator      | `gpt-6.1-terra` | Medium        | `medium`   |
@@ -114,7 +114,8 @@ The workflow selects a provider-neutral profile and resolves each role definitio
 configured mode with its exact policy model and effort. When the host prohibits or rejects those settings, stop with
 `provider_configuration_unavailable` and report the restriction; do not inherit or substitute worker settings.
 Record the role baseline and provider-observed settings separately. Do not claim unexposed settings were observed.
-The active parent session performs the Orchestrator role with its own selected model and effort.
+The active parent session performs the Orchestrator role with its own selected model and effort. Select
+`gpt-6.1-terra` with `medium` effort in the parent chat to match the Orchestrator baseline.
 
 ## Delegation Runtime
 

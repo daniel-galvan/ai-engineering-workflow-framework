@@ -26,7 +26,6 @@ current evidence. Do not open unassigned `.thoughts` run archives. Use `None` fo
 
 ```text
 Run the Technical Spike playbook.
-I explicitly request each worker's assigned model and reasoning effort from the Model Effort Policy.
 
 Work item: <JIRA-TICKET-ID-OR-URL-OR-STABLE-ID>
 Playbook: <PATH-TO>/ai-engineering-workflow-framework/playbooks/technical_spike.md

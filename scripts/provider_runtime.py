@@ -1969,6 +1969,8 @@ def read_runtime_events(
                                           "Binding agent": role[1]})
                 if operation == "spawn_agent":
                     event["Launch"] = {key: arguments.get(key) for key in ("model", "reasoning_effort", "fork_turns")}
+                    if "agent_type" in arguments:
+                        event["Launch"]["agent_type"] = arguments["agent_type"]
                     if pending_spawn is not None or not isinstance(arguments.get("task_name"), str):
                         raise ValueError("provider_spawn_identity_unresolved")
                     pending_spawn = (arguments["task_name"], event, payload.get("call_id"))
@@ -2151,7 +2153,14 @@ def worker_launch_errors(launch: dict, expected: dict, mode: str, role: str) -> 
         errors.append("worker_fresh_context_required:" + role)
     if mode == "inherited":
         errors.append("worker_model_policy_requires_configured:" + role)
+    elif mode == "configured" and expected.get("agent_type"):
+        if launch.get("agent_type") != role or expected["agent_type"] != role:
+            errors.append("worker_launch_role_mismatch:" + role)
+        if any(launch.get(key) is not None for key in ("model", "reasoning_effort")):
+            errors.append("native_worker_override:" + role)
     elif mode == "configured":
+        if launch.get("agent_type") not in (None, "default", role):
+            errors.append("worker_launch_role_mismatch:" + role)
         if launch.get("model") != expected["model"]:
             errors.append("worker_launch_model_mismatch:" + role)
         if launch.get("reasoning_effort") != expected["effort"]:

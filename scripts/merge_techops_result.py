@@ -270,7 +270,9 @@ def _coordinator_worker_row(packet: dict, agent: str, result: dict, trace: dict,
     if worker_launch_errors(launch, configured, mode, agent):
         raise ValueError("worker_launch_binding_mismatch:" + worker)
     model, effort = launch.get("model"), launch.get("reasoning_effort")
-    launch_description = ("inherited from coordinator" if mode == "inherited"
+    launch_description = (f"configured role {agent} {configured['model']} / {configured['effort']}"
+                          if configured.get("agent_type") else
+                          "inherited from coordinator" if mode == "inherited"
                           else f"explicit launch binding {model} / {effort}")
     runtime = next((row for row in reversed(trace.get("runtime_configurations", []))
                     if isinstance(row, dict)), {})

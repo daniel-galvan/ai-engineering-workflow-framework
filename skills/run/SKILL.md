@@ -367,15 +367,14 @@ after initialization.
    already in context. Keep all framework reads in the verified package; do not also load checkout copies.
    Use the documented command forms and prepared script paths. Before using an unfamiliar CLI form, read that script's
    `--help` once. Do not infer flags from prose labels, reuse options from another helper, or invent aliases.
-   This skill explicitly requests in-task delegation. For each selected worker, set `fork_turns: "none"` and pass
-   the exact `model` and `reasoning_effort` from the prepared policy binding to `spawn_agent`.
-   Check the user's actual message. A request to use each worker's policy model and effort covers all selected
-   roles without listing model names. Never infer a direct user request from a template the user did not send.
-   If the tool requires a direct user request even though general instructions allow skill authorization, follow
-   the tool requirement. If permission is missing, pause before preparation and ask once:
-   "Should I use each worker's assigned model and reasoning effort from the Model Effort Policy?"
-   Resume on confirmation. Missing permission is a pending question, not `provider_configuration_unavailable`.
-   When skill instructions alone suffice, proceed without asking.
+   This skill explicitly requests in-task delegation. Prefer named Codex workers. When `spawn_agent` exposes
+   the playbook's worker roles through `agent_type` and the chat project's `.codex/agents` contains those roles,
+   pass `--native-workers` to `prepare_run.py` with `--runtime-agents <chat-project>/.codex/agents` on fresh and
+   recovered runs. When launching from the framework, use its registered roles even when the execution repository
+   is elsewhere. Never install roles in the target repository. Use the role without model or effort overrides.
+   If named roles are unavailable, use explicit policy settings when permitted. If the tool requires a direct user
+   request for overrides and none was supplied, ask once before preparation. Never infer permission from a template.
+   Do not bypass a failed role or policy check by switching launch methods.
    Before `prepare_run.py`, check that the current task exposes its in-task collaboration tool. If the tool is absent
    or a higher-priority instruction prohibits the required delegation, stop with `worker_runtime_unavailable` and name
    the missing tool or exact restriction. If the host prohibits or rejects a required worker setting, stop with
@@ -702,7 +701,7 @@ after initialization.
    mode with `--activation-packet-bundle <path> --expected-agent <binding> --expected-bundle-sha256 <manifest-sha256>`
    and require an allowed result immediately before that worker's spawn call. Do not batch guards after dispatching
    workers. For a fresh Codex spawn, copy the allowed response's `launch_arguments` into `spawn_agent` alongside
-   the task name and emitted activation message. The guard supplies each worker's configured model and effort.
+   the task name and emitted activation message. The guard supplies a named role or explicit policy settings.
    Give Documenter the staged packet and accepted worker outputs. Raw accepted or rejected audit traces are
    Coordinator inputs. Give Documenter the needed facts from verified evidence and use the packet's audit rows
    for the handoff. This also applies to a corrected or recovered assignment.
@@ -816,7 +815,7 @@ after initialization.
    The Coordinator is the only role that performs package preflight and run preparation. Activate every delegated
    worker with `fork_context: false` or the provider-equivalent fresh-context option.
    For each required Codex worker, run the prepared activation guard and pass its `launch_arguments` to `spawn_agent`.
-   Use `fork_turns: "none"` and pass the exact prepared `model` and `reasoning_effort`. If the host does not permit
+   Keep `fork_turns: "none"`. Pass `agent_type` alone or the prepared model and effort. If the host does not permit
    those settings, stop and report the exact restriction or rejection; do not inherit or substitute worker settings.
    A fresh run must spawn a fresh handle even when a prior run used the same role. If the provider reports
    the task name already exists, retry the guarded spawn with a new unique name; do not follow up on the old handle.
@@ -862,8 +861,8 @@ after initialization.
    terminal record. Use only this chat, current-run artifacts and verified current-run worker chats. Do not search or
    read other memory files, unrelated session logs or unrelated chats unless the current user identifies and authorizes
    that exact source. Do not read unassigned
-   historical `.thoughts` artifacts. The execution repository's `.codex/agents/` runtime view is
-   optional. If absent, resolve the bundled provider definitions or selected work-graph model/effort
+   historical `.thoughts` artifacts. The execution repository does not need local agents. When the chat project
+   supplies no named roles, resolve the bundled provider definitions or selected work-graph model/effort
    binding; record the source, status, and prepared model mode. Active artifacts are direct
    children of the prepared artifact root; do not search or reuse archived runs unless the user
    explicitly requests continuation or recovery. Preserve template field
