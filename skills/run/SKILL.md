@@ -14,14 +14,17 @@ lifecycle, user decisions, worker handles, and next pending gate in the continua
 current-run `role_bindings.json`, `finalization_packet.json`, and `runtime_dispatches.json` when present; query the
 recorded worker handles for fresh status before dispatch or fan-in. Keep `run_inputs.json` and its hash unchanged.
 Do not rerun preflight or preparation, reread this entire launcher, or search plugin caches. Preserve the work-item ID
-in the continuation summary. `MEMORY.md` may be read as background guidance only. Current user instructions and
-current-run evidence take precedence.
+in the continuation summary.
+
+`MEMORY.md` may be read as background guidance only. Current user instructions and current-run evidence take precedence.
+
 Memory alone MUST NOT establish a task finding or justify an implementation decision. Verify task-specific memory claims
 against currently authorized sources. References in memory do not authorize opening previous chats, sessions, or runs.
 Use only this chat and current-run artifacts, and verified worker chats created by this run. Do not include or rely on
 unrelated chats, sessions, previous runs, or other memory files unless the current user explicitly identifies
-and authorizes the exact source. Verify
-current-state claims against evidence from this chat and its current-run artifacts.
+and authorizes the exact source. Verify current-state claims against evidence from this chat and its current-run
+artifacts.
+
 Use helper paths from the prepared role bindings and read only the section needed for the pending gate. Compaction
 does not authorize another worker, restart, lifecycle change, or import of historical evidence. If the current-run
 identity cannot be recovered from these exact files, stop with that limitation instead of discovering another run.
@@ -62,15 +65,13 @@ reads. Do not use the in-app browser, including for previews and hidden tabs. Fo
    If the host has not already provided this active skill's contents, read only the active installed `SKILL.md`.
    The first framework tool call that reads the repository, prepares a run or dispatches a worker must follow a
    passing standalone package preflight. Launcher reads and packaged CLI `--help`/`-h` requests are permitted
-   beforehand, including together in one command. Do not
-   search other memory files, rollout summaries, unrelated session logs, or unrelated chats before or after preflight
-   unless the current user identifies the exact source and explicitly authorizes its use. A standalone read-only
-   `MEMORY.md` lookup is background guidance and may precede preflight; do not combine it with repository or task
-   discovery.
-   A work-item key or link to the current task does
-   not authorize lookup of previous attempts. Never combine the skill read with repository guidance or a playbook.
-   After preflight, never call `list_threads` directly: its raw output includes
-   unassigned chat content.
+   beforehand, including together in one command. Do not search other memory files, rollout summaries, unrelated
+   session logs, or unrelated chats before or after preflight unless the current user identifies the exact source and
+   explicitly authorizes its use. A standalone read-only `MEMORY.md` lookup is background guidance and may precede
+   preflight; do not combine it with repository or task discovery.
+   A work-item key or link to the current task does not authorize lookup of previous attempts. Never combine the skill
+   read with repository guidance or a playbook.
+   After preflight, never call `list_threads` directly: its raw output includes unassigned chat content.
    For the related-run check, execute only step 7's exact status-only JavaScript projection through `functions.exec`.
    A direct inventory call makes preparation reject this turn with `parent_unassigned_thread_discovery`.
    Before preflight, do not read `PLAYBOOK_CATALOG.md`, any playbook, contract, provider definition, template,
@@ -94,8 +95,8 @@ reads. Do not use the in-app browser, including for previews and hidden tabs. Fo
    and its ancestors up to the verified source checkout root. Use `.thoughts` only for framework-flow artifacts such as
    fan-in/fan-out outputs; it is not a code, test, infrastructure, project, or repository path. Do not check
    `.thoughts/<WORK-ITEM-ID>` or its `.thoughts` parent for `AGENTS.md`, and do not search parent directory trees.
-   Instruction files are optional: check existence, read those
-   present, and continue when absent. Never promote a missing instruction-file probe into a required worker input.
+   Instruction files are optional: check existence, read those present, and continue when absent. Never promote a
+   missing instruction-file probe into a required worker input.
    Check explicit candidate paths with guarded reads that combine existence checks and content reads; these exact-path
    reads need no separate filename listing. Never run a repository-wide `AGENTS.md` search. Reuse complete instructions
    and absence checks in the current agent's context; when code scope expands, check only new ancestor directories.
@@ -109,20 +110,20 @@ reads. Do not use the in-app browser, including for previews and hidden tabs. Fo
    through `.map` callbacks or closures. The parent audit intentionally fails closed when it cannot resolve nested tool
    arguments.
    Pass `--declared-framework-revision <FULL-SHA>` when the prompt declares one, and pass
-   `--declared-framework-diff-sha256 <SHA256>` only for a prompt-declared dirty snapshot. Preflight admits that
-   snapshot only when its tracked binary diff matches the declared digest exactly, no untracked files exist, and
-   package validation passes; it reports `framework_status: dirty_snapshot`. Without the matching digest, dirty
-   source remains blocked. This pins an uncommitted evaluation candidate without treating it as clean.
-   A declared dirty snapshot
-   cannot hide worktree changes made after the digest was recorded; stop if the digest no longer matches.
+   `--declared-framework-diff-sha256 <SHA256>` only for a prompt-declared dirty snapshot. Preflight admits that snapshot
+   only when its tracked binary diff matches the declared digest exactly, no untracked files exist, and package
+   validation passes; it reports `framework_status: dirty_snapshot`. Without the matching digest, dirty source remains
+   blocked. This pins an uncommitted evaluation candidate without treating it as clean.
+   A declared dirty snapshot cannot hide worktree changes made after the digest was recorded; stop if the digest no
+   longer matches.
    For an explicit versioned plugin path in the prompt, pass `--declared-plugin-path <prompt-path>` to
    `run_preflight.py`; do not pass it to `prepare_run.py`. Omit the option when no versioned path is declared.
    A missing, stale, or different path is `plugin_revision_mismatch`; do not search another cache version or silently
    substitute a checkout. An undeclared, changed, or untracked dirty framework is `framework_revision_mismatch`.
    Stop before worker activation and report the preflight reason and `preflight_elapsed_ms`. Treat a completed
-   process with exit status 0 as a passed
-   preflight even when the app hides stdout; do not rerun it solely because the JSON payload is not visible. Retry only
-   after a timeout, nonzero exit, or an objectively malformed result whose status cannot be determined.
+   process with exit status 0 as a passed preflight even when the app hides stdout; do not rerun it solely because
+   the JSON payload is not visible. Retry only after a timeout, nonzero exit, or an objectively malformed result
+   whose status cannot be determined.
    For a `functions.exec` launch, use `const result = await tools.exec_command({...});` followed by
    `text(JSON.stringify(result));` so the audit can bind a yielded session ID to that command. A yield is not a timeout:
    poll that same session without input until it finishes; do not launch a second preflight while the first is running.
@@ -175,22 +176,22 @@ reads. Do not use the in-app browser, including for previews and hidden tabs. Fo
    original handoff remains unchanged as a receipt and may contain paths to the active run.
    Use `work_record_history*.md` for archived work-record navigation when present; the original remains unchanged.
    Keep temporary command output, diagnostic files, and recovery files inside the returned artifact root.
-   Never redirect them to `/tmp`, a repository root, or another directory. Before the
-   artifact root is prepared, use tool output or this chat's context only; do not create temporary files. Include this
-   restriction in every worker assignment and recovery instruction.
+   Never redirect them to `/tmp`, a repository root, or another directory. Before the artifact root is prepared, use
+   tool output or this chat's context only; do not create temporary files. Include this restriction in every
+   worker assignment and recovery instruction.
 5. When the prompt supplies an existing playbook, resolve relative paths against the verified packaged framework root,
-   use it directly, and do not read `PLAYBOOK_CATALOG.md`; record the
-   primary evidence, primary goal, closest alternative, and selection rationale from the supplied playbook and request.
+   use it directly, and do not read `PLAYBOOK_CATALOG.md`; record the primary evidence, primary goal, closest
+   alternative, and selection rationale from the supplied playbook and request.
    Read the catalog only when no playbook was supplied or the supplied path is unavailable or materially contradicted by
    the evidence. Make the requested profile and lifecycle explicit; when omitted, record the playbook defaults
    (`standard` + `planning`) before worker activation.
    Extract one requested outcome before preparation. When omitted, use the selected playbook's configured default. Use
-   `technical_answer` for bounded investigation,
-   `spike_assessment` for review of an existing Spike, `implementation_plan` for implementation planning, and
-   `specification_assessment` for readiness assessment, and `feature_delivery + feature_implementation` for an approved
-   Feature Delivery remediation re-entry. Resolve the goal from the approved lifecycle before preparation; a planning
-   default must not carry into delivery. Compare it with the supplied playbook objective. If they differ,
-   preserve both as authoritative inputs and stop with `run_goal_conflict`; do not silently prefer the later field.
+   `technical_answer` for bounded investigation, `spike_assessment` for review of an existing Spike,
+   `implementation_plan` for implementation planning, and `specification_assessment` for readiness assessment, and
+   `feature_delivery + feature_implementation` for an approved Feature Delivery remediation re-entry. Resolve the goal
+   from the approved lifecycle before preparation; a planning default must not carry into delivery. Compare it with the
+   supplied playbook objective. If they differ, preserve both as authoritative inputs and stop with `run_goal_conflict`;
+   do not silently prefer the later field.
    Copy an explicit populated `Requested outcome:` field when supplied. An unambiguous named objective such as Feature
    Delivery `specification_assessment` is also explicit; use that outcome and its matching objective even without
    labeled fields. If no outcome is named, use the selected playbook default and provenance. A contradictory override
@@ -200,8 +201,8 @@ reads. Do not use the in-app browser, including for previews and hidden tabs. Fo
    disabled skill or plugin.
    Treat every new framework run as current-chat and current-run only, including verified worker chats created by that
    run. Do not consult other memory files, rollout summaries, unrelated session logs, or unrelated chats unless the
-   current user explicitly identifies and authorizes that exact source. Do not
-   open an unassigned `.thoughts` run archive because a historical note references it.
+   current user explicitly identifies and authorizes that exact source. Do not open an unassigned `.thoughts` run
+   archive because a historical note references it.
    Before analytical fan-in for Sentry, TechOps, or Feature Delivery, use the prepared `runtime_evidence.collector` and
    `runtime_evidence.ledger` when declared. Extract dispatches from the verified current parent session and export the
    exact child session with its fresh provider status observation. Use the canonical binding key as `--agent`, not a
@@ -214,21 +215,21 @@ reads. Do not use the in-app browser, including for previews and hidden tabs. Fo
    `--trace`, omitting `--observation`; the collector derives a timestamped receipt from native inventory. Do not call
    `list_agents` to discover worker identity or use a handle from another run. The collector resolves only that
    current-run child. Never enumerate the native sessions directory or search other session files.
-   If the latest inventory omits this worker, use the exact single-thread
-   `read_thread` or `wait_threads` projection below for that UUID, then rerun the collector without `--observation`;
+   If the latest inventory omits this worker, use the exact single-thread `read_thread` or `wait_threads` projection
+   below for that UUID, then rerun the collector without `--observation`;
    it derives the fresh receipt from that status probe, so no separate observation file is needed. If neither source
    can provide a correlated status, report a collection failure. Never substitute turn completion time for
    observation time.
-   Do not manually reconstruct a trace or inject delivery flags. The collector derives omitted dispatch
-   timestamps from its verified ledger and recognizes authenticated complete instruction reads. Missing export fields
-   or parser errors are collection failures; reconcile them once without repeating analysis or spending a worker
-   replacement. Preserve rejected traces and export reconciliation to a new path. If collection still fails, report the
-   framework blocker promptly rather than dispatching another analytical worker.
+   Do not manually reconstruct a trace or inject delivery flags. The collector derives omitted dispatch timestamps from
+   its verified ledger and recognizes authenticated complete instruction reads. Missing export fields or parser errors
+   are collection failures; reconcile them once without repeating analysis or spending a worker replacement. Preserve
+   rejected traces and export reconciliation to a new path. If collection still fails, report the framework blocker
+   promptly rather than dispatching another analytical worker.
    Before redispatching a worker after an in-turn correction, check its provider trace for a corrected artifact write
    after the message. Confirm that it satisfies the specific requested correction, validate it, and record the tool-call
    identity, dispatch time, artifact hash, and validation result as `Dispatch consumption evidence`, with
-   `Dispatch consumed: true`. Obtain fresh terminal
-   status including `Latest turn completed at`; an earlier turn start is permitted only with this consumption proof.
+   `Dispatch consumed: true`. Obtain fresh terminal status including `Latest turn completed at`; an earlier turn start
+   is permitted only with this consumption proof.
    Do not use completion time alone, or request a new turn solely to repair the start timestamp. Empty dispatch
    acknowledgements remain unresolved; reconcile them with mapped child execution and fresh status, not another retry.
    Audit each provider tool trace when exposed with
@@ -251,21 +252,21 @@ reads. Do not use the in-app browser, including for previews and hidden tabs. Fo
    retrieval failure and when every other contract gate passes; trace-unavailable evidence is never stronger than
    self-attestation.
 5a. For Jira-backed TechOps Issue Remediation, before loading the full playbook, contracts, or template, select an
-available Jira connector and read the exact supplied issue key once through its issue-read operation, with only the
-bounded retries in [Jira Transient Read Recovery](../../integrations/jira.md#transient-read-recovery). Try the direct
-Atlassian MCP connector first when available; Rovo is an app-backed alternative, not a mandatory route. A resource or
-account lookup is not this probe. If authentication fails or no issue-read operation exists, try at most one distinct
-configured Jira connector; never retry the failed route through another operation. Preserve `not_found` and
-`permission_denied` as item-specific results rather than connector-wide failures. If no route reads the exact issue,
-run the blocked receipt command in the Jira Integration's
-[TechOps source-access gate](../../integrations/jira.md#techops-issue-remediation-source-access-gate),
-using `OPERATION_UNAVAILABLE` when no provider code exists. Copy its JSON receipt and give one access-restoration
-action. Stop before repository analysis, before creating an input manifest, before `prepare_run.py`, and before artifact
-root or work-record creation; make zero worker activation attempts. Create no artifact root or work record. Do not
-substitute historical Jira data. After success, pass the route and safe material issue observations to the
-`issue-evidence` worker as specified in the [Jira read path](../../integrations/jira.md#read-path). A successful issue
-read does not prove access to report-bearing comments; collect those under the TechOps playbook's evidence requirements
-after initialization.
+   available Jira connector and read the exact supplied issue key once through its issue-read operation, with only the
+   bounded retries in [Jira Transient Read Recovery](../../integrations/jira.md#transient-read-recovery). Try the direct
+   Atlassian MCP connector first when available; Rovo is an app-backed alternative, not a mandatory route. A resource or
+   account lookup is not this probe. If authentication fails or no issue-read operation exists, try at most one distinct
+   configured Jira connector; never retry the failed route through another operation. Preserve `not_found` and
+   `permission_denied` as item-specific results rather than connector-wide failures. If no route reads the exact issue,
+   run the blocked receipt command in the Jira Integration's
+   [TechOps source-access gate](../../integrations/jira.md#techops-issue-remediation-source-access-gate), using
+   `OPERATION_UNAVAILABLE` when no provider code exists. Copy its JSON receipt and give one access-restoration action.
+   Stop before repository analysis, before creating an input manifest, before `prepare_run.py`, and before artifact root
+   or work-record creation; make zero worker activation attempts. Create no artifact root or work record. Do not
+   substitute historical Jira data. After success, pass the route and safe material issue observations to the
+   `issue-evidence` worker as specified in the [Jira read path](../../integrations/jira.md#read-path). A successful
+   issue read does not prove access to report-bearing comments; collect those under the TechOps playbook's evidence
+   requirements after initialization.
 5b. For Jira-backed Feature Delivery, before loading the full playbook, contracts, or template, select an available
    Jira connector and read the exact supplied issue key once through its issue-read operation, with only the
    bounded retries in [Jira Transient Read Recovery](../../integrations/jira.md#transient-read-recovery). Try the direct
@@ -278,17 +279,18 @@ after initialization.
    or no issue-read operation exists, try at most one *distinct* configured Jira connector. Never retry the same failed
    connector through another operation. If neither route can read the issue, run (use `OPERATION_UNAVAILABLE` when no
    provider code exists):
+
    ```bash
    python3 <framework-root>/scripts/source_access_receipt.py --source Jira --work-item <key> \
      --operation <attempted-operation> --provider-code <SAFE_ERROR_CODE> \
      --started-at <current-turn-RFC3339-start>
    ```
    Exit status 2 with a JSON `status: blocked` receipt is the expected block; a parser error is not a receipt. Copy the
-   receipt and give one access-restoration action. Stop without
-   an input manifest, artifact root, work record, worker, or assessment. Do not substitute historical Jira data or call
-   the result `awaiting_input` or `Not ready for implementation`. Preserve `not_found` and `permission_denied` as
-   item-specific outcomes, not connector-wide authentication failures. The context worker must still enumerate the
-   issue hierarchy, links, history, and assets; a successful item read proves none of those scopes.
+   receipt and give one access-restoration action. Stop without an input manifest, artifact root, work record, worker,
+   or assessment. Do not substitute historical Jira data or call the result `awaiting_input` or
+   `Not ready for implementation`. Preserve `not_found` and `permission_denied` as item-specific outcomes, not
+   connector-wide authentication failures. The context worker must still enumerate the issue hierarchy, links, history,
+   and assets; a successful item read proves none of those scopes.
 5c. For Sentry Issue Remediation with an explicit Sentry issue ID or URL, apply the
    [Sentry source-access gate](../../integrations/sentry.md#source-access-gate) before loading the full framework,
    creating an input manifest, preparation, repository analysis, or worker activation. Use the enabled tool inventory
@@ -297,6 +299,7 @@ after initialization.
    Try at most one distinct configured route after a failure, never an unchanged failed route. Bound each read to
    30 seconds and the whole gate to 90 seconds. Do not search projects or unrelated issues, request credentials, or
    open an unauthenticated public-web route. If no route can read both required records, run:
+
    ```bash
    python3 <framework-root>/scripts/source_access_receipt.py --source Sentry --work-item <key-or-issue-id> \
      --operation <attempted-operation-or-issue_event_read> --provider-code <SAFE_ERROR_CODE> \
@@ -315,13 +318,12 @@ after initialization.
    Preparation retains provider and supplied-log releases in the hashed input rows before summarization.
    The packaged resolver checks exact parent identity and current-turn metadata across reopened fragments;
    it reads no analytical outputs. A resolution failure is a concrete provider-evidence blocker.
-   An explicitly selected offline source
-   uses `Evidence mode: supplied_occurrence` in its
-   input row. Preserve every `Observed releases` value with its Input ID in normalized evidence, compare named source
-   revisions for the inspected paths, and keep receiver deployment mapping distinct from client release identity.
+   An explicitly selected offline source uses `Evidence mode: supplied_occurrence` in its input row. Preserve every
+   `Observed releases` value with its Input ID in normalized evidence, compare named source revisions for the inspected
+   paths, and keep receiver deployment mapping distinct from client release identity.
 5d. Before preparation and worker activation, apply the
-   [Grafana evidence access check](../../integrations/README.md#linked-grafana-evidence) to links in the current
-   prompt and in Jira issue or Sentry issue/event data already retrieved at the source gate.
+   [Grafana evidence access check](../../integrations/README.md#linked-grafana-evidence) to links in the current prompt
+   and in Jira issue or Sentry issue/event data already retrieved at the source gate.
    For the exact linked dashboard, panel, or query, check for a configured Grafana connector first. If a browser is
    needed, use the user's existing Chrome session under [Browser Access](#browser-access). Record the locator, source,
    access status, and a redacted observation or usable evidence reference in the input manifest. Pass it to the worker
@@ -340,12 +342,12 @@ after initialization.
    Do not block on optional log access.
 5e. For an explicit continuation or remediation reentry, after the applicable source-access gate and before repository
    discovery, artifact-tree searches, manifest creation, or provider status calls, run the helper with
-   `--status-projection --continuation` and execute its complete projection as described below. Use exact
-   current artifact paths; never recursively list the artifact root or search its archived runs. Do not issue a
-   direct `list_threads` call. If the status-projection helper or its provider status projection blocks, stop before
+   `--status-projection --continuation` and execute its complete projection as described below. Use exact current
+   artifact paths; never recursively list the artifact root or search its archived runs. Do not issue a direct
+   `list_threads` call. If the status-projection helper or its provider status projection blocks, stop before
    preparation. This does not mean stopping on the separate preparation result `existing_run_not_terminal`: for a
-   fresh-run request, use ordinary Start preparation and its automatic archival path below. When reentering
-   a terminal run from a different chat, do not run the old parent's live evidence collector from the new chat;
+   fresh-run request, use ordinary Start preparation and its automatic archival path below. When reentering a terminal
+   run from a different chat, do not run the old parent's live evidence collector from the new chat;
    remediation reentry verifies the saved native ledger and terminal closure against their original parent.
    For an approved remediation reentry from a terminal run, prepare with both `--continuation` and
    `--remediation-reentry` plus the recorded `--approval-reference`; `--continuation` alone resumes an existing run.
@@ -391,13 +393,12 @@ after initialization.
    preserve the manifest and reconcile that link through the context worker's asset inventory before planning fan-in.
    Use stable Input IDs and include each item's short value, source/path, authority, classification, expected use, and
    status. Include the current request as an input with credentials redacted, and preserve each prohibition explicitly;
-   do not replace
-   a build/test prohibition with the broader phrase "planning-only". Record user prohibitions as an input row with
-   `Classification: "execution restriction"`, `Authority: "User"`, and `Denied operations` containing `test_run`,
-   `build_run`, and/or `source_write` as applicable. Record planning test or product-build authorization already
-   supplied before preparation in a separate input row with `Classification: "execution authorization"`,
-   `Authority: "User"`, `Status: "Approved"`, and `Authorized operations: ["test_run"]` or `["build_run"]`,
-   only when the user has actually authorized those actions. An explicit prohibition overrides an authorization.
+   do not replace a build/test prohibition with the broader phrase "planning-only". Record user prohibitions as an input
+   row with `Classification: "execution restriction"`, `Authority: "User"`, and `Denied operations` containing
+   `test_run`, `build_run`, and/or `source_write` as applicable. Record planning test or product-build authorization
+   already supplied before preparation in a separate input row with `Classification: "execution authorization"`,
+   `Authority: "User"`, `Status: "Approved"`, and `Authorized operations: ["test_run"]` or `["build_run"]`, only when
+   the user has actually authorized those actions. An explicit prohibition overrides an authorization.
    Put those operations in the `Authorized operations` array, not the status text. Approval to modify source is recorded
    through remediation re-entry; `source_write` is not an authorized-operations value. If preparation reports
    `run_input_manifest_authorization_incomplete`, correct the row from the actual user authorization and retry.
@@ -410,12 +411,11 @@ after initialization.
    fan-in; reject unauthorized results rather than merging them. Keep the full restrictions in every assignment.
    Before creating any current-run file, perform the related-run status projection described below. Construct the
    manifest in the preparation command and pass it on stdin using `--input-json -` with a quoted heredoc. Preparation
-   validates it and preserves the prior run in its archive before writing current-run files. Keep every
-   generated run file inside the prepared artifact root; do not stage intake files in that directory or elsewhere.
+   validates it and preserves the prior run in its archive before writing current-run files. Keep every generated run
+   file inside the prepared artifact root; do not stage intake files in that directory or elsewhere.
    The manifest has top-level `schema_version: 1`, `status: "explicit"`, a non-empty `inputs` list, and the canonical
    `precedence_rule`; if that key is omitted, preparation applies the canonical default, while an explicit empty value
-   remains invalid. The helper writes and hashes it as
-   `<artifact-root>/run_inputs.json`; if the prepared result reports
+   remains invalid. The helper writes and hashes it as `<artifact-root>/run_inputs.json`; if the prepared result reports
    `run_input_manifest_status: generated_minimum`, stop with `run_input_manifest_required` before activating a worker.
    Manifest keys are case-sensitive. Use `schema_version: 1`, `status: "explicit"`, the canonical `precedence_rule`,
    and `inputs` rows with `Input ID`, `Input or artifact`, `Source or path`, `Authority`, `Classification`,
@@ -448,18 +448,16 @@ after initialization.
    For Feature Delivery, reconcile directly supplied task evidence and any inputs marked `Asset source: true`
    against `asset_manifest.json`. Direct evidence does not need a second marker. A Jira work item requires its
    attachment and remote-link inventory even when it has no attachments.
-   Jira-related children, linked issues, and attachments are discovered evidence,
-   not extra prompt fields the user must enumerate. Apply the selected playbook's
-   evidence question and the Jira Integration's tiered retrieval policy. Require
-   complete coverage only for selected collections and playbook-required gates;
-   unselected scopes are not empty collections. Reconcile selected issue and
-   asset read states before downstream work; return resolvable omissions for correction.
+   Jira-related children, linked issues, and attachments are discovered evidence, not extra prompt fields the user must
+   enumerate. Apply the selected playbook's evidence question and the Jira Integration's tiered retrieval policy.
+   Require complete coverage only for selected collections and playbook-required gates;
+   unselected scopes are not empty collections. Reconcile selected issue and asset read states before downstream work;
+   return resolvable omissions for correction.
    For Feature Delivery, validate the context worker's staged asset manifest from its trace before merging its result.
    If missing evidence can be obtained, ask the owner to update the full response before merging and starting dependent
    workers. Preserve the original response. Merge an unresolved blocked result only for an honest blocked handoff.
    An asset-only correction after complete result acceptance is valid only while its findings remain accurate.
-   Unavailable or unreviewed material stays explicit and prevents a false claim
-   of complete context or readiness.
+   Unavailable or unreviewed material stays explicit and prevents a false claim of complete context or readiness.
    When the request explicitly names Feature Delivery `specification_assessment`, treat that as the compatible
    `specification_assessment + specification_assessment` pair even without labeled prompt fields. Include the exact
    `RUN-GOAL-001` row below when this or another requested outcome is explicit; change only the outcome value.
@@ -468,6 +466,7 @@ after initialization.
    `Current user request`; do not add session or chat wording to that field.
    When the outcome is omitted, omit that row so preparation records the playbook default. Preparation rejects an
    altered explicit row.
+
    ```json
    {"schema_version":1,"status":"explicit","precedence_rule":"<canonical precedence rule>","inputs":[
      {"Input ID":"IN-001","Input or artifact":"<short value>","Source or path":"<source or absolute path>",
@@ -482,6 +481,7 @@ after initialization.
    `--input-json -`. Use `--worker-model-mode configured` for every run. A continuation of an inherited-mode run must
    stop; preserve its artifacts and use the appropriate recovery path with configured workers. Supply the
    complete JSON directly in a quoted heredoc to avoid nesting JSON inside shell quotes:
+
    ```sh
    python3 <packaged-framework-root>/scripts/prepare_run.py --execution-repository <path> --work-item <ID> --playbook <name> --worker-model-mode configured --input-json - <<'RUN_INPUT_JSON'
    {"schema_version":1,"status":"explicit","inputs":[<all current-run input rows>]}
@@ -496,8 +496,8 @@ after initialization.
    Keep parent operations individually auditable. When batching independent reads in one `functions.exec`, use
    `Promise.allSettled([...])` with one explicit `tools.exec_command({...})` call per file and literal arguments at
    every call site. Do not build path arrays, use `.map`, loops, helper functions, or computed/interpolated tool
-   arguments; the parent audit statically checks each literal call and blocks dynamic arguments with
-   `parent_tool_arguments_unavailable`.
+   arguments; the parent audit statically checks each literal call and blocks dynamic arguments
+   with `parent_tool_arguments_unavailable`.
    Use chat commentary for progress. If a higher-priority instruction requires a progress tool, call it explicitly
    and separately from operational commands. Never select a tool by a computed name; keep operational calls explicit.
    Missing or ambiguous native records block preparation. `--provider-session <path>` asserts the resolved path;
@@ -524,17 +524,16 @@ after initialization.
    `--workflow-objective` only when the request explicitly supplied a complete compatible pair, including the named
    Feature Delivery assessment above. When the request omits both, omit both flags so preparation records the selected
    playbook defaults and provenance. For Technical Spike pass the validated `--primary-question <question>`; pass
-   `--success-criterion <criterion>` and `--timebox-minutes
-   <minutes>` only for run-specific overrides. Technical Spike permits `technical_answer + execute_spike` or
-   `spike_assessment + review_spike`; Feature Delivery permits `implementation_plan + implementation_planning` or
-   `specification_assessment + specification_assessment`, or `feature_delivery + feature_implementation` for approved
-   remediation. For TechOps, Sentry, or Feature Delivery planning-to-remediation re-entry, pass
-   `--continuation --remediation-reentry`
-   and `--approval-reference <explicit approval reference>` with fresh current input JSON. If the saved runtime
-   closure is terminal, let preparation verify it. Refresh status only when closure still needs reconciliation.
-   The helper preserves prior artifacts and accepted decisions, starts a new remediation
-   identity, and snapshots local file inputs. Use those prepared paths in the asset inventory; reconcile newly added
-   sources. Later follow-ups in that remediation use only `--continuation` and retain its delivery goal and Run ID.
+   `--success-criterion <criterion>` and `--timebox-minutes <minutes>` only for run-specific overrides. Technical Spike
+   permits `technical_answer + execute_spike` or `spike_assessment + review_spike`; Feature Delivery permits
+   `implementation_plan + implementation_planning` or `specification_assessment + specification_assessment`, or
+   `feature_delivery + feature_implementation` for approved remediation. For TechOps, Sentry, or Feature Delivery
+   planning-to-remediation re-entry, pass `--continuation --remediation-reentry` and
+   `--approval-reference <explicit approval reference>` with fresh current input JSON. If the saved runtime closure is
+   terminal, let preparation verify it. Refresh status only when closure still needs reconciliation.
+   The helper preserves prior artifacts and accepted decisions, starts a new remediation identity, and snapshots local
+   file inputs. Use those prepared paths in the asset inventory; reconcile newly added sources. Later follow-ups in that
+   remediation use only `--continuation` and retain its delivery goal and Run ID.
    Re-entry uses the planned source checkout and revision, or an equivalent clean worktree at that revision. A
    mismatch blocks preparation before archival; reconcile changed source evidence before implementation.
    When the user has explicitly approved the existing checkout changes as an unaccepted candidate, include that
@@ -560,16 +559,15 @@ after initialization.
    An ordinary continuation cannot reopen a completed Feature Delivery planning execution or bypass exhausted
    finalization attempts. A staged packet's completed Workflow outcome is not terminal execution while its matching
    work record is still in progress; continue that same run through the remaining handoff gates.
-   For explicitly authorized Feature Delivery planning recovery, or TechOps or Sentry recovery after a
-   terminal workflow failure, reconcile prior actual worker rows and fresh Coordinator closure first, then pass
-   `--continuation --planning-recovery` with
-   `--approval-reference <recovery authorization>`.
+   For explicitly authorized Feature Delivery planning recovery, or TechOps or Sentry recovery after a terminal workflow
+   failure, reconcile prior actual worker rows and fresh Coordinator closure first, then pass
+   `--continuation --planning-recovery` with `--approval-reference <recovery authorization>`.
    Let preparation bind the current native chat automatically; omit the optional `--provider-session` assertion.
    TechOps and Sentry recovery require a hash-verified workflow-failure receipt and packet snapshot even when the packet
    state is `blocked`; that state alone is insufficient. When no updated input manifest is supplied, preparation
    reuses the saved `run_inputs.json`. Sentry rechecks evidence with fresh workers; prior outputs remain history.
-   Planning recovery is untimeboxed unless the user supplies a timebox. Omit both `--started-at` and
-   `--timebox-minutes` otherwise; do not invent a deadline or explicit goal overrides. Use the playbook defaults.
+   Planning recovery is untimeboxed unless the user supplies a timebox. Omit both `--started-at` and `--timebox-minutes`
+   otherwise; do not invent a deadline or explicit goal overrides. Use the playbook defaults.
    Preparation preserves the prior invocation in the selected archive, starts a new planning identity, and clears
    current execution/closure rows. The archived retry counters remain intact. This is not implementation approval.
    When prior Feature Delivery context was blocked or failed, its provisional rows remain in the preserved response
@@ -601,8 +599,8 @@ after initialization.
    Do not hand-populate packet worker rows;
    accepted result merges create those rows, and activate handoff only after delivery fan-in. The collector advances the
    activated profile and `in_progress` state only after this live-evidence gate passes; never edit those fields by hand.
-   For TechOps, let the active Implementer inspect the approved scope and create
-   `implementation_conformance.json` before running the source-change guard. That artifact is not a source edit;
+   For TechOps, let the active Implementer inspect the approved scope and create `implementation_conformance.json`
+   before running the source-change guard. That artifact is not a source edit;
    the guard requires it and must pass before the Implementer changes source files.
    The Coordinator runs `validate_worker_runtime.py` with
    `--before-source-change <packet> --implementer-handle <observed-handle>` and
@@ -610,14 +608,13 @@ after initialization.
    An approved plan amendment requires its explicit approval reference and exact hash to be reconciled before retry;
    do not refresh a hash to hide an unapproved design change. Pre-existing edits remain an unreviewed candidate;
    recording the graph later cannot certify that earlier edits followed the activation barrier.
-   Technical Spike is budget-gated: always pass the captured
-   current-turn RFC 3339 start as `--started-at` and the resolved playbook/default or override as `--timebox-minutes`; a
-   missing captured start stops before artifact creation or worker activation. Use `run_budget.json` as the terminal
-   budget source of truth. For non-Spike runs, omit both budget flags unless the request supplies a complete timebox
-   override; never pass `--started-at` alone. Use `--continuation` only when the user explicitly says continue or
-   resume. Validate the explicit manifest and provider bindings before this
-   step mutates the artifact root. This one step then archives a prior terminal run, creates the artifact root and
-   minimal work record, and writes `role_bindings.json`.
+   Technical Spike is budget-gated: always pass the captured current-turn RFC 3339 start as `--started-at` and the
+   resolved playbook/default or override as `--timebox-minutes`; a missing captured start stops before artifact creation
+   or worker activation. Use `run_budget.json` as the terminal budget source of truth. For non-Spike runs, omit both
+   budget flags unless the request supplies a complete timebox override; never pass `--started-at` alone. Use
+   `--continuation` only when the user explicitly says continue or resume. Validate the explicit manifest and provider
+   bindings before this step mutates the artifact root. This one step then archives a prior terminal run, creates the
+   artifact root and minimal work record, and writes `role_bindings.json`.
    For Technical Spike, assign the supplied work-item input and `work_item_read` to `spike-context`; a completed
    handoff is invalid if that worker silently omits the read. Preparation captures the execution checkout revision in
    the packet before worker analysis, so workers must not replace it with `Unknown`.
@@ -629,6 +626,7 @@ after initialization.
    For Feature Delivery, after `feature-context` returns its final JSON response, collect its current-run trace and
    validate the staged `result_artifact.asset_manifest_path` before merging the response or activating
    `impact-analysis`, `repository-integration`, or `feature-design`, run
+
    ```bash
    python3 <framework-root>/scripts/asset_manifest.py \
      --validate <trace-result-asset-manifest-path> --run-inputs <artifact-root>/run_inputs.json \
@@ -638,25 +636,25 @@ after initialization.
    nonzero exit, return the exact errors to the same context worker and validate its new staged manifest. If the
    correction resolves all prior errors but exposes new ones, return those errors for another correction within the
    run budget. Stop if an error recurs or no progress is made; preserve each response and the truthful failure.
-   Once the gate passes, merge that response and publish the canonical manifest. Start dependent
-   workers only when the context outcome is complete; if it remains blocked, report the blocker instead.
+   Once the gate passes, merge that response and publish the canonical manifest. Start dependent workers only when the
+   context outcome is complete; if it remains blocked, report the blocker instead.
    A complete inventory may include an available `not_reviewed` asset with `awaiting_input`: continue independent
    planning and report the limitation in the final handoff. Keep the plan unready until required evidence is reviewed.
    For video assets, assign a viewer or available `ffmpeg` frame extraction and visual inspection; record coverage.
    This first gate accepts reviewed `material` assets before feature design exists, with
    `all_material_assets_linked: false`; do not reclassify them as `non_material` to clear the gate. After design, the
    terminal validator still requires design/review and claim links for every material asset. If the gate still fails,
-   merge the truthful blocked response, then rerun the command against the canonical manifest with `--record-failure`
-   to preserve `asset_gate_failure.json`, stop downstream activation, and report its errors and receipt path. The
-   receipt does not certify worker release or make `work_record.md`
-   terminal; reconcile runtime handles before a new run. A genuinely unavailable required source yields
-   `awaiting_input` and no implementation plan; a malformed manifest is a contract failure, not an access gap.
+   merge the truthful blocked response, then rerun the command against the canonical manifest with `--record-failure` to
+   preserve `asset_gate_failure.json`, stop downstream activation, and report its errors and receipt path. The receipt
+   does not certify worker release or make `work_record.md` terminal; reconcile runtime handles before a new run. A
+   genuinely unavailable required source yields `awaiting_input` and no implementation plan; a malformed manifest
+   is a contract failure, not an access gap.
    Capture the current turn start before checking this work item's recorded run state. The current-task rule is:
-   `task created at or after the captured current turn start`
-   is the current run and MUST NOT be classified as a prior run. After the initial passing
-   preflight, inspect only current-chat inputs and current-run artifacts. Do not inventory provider-visible tasks,
-   search by title, inspect other work items, or query another prior chat/session. Before preparation, run this local
-   read-only helper using the `provider_session` returned by preflight:
+   `task created at or after the captured current turn start` is the current run and MUST NOT be classified as a prior
+   run. After the initial passing preflight, inspect only current-chat inputs and current-run artifacts. Do not
+   inventory provider-visible tasks, search by title, inspect other work items, or query another prior chat/session.
+   Before preparation, run this local read-only helper using the `provider_session` returned by preflight:
+
    ```bash
    python3 <framework-root>/scripts/prepare_run.py --status-projection \
      --execution-repository <path> --work-item <ID> --provider-session <preflight-provider-session>
@@ -738,9 +736,9 @@ after initialization.
    applicable check and pre-release correction limits; never fabricate a rejection receipt.
    Refresh native worker status, then include `--rejected-trace` with the ordinary activation bundle, corrected
    assignment and a new dispatch file. Let the guard resolve the handle, dispatch and status from current-run evidence.
-   It blocks if that evidence is absent or stale. This checks the one recovery allowance
-   and binds it to the emitted corrected launch. Never run an unguarded follow-up first or merge it as accepted
-   evidence. Use the same complete command for a same-worker correction and a fresh-worker replacement:
+   It blocks if that evidence is absent or stale. This checks the one recovery allowance and binds it to the emitted
+   corrected launch. Never run an unguarded follow-up first or merge it as accepted evidence. Use the same complete
+   command for a same-worker correction and a fresh-worker replacement:
 
    ```bash
    python3 <packaged-framework-root>/scripts/validate_worker_runtime.py \
@@ -775,8 +773,8 @@ after initialization.
    When writing a result envelope, use its prepared `run_id` verbatim. The envelope also supplies `finalization_packet`;
    its identity is at `identity["Run ID"]`. Never search archived runs for missing assignment metadata. Return an
    incomplete envelope to the Coordinator before doing analytical work.
-   When spawn metadata does not expose `agent_role` or `agent_path`, this
-   exact envelope is the binding-delivery mechanism; missing metadata alone is not a reason to discard the worker.
+   When spawn metadata does not expose `agent_role` or `agent_path`, this exact envelope is the binding-delivery
+   mechanism; missing metadata alone is not a reason to discard the worker.
    If the provider hides the compact launch text, a passed trace with a paired complete read of the matching dispatch
    proves the instruction delivery, not the exact launch text. Record that visibility limit. Without contrary evidence,
    do not report a mismatch based on opacity or an unverified suspicion; continue through the normal gates. Preserve an
@@ -799,12 +797,12 @@ after initialization.
    The same guard enforces the duration budget's finalization reserve. On `run_budget_finalization_reserve`, do not
    activate another worker; preserve the useful result already established and proceed directly to bounded terminal
    reporting with the measured budget status.
-   Treat that manifest as the spawn source of truth: use its configured worker model mode, record its
-   baseline ID and `provider_tool_mapping`, and stop if a required role binding is absent. Framework tool IDs are
-   abstract capability classes, not literal Codex tool names. Tell each worker to use the manifest's concrete mapping
-   and never search `ALL_TOOLS` for a literal framework tool ID or block merely because that name is absent. A
-   capability is unavailable only when its mapped operation is absent or an attempted in-scope operation fails. The
-   active main session remains the Orchestrator with its already-selected model and effort; do not claim that the
+   Treat that manifest as the spawn source of truth: use its configured worker model mode, record its baseline ID and
+   `provider_tool_mapping`, and stop if a required role binding is absent. Framework tool IDs are abstract capability
+   classes, not literal Codex tool names. Tell each worker to use the manifest's concrete mapping and never search
+   `ALL_TOOLS` for a literal framework tool ID or block merely because that name is absent. A capability is unavailable
+   only when its mapped operation is absent or an attempted in-scope operation fails. The active main session remains
+   the Orchestrator with its already-selected model and effort; do not claim that the
    Orchestrator agent TOML changed the parent session.
    Record that active parent-session model and effort exactly as `Coordinator model/effort` so repeated-run comparisons
    expose Coordinator configuration differences. If the execution surface does not expose that telemetry, record
@@ -820,18 +818,16 @@ after initialization.
    A fresh run must spawn a fresh handle even when a prior run used the same role. If the provider reports
    the task name already exists, retry the guarded spawn with a new unique name; do not follow up on the old handle.
    A `spawn_agent` function result may contain only its task handle; this is expected and does not mean the
-   activation metadata is missing. Reconcile the parent-session spawn arguments with the correlated
-   `SubAgentActivity` `started` event through `runtime_evidence.collector` before deciding metadata is unavailable.
+   activation metadata is missing. Reconcile the parent-session spawn arguments with the correlated `SubAgentActivity`
+   `started` event through `runtime_evidence.collector` before deciding metadata is unavailable.
    Record event model/effort when present and `Not exposed;` with the explicit binding when absent. Compare observed
    values to the explicit binding; do not claim unexposed values were observed. Never interrupt a worker solely
-   because its spawn result contains only the handle;
-   an explicit rejection or mode mismatch still blocks acceptance.
+   because its spawn result contains only the handle; an explicit rejection or mode mismatch still blocks acceptance.
    Start its packet with `Coordinator initialization: complete` and explicitly prohibit rerunning this skill,
-   `run_preflight.py`, or
-   `prepare_run.py`. Workers must use the current task's in-task `spawn_agent`/collaboration runtime. Never use
-   `create_thread`, `fork_thread`, or `send_message_to_thread` for workers.
-   For TechOps and Feature Delivery planning, the Coordinator runs the prepared
-   `scripts/stage_documenter_packet.py` transition after analytical fan-in and before Documenter activation.
+   `run_preflight.py`, or `prepare_run.py`. Workers must use the current task's in-task `spawn_agent`/collaboration
+   runtime. Never use `create_thread`, `fork_thread`, or `send_message_to_thread` for workers.
+   For TechOps and Feature Delivery planning, the Coordinator runs the prepared `scripts/stage_documenter_packet.py`
+   transition after analytical fan-in and before Documenter activation.
    Before staging, put the verified current work-item title in the packet when available; keep its source in the input
    or accepted evidence. Do not infer a title from an identifier or overwrite a preserved verified title.
    For TechOps planning: After issue-evidence is accepted, assess the conditional integration trigger immediately
@@ -860,16 +856,15 @@ after initialization.
    `finalization_packet.json` from supplied and discoverable context; only `finalize_work_record.py` writes the
    terminal record. Use only this chat, current-run artifacts and verified current-run worker chats. Do not search or
    read other memory files, unrelated session logs or unrelated chats unless the current user identifies and authorizes
-   that exact source. Do not read unassigned
-   historical `.thoughts` artifacts. The execution repository does not need local agents. When Codex exposes
-   no named roles, resolve the bundled provider definitions or selected work-graph model/effort
-   binding; record the source, status, and prepared model mode. Active artifacts are direct
-   children of the prepared artifact root; do not search or reuse archived runs unless the user
-   explicitly requests continuation or recovery. Preserve template field
-   names, use `Unknown` or `None` for unavailable values, and ask only for a business, scope, ownership, or approval
-   decision that bounded discovery cannot resolve. For a material user-owned decision, keep the same run at
-   `awaiting_input`, ask it in the current chat with `functions.request_user_input_async` when available, and wait for
-   an explicit user reply. The async tool returning accepted only acknowledges the request; it is not an answer.
+   that exact source. Do not read unassigned historical `.thoughts` artifacts. The execution repository does not need
+   local agents. When Codex exposes no named roles, resolve the bundled provider definitions or selected work-graph
+   model/effort binding; record the source, status, and prepared model mode. Active artifacts are direct children of the
+   prepared artifact root; do not search or reuse archived runs unless the user explicitly requests continuation or
+   recovery. Preserve template field names, use `Unknown` or `None` for unavailable values, and ask only for a business,
+   scope, ownership, or approval decision that bounded discovery cannot resolve. For a material user-owned decision,
+   keep the same run at `awaiting_input`, ask it in the current chat with `functions.request_user_input_async` when
+   available, and wait for an explicit user reply.
+   The async tool returning accepted only acknowledges the request; it is not an answer.
    Ask separate concise questions for independent decisions. While waiting, continue useful independent work, including
    an explicitly Draft plan when the playbook permits; keep the decision open and reconcile any answer before accepting
    the Draft. Do not publish a completed handoff until the decision gate permits it.
@@ -877,6 +872,7 @@ after initialization.
    continue dependent work or finalize/publish a completed handoff while it is unanswered. Record the response in the
    current-run decision record before assigning dependent work. Use the packaged command with the exact user question
    and answer as two JSON fields. The accepted result returns a Decision ID; cite it when reassigning affected work.
+
    ```sh
    python3 <framework-root>/scripts/prepare_run.py --execution-repository <path> --work-item <ID> \
      --record-user-decision --input-json - <<'DECISION_JSON'
@@ -884,12 +880,10 @@ after initialization.
    DECISION_JSON
    ```
    Keep the prepared input manifest unchanged and resume the same run. If the reply starts a new native parent turn,
-   first follow the existing status-projection and
-   `prepare_run.py --continuation` steps to bind it before the next guarded action. A reply in the already bound turn
-   does not require a new preparation. If interactive input tools are unavailable or return no answer, ask visibly and
-   leave the run open for
-   the user's reply; do not route the
-   question through another thread. Missing access or external evidence follows the blocked path.
+   first follow the existing status-projection and `prepare_run.py --continuation` steps to bind it before the next
+   guarded action. A reply in the already bound turn does not require a new preparation. If interactive input tools are
+   unavailable or return no answer, ask visibly and leave the run open for the user's reply; do not route the question
+   through another thread. Missing access or external evidence follows the blocked path.
    For every work-item investigation, apply the shared related-work rule before assigning scope: inspect the identified
    parent when accessible, search plausible related work when it can change the outcome, and record coverage
    limitations.
@@ -937,11 +931,11 @@ after initialization.
    `python3 <worker_result_merger> --packet <packet> --agent <provider-role> --trace <current-run-trace.json>`.
    This validates and records the Coordinator-owned audit entry atomically with the analytical result. A missing audit
    entry is Coordinator bookkeeping: supply the passed trace and rerun the merger; do not reject, rename, or redispatch
-   valid worker output for that reason. If collector output reports
-   `phase: coordinator_audit_registration`, the trace passed and the result was not merged; correct the Coordinator
-   receipt, then rerun collection or merge from the preserved trace. If it reports `phase: worker_recovery_gate`,
-   complete the bounded recovery authorization before merging. If it reports `phase: parent_context_nonconformant`,
-   the current invocation is terminal: preserve the passed worker trace, collect closure, and use `--workflow-failure`.
+   valid worker output for that reason. If collector output reports `phase: coordinator_audit_registration`, the trace
+   passed and the result was not merged; correct the Coordinator receipt, then rerun collection or merge from the
+   preserved trace. If it reports `phase: worker_recovery_gate`, complete the bounded recovery authorization before
+   merging. If it reports `phase: parent_context_nonconformant`, the current invocation is terminal: preserve the passed
+   worker trace, collect closure, and use `--workflow-failure`.
    Do not retry collection, rewrite a receipt, or switch sessions to erase already-read context. Never change a passed
    trace to rejected. An actually rejected trace still requires the guarded recovery protocol.
    Do not reconstruct accepted evidence, outcomes or references from prose. The merger preserves immutable identity
@@ -949,12 +943,11 @@ after initialization.
    it also accepts `implementer`, `reviewer`, and `tester` typed terminal results, registering execution/result rows
    from the provider-authenticated trace. For remediation, dispatch these roles in that order only after merging the
    preceding result; run the activation guard before each dispatch. A rejected result still requires guarded recovery.
-   Documenter writes the
-   prepared packet directly. Collect its completed trace with
+   Documenter writes the prepared packet directly. Collect its completed trace with
    `worker_runtime_evidence.py --agent documenter` and the prepared collector arguments: the collector automatically
-   validates and registers the `handoff` audit in the packet. Then validate that packet through `--check-packet`,
-   not the analytical merger. Preserve accepted worker-owned evidence, claims, decisions and actions
-   exactly. Return changed references to their owning worker; never attach extra IDs merely to satisfy validation.
+   validates and registers the `handoff` audit in the packet. Then validate that packet through `--check-packet`, not
+   the analytical merger. Preserve accepted worker-owned evidence, claims, decisions and actions exactly. Return changed
+   references to their owning worker; never attach extra IDs merely to satisfy validation.
    After all required analytical results are merged and before Documenter activation, run the prepared
    `documenter_packet_stager` from `role_bindings.json`:
    `python3 <documenter_packet_stager> --packet <artifact-root>/finalization_packet.json`
@@ -977,28 +970,27 @@ after initialization.
    `validation_report.md`; do not ask either worker to write those files directly.
    For TechOps planning, resolve State to ready_for_implementation, awaiting_input, or blocked before pre-release;
    Workflow outcome must be completed or blocked. Keep the plan unapproved. Do not use handoff/incomplete as a final
-   planning identity or Partially answered as the entire work summary. Before accepting Fix Design,
-   verify `techops_checks`:
+   planning identity or Partially answered as the entire work summary. Before
+   accepting Fix Design, verify `techops_checks`:
    `issue_scope`, `history_reconciliation`, `plan_dependencies`, and `regression_fixture`. Each row uses `Check`,
    `Status`, `Evidence refs`, and `Detail`; require `passed`, except evidence-backed `not_applicable` for history with
    no mismatch. Finding a commit without inspecting its patch and associated work item does not pass history
-   reconciliation. A passed history check also records `Commit`, `Patch evidence refs`,
-   `Work item` and `Work item evidence refs`. Verify that both sources were inspected; a commit message naming a Jira
-   key is not a Jira read. Return missing evidence to the owning worker inside this run. Read the actual fixture
-   implementation
-   before promising stateful persistence tests; include required fixture changes. Explain any external prerequisite to a
-   local step. Before each worker fan-in, run `validate_worker_runtime.py --transition fan_in --provider-status
-   completed` using observed current status. Run trace validation and fan-in transition validation as separate
-   invocations; `--trace` and `--transition` are mutually exclusive. Export tool activity through
-   `worker_runtime_evidence.py` with its parent
-   session, start and ledger flags, plus `--worker-thread-id <verified-child-thread-id> --agent <role> --trace <path>`.
+   reconciliation. A passed history check also records `Commit`, `Patch evidence refs`, `Work item` and
+   `Work item evidence refs`. Verify that both sources were inspected; a commit message naming a Jira key is not a Jira
+   read. Return missing evidence to the owning worker inside this run. Read the actual fixture implementation before
+   promising stateful persistence tests; include required fixture changes. Explain any external prerequisite to a local
+   step. Before each worker fan-in, run `validate_worker_runtime.py --transition fan_in --provider-status completed`
+   using observed current status. Run trace validation and fan-in transition validation as separate invocations;
+   `--trace` and `--transition` are mutually exclusive. Export tool activity through `worker_runtime_evidence.py` with
+   its parent session, start and ledger flags, plus
+   `--worker-thread-id <verified-child-thread-id> --agent <role> --trace <path>`.
    Collect and validate each finished worker while independent workers continue. Start a dependent stage only after
    all its required results are accepted. Refresh `list_agents` after the worker finishes. If it omits the worker or
    lacks a fresh terminal observation, use the single-target `wait_threads` projection below with the verified child
    UUID before exporting the trace. Run the exporter without `--observation` so it derives the status from the native
    inventory or targeted read. It also accepts `--observation <collector-closure-json>` for a prepared collector
-   receipt. If collection returns `status_projections`, execute each complete source through
-   `functions.exec` without modification, then rerun the same collector; do not reformat the returned status metadata.
+   receipt. If collection returns `status_projections`, execute each complete source through `functions.exec` without
+   modification, then rerun the same collector; do not reformat the returned status metadata.
    If it reports `terminal_provider_inventory_required` without projections, refresh `list_agents` or the documented
    targeted worker status first; do not repeat the same collection against unchanged observations.
    Do not construct or normalize an observation with a custom script, computed tool arguments, or hand-written
@@ -1020,22 +1012,22 @@ after initialization.
    Before merging a blocked analytical result, return a resolvable gap to its owner for one bounded correction; for
    staged asset-manifest validation, apply the progress rule above. Merge the blocked result for handoff only if the
    gap remains. Preserve accepted rows and use new IDs for changed findings.
-   Completed planning synthesis and later
-   analytical updates must pass the full merged reasoning graph, including new rows introduced during a correction.
+   Completed planning synthesis and later analytical updates must pass the full merged reasoning graph, including
+   new rows introduced during a correction.
    Draft errors are repaired in the worker's current turn and do not consume a provider-dispatch correction. Keep
    upstream findings intact; an evidence gap remains an explicit blocked result, never fabricated linkage.
    A malformed result is an audited rejection eligible for the bounded correction below; a legitimate evidence
-   blocker with a valid result envelope remains acceptable. Never write an ad hoc exporter or repair
-   dispatch timestamps.
-   For a sequential run, refresh `list_agents`, then run the same collector with its parent,
-   start and ledger arguments plus `--closure <artifact-root>/runtime_closure.json`. This derives canonical Terminal
-   observations from the native inventory. Export each worker with that file as `--observation`; the collector selects
-   the exact child thread row. Do not reconstruct closure prose or edit provider timestamps.
+   blocker with a valid result envelope remains acceptable. Never write an ad
+   hoc exporter or repair dispatch timestamps.
+   For a sequential run, refresh `list_agents`, then run the same collector with its parent, start and ledger arguments
+   plus `--closure <artifact-root>/runtime_closure.json`. This derives canonical Terminal observations from the native
+   inventory. Export each worker with that file as `--observation`; the collector selects the exact child thread row. Do
+   not reconstruct closure prose or edit provider timestamps.
    Request a trace directly under the active artifact root. Use the collector's returned `trace` path for audit,
    merge, or recovery. The collector retains existing bytes and chooses a new path if the requested name is occupied
    by different evidence. If no `trace` is returned, address the reported error before using any trace for that worker.
-   The trace retains activity from the worker's first dispatch in this run, including binding reads and
-   pre-correction context violations. A later failed required dispatch blocks export and finalization;
+   The trace retains activity from the worker's first dispatch in this run, including binding reads and pre-correction
+   context violations. A later failed required dispatch blocks export and finalization;
    an older completion cannot replace it.
    Keep a rejected trace: the exporter writes its `audit.status: rejected`, exact errors and blocked fan-in receipt
    before returning exit 2. Do not merge that result. A forbidden trace read requires a fresh worker with the same
@@ -1048,9 +1040,8 @@ after initialization.
    If the user answered during a rejected handoff, retain the answer and recover the handoff first to clear the pending
    rejection. Then return the answer to the owning analyst and refresh the handoff; the restored packet predates it.
    Preserve the rejected trace under its original path for the guard. The guard rejects it as an assignment input.
-   Audit traces can contain session references. Do not ask workers to read them. Give the worker
-   only the relevant error and required correction. A replacement must never read a rejected output left at its
-   assigned path.
+   Audit traces can contain session references. Do not ask workers to read them. Give the worker only the relevant error
+   and required correction. A replacement must never read a rejected output left at its assigned path.
    Export the worker's complete current-run activity to a new trace path using its fresh dispatch observation.
    If clean isolation requires a fresh worker, use the complete corrected-activation command above, then launch
    its emitted `activation_message` with a new handle. A separate transition check does not authorize that launch.
@@ -1072,19 +1063,19 @@ after initialization.
    is idempotent. It registers the audit, not the analytical result; analytical acceptance still requires the merger.
    A registration error is Coordinator bookkeeping: preserve the passed trace and output, correct the reported
    receipt problem, and rerun the collector. Do not relabel a passed trace as a worker rejection.
-   On genuine trace unavailability use an empty path and `unavailable:<attempted route and concrete
-   failure>`; also retain `context-unverified` in that worker result. Any correction invalidates the audit; reread and
-   recheck its latest turn. Before Documenter activation, populate the analytical packet with the accepted checks and
-   runtime audits. Its activation guard rejects missing analytical workers or checks. Return technical errors to their
-   owning worker. The Documenter preserves these checks and audit rows in the packet. The finalizer revalidates them on
+   On genuine trace unavailability use an empty path and `unavailable:<attempted route and concrete failure>`; also
+   retain `context-unverified` in that worker result. Any correction invalidates the audit; reread and recheck its
+   latest turn. Before Documenter activation, populate the analytical packet with the accepted checks and runtime
+   audits. Its activation guard rejects missing analytical workers or checks. Return technical errors to their owning
+   worker. The Documenter preserves these checks and audit rows in the packet. The finalizer revalidates them on
    precheck, pre-release and publication; absent checks cannot be replaced with a generic worker complete label.
    Use `runtime_evidence.run_started_at` as the collector's `--started-at` value. The event ledger is execution
    bookkeeping, not permission to reuse a previous run's analysis or infer completion from a historical event.
 9. Execute the selected playbook. Default to `planning`; use `remediation` only when an implementation plan exists and
    the user has explicitly approved implementation. Treat an invocation that says start as a new run. Reuse current
-   artifacts only when the user explicitly says continue or resume. Record the installed plugin
-   name/version in Run Identity. Populate evaluation identity and telemetry only when
-   the request explicitly declares an evaluation or benchmark run.
+   artifacts only when the user explicitly says continue or resume. Record the installed plugin name/version in Run
+   Identity. Populate evaluation identity and telemetry only when the request explicitly
+   declares an evaluation or benchmark run.
    The current-run input manifest is authoritative for supplied decisions, context, and artifacts. If a Sentry issue ID
    or live runtime source is also supplied, use it as additive evidence unless the user explicitly selected live-only
    analysis; never replace named supporting artifacts with live results. Every material input must be consumed by an
@@ -1097,18 +1088,17 @@ after initialization.
    `fix_design_result_contract`, and its assigned `fix_design_result.json` output path. Do not parallelize these
    dependent stages. Immediately send Fix Design its provider-returned activation handle and require it to wait for
    that value before writing its envelope. The Coordinator validates the assigned file and never reconstructs its JSON
-   from a worker message. Require Evidence Topology to
-   run `validate_library.py --normalized-evidence <artifact-path>` before its first terminal response.
+   from a worker message. Require Evidence Topology to run `validate_library.py --normalized-evidence <artifact-path>`
+   before its first terminal response.
 10. For Sentry planning only, after analytical fan-in, run
    `python3 <packaged-framework-root>/scripts/normalize_fix_design_result.py --artifact-root`
    `<execution-repository>/.thoughts/<WORK-ITEM-ID>`. This deterministic producer-format repair runs before validation
    and does not consume the analytical correction allowance. It may only preserve equivalent values in canonical field
    types; a blocked normalization is returned to Fix Design with the other aggregated errors.
-   Then run
-   `python3 <packaged-framework-root>/scripts/validate_library.py --sentry-artifacts`
+   Then run `python3 <packaged-framework-root>/scripts/validate_library.py --sentry-artifacts`
    `<execution-repository>/.thoughts/<WORK-ITEM-ID>` for Sentry planning. Return Evidence Topology errors to that worker
-   and Fix Design schema/readiness errors to Fix Design. For TechOps and other playbooks, skip these
-   Sentry-only helpers and follow the selected playbook's own validation and finalization gates. Send each analytical
+   and Fix Design schema/readiness errors to Fix Design. For TechOps and other playbooks, skip these Sentry-only helpers
+   and follow the selected playbook's own validation and finalization gates. Send each analytical
    worker at most one aggregated correction.
    If its corrected result still fails, stop with `analytical_contract_failure`, preserve the validation errors and
    artifacts, and release all handles; do not make the Documenter repair upstream artifacts. Count the correction only
@@ -1124,23 +1114,21 @@ after initialization.
    Save a verified Terminal snapshot or release receipt before this call. The failure finalizer preserves that receipt
    and the Run ID; completed handles alone never establish release. If closure cannot be verified, use
    `--workflow-failure` to preserve findings and report unverified closure.
-   When provider tool traces are exposed, pass each validated trace as
-   `--worker-trace <worker>=<absolute-trace-path>`; if none are exposed, the finalizer records the audit as unavailable
-   instead of implying independent context conformance. Coordinator Sentry reads before Evidence Topology activation
-   are limited to the required source-access gate; subsequent raw evidence acquisition is worker-owned.
+   When provider tool traces are exposed, pass each validated trace as `--worker-trace <worker>=<absolute-trace-path>`;
+   if none are exposed, the finalizer records the audit as unavailable instead of implying independent context
+   conformance. Coordinator Sentry reads before Evidence Topology activation are limited to the required source-access
+   gate; subsequent raw evidence acquisition is worker-owned.
    The no-Documenter rule and deterministic finalizer in this paragraph apply only to Standard Sentry planning.
    When Standard Sentry Fix Design returns either `ready_for_implementation/create` or `awaiting_input/omit`, do not
    activate a Documenter. Collect a verified release receipt or fresh Terminal snapshot for every activated handle,
-   save `runtime_closure.json`, then run the manifest's
-   `standard_planning_finalization.finalizer` (`scripts/finalize_sentry_planning.py`) exactly once with the artifact
-   root, Evidence Topology handle, actual
+   save `runtime_closure.json`, then run the manifest's `standard_planning_finalization.finalizer`
+   (`scripts/finalize_sentry_planning.py`) exactly once with the artifact root, Evidence Topology handle, actual
    Coordinator model/effort, preflight framework revision/status, every relevant repository as
-   `--repository 'ROLE=/absolute/path'`, and each conditional worker as
-   `--completed-worker 'WORKER=HANDLE'`. Use the exact UUID or canonical task handle returned by the provider.
-   Include only conditional workers that actually activated; omit a skipped
-   conditional worker and let the finalizer record its `not_applicable` decision. Provider-role aliases for the two
-   implicit workers are accepted only when their handles match the implicit Evidence/Fix results. Pass
-   `--provider-release-confirmed` only after every activated analytical release succeeds.
+   `--repository 'ROLE=/absolute/path'`, and each conditional worker as `--completed-worker 'WORKER=HANDLE'`. Use the
+   exact UUID or canonical task handle returned by the provider. Include only conditional workers that actually
+   activated; omit a skipped conditional worker and let the finalizer record its `not_applicable` decision.
+   Provider-role aliases for the two implicit workers are accepted only when their handles match the implicit
+   Evidence/Fix results. Pass `--provider-release-confirmed` only after every activated analytical release succeeds.
    For a provider without release operations, the saved Terminal receipt supports finalization without that flag.
    Before any `interrupt_agent`, `close_agent`, or replacement, run the manifest's `worker_runtime_guard` in transition
    mode with the intended `--transition` and latest provider-observed `--provider-status`. Use one guard invocation per
@@ -1156,9 +1144,9 @@ after initialization.
    Sentry path. These restrictions do not apply to TechOps or Feature Delivery: follow 8a and the selected playbook's
    Documenter stage, including for Standard TechOps planning.
    Deep planning and remediation retain their playbook-defined Documenter stage. On those paths, require the final
-   Documenter to populate the prepared
-   `finalization_packet.json` skeleton without changing its flat schema. Before activation, pass every required template
-   field and the prompt template's frontmatter version; a framework commit is not a prompt-template revision.
+   Documenter to populate the prepared `finalization_packet.json` skeleton without changing its flat schema.
+   Before activation, pass every required template field and the prompt template's frontmatter version;
+   a framework commit is not a prompt-template revision.
    Create the pending closure probe before pre-release with the packaged collector's
    `--pending-closure` command described below.
    For Technical Spike, the Documenter must first write `spike_report.candidate.md` from the framework template and run
@@ -1170,68 +1158,54 @@ after initialization.
    publishes; the Documenter then records its own complete ledger/result rows before returning. Pre-release requires
    that completed result.
    Supply the current Coordinator model/effort (or the exact `Not exposed / Not exposed` active-parent marker), the
-   current framework revision, and its clean/dirty status to both finalizer
-   invocations; never leave Coordinator identity blank or copy it from an older
-   run.
+   current framework revision, and its clean/dirty status to both finalizer invocations; never leave Coordinator
+   identity blank or copy it from an older run.
    Before the first pre-release command, compare the handoff's access claims with the input manifest and later
    source observations. Also compare each required worker's outcome in `workers` with its `worker_results` row.
    If either check finds a conflict, return the exact mismatch to the same Documenter before spending a pre-release
    correction attempt. The packaged finalizer repeats the worker-outcome check.
-   Keep the Documenter handle open after collecting its result. Build the
-   closure probe with the prepared collector arguments plus
-   `--pending-closure <artifact-root>/runtime_closure.json`. This writes a Coordinator-owned Pending probe;
-   it makes no claim about completed handles or release. Replace it with a fresh verified receipt after pre-release.
+   Keep the Documenter handle open after collecting its result. Build the closure probe with the prepared collector
+   arguments plus `--pending-closure <artifact-root>/runtime_closure.json`. This writes a Coordinator-owned Pending
+   probe; it makes no claim about completed handles or release.
+   Replace it with a fresh verified receipt after pre-release.
    During authorized recovery, if `runtime_closure.json` contains an earlier Blocked receipt, do not replace it with
    Pending. Create `runtime_closure.pending.json` instead and pass that path to the packet and pre-release checks.
    Before writing a fresh Terminal receipt to `runtime_closure.json`, preserve the Blocked file as a direct-child
    `runtime_closure.blocked.<SHA256>.json` snapshot. Verify its bytes and refuse to overwrite a conflicting snapshot.
    Closure retains every activated handle, including failed, stopped, interrupted, and cancelled workers.
    Record their exact inactive status; accepting analytical results still requires completed worker execution.
-   Run the same finalizer arguments below with `--check-packet` first. It checks
-   the report, packet references, and closure shape without replacing the work
-   record or consuming a pre-release attempt. Return any errors to the same
-   Documenter and repeat this non-consuming check, allowing at most three
-   correction rounds. If it still fails, stop with the exact errors instead
-   of spending the formal attempt on a known-invalid packet.
+   Run the same finalizer arguments below with `--check-packet` first. It checks the report, packet references, and
+   closure shape without replacing the work record or consuming a pre-release attempt. Return any errors to the same
+   Documenter and repeat this non-consuming check, allowing at most three correction rounds. If it still fails, stop
+   with the exact errors instead of spending the formal attempt on a known-invalid packet.
    Run `--check-packet` and `--pre-release` as separate invocations. Start the latter only after the former exits zero;
    never batch commands so a failed check can still consume a formal pre-release attempt.
    Then run:
    `python3 <packaged-framework-root>/scripts/finalize_work_record.py --pre-release --packet`
-   `<artifact-root>/finalization_packet.json --closure`
-   `<artifact-root>/runtime_closure.json --record` (or the separate pending receipt
-   described above during recovery)
-   to validate the complete packet shape and candidate record without replacing `work_record.md`. Return the aggregated
-   error to the owning worker once. If the corrected packet still fails, stop within two minutes with
-   `finalization_contract_failure`, preserve generated `finalization_failure.json` plus artifacts, and release all
-   worker handles. Never invoke pre-release a third time; the finalizer enforces this correction limit.
-   After the second failed pre-release, replace the pending closure probe with
-   the exact provider-observed release receipt (or the exact unreleased-handle
-   blocker); never leave a pending probe as the run's final closure artifact.
-   For Technical Spike packets, `Claims.Evidence refs` may contain only exact
-   IDs from the packet's Evidence rows. `CHK-*` belongs only to Experiments and
-   Checks; map each check to its source-backed `E-*` Evidence row(s). Never use
+   `<artifact-root>/finalization_packet.json --closure` `<artifact-root>/runtime_closure.json --record` (or the separate
+   pending receipt described above during recovery) to validate the complete packet shape and candidate record without
+   replacing `work_record.md`. Return the aggregated error to the owning worker once. If the corrected packet still
+   fails, stop within two minutes with `finalization_contract_failure`, preserve generated `finalization_failure.json`
+   plus artifacts, and release all worker handles. Never invoke pre-release a third time; the
+   finalizer enforces this correction limit.
+   After the second failed pre-release, replace the pending closure probe with the exact provider-observed release
+   receipt (or the exact unreleased-handle blocker); never leave a pending probe as the run's final closure artifact.
+   For Technical Spike packets, `Claims.Evidence refs` may contain only exact IDs from the packet's Evidence rows.
+   `CHK-*` belongs only to Experiments and Checks; map each check to its source-backed `E-*` Evidence row(s). Never use
    grouped or range identifiers such as `E-001..E-008`.
-   Before marking Technical Spike fan-in passed, complete the playbook's Stage 3
-   cross-artifact check. If a material conflict remains after one correction to
-   its owning worker, include both claims, their evidence, and the unresolved
-   conflict in the Documenter assignment; require it to remain an explicit
-   limitation and use `Partially answered` when the conclusion is affected.
-   After every required worker returns a terminal envelope and analytical fan-in
-   passes, set the matching Requested, Activated, and Executed profiles and
-   `Profile status: executed` before activating `handoff`; only Technical Spike
-   state and workflow outcome remain pre-terminal. Engineering state must already
-   use a canonical enum value, never a lifecycle phrase such as
-   `handoff pending finalization`; choose `understood` only when the problem and
-   material scope are evidence-backed, otherwise use `unknown`. The Coordinator
-   records this value in the prepared packet before Documenter activation, and the
-   Documenter preserves it unchanged.
-   Before activating `handoff`, assert the prepared packet already contains all
-   required identity, input, repository, worker, synchronization, and artifact
-   rows; the Documenter aggregates them and does not reconstruct missing immutable
-   values.
-   For Technical Spike, that assertion must include the durable artifact row for
-   `<artifact-root>/spike_report.md` with status
-   `Expected before terminal finalization`.
+   Before marking Technical Spike fan-in passed, complete the playbook's Stage 3 cross-artifact check. If a material
+   conflict remains after one correction to its owning worker, include both claims, their evidence, and the unresolved
+   conflict in the Documenter assignment; require it to remain an explicit limitation and use `Partially answered` when
+   the conclusion is affected. After every required worker returns a terminal envelope and analytical fan-in passes, set
+   the matching Requested, Activated, and Executed profiles and `Profile status: executed` before activating `handoff`;
+   only Technical Spike state and workflow outcome remain pre-terminal. Engineering state must already use a canonical
+   enum value, never a lifecycle phrase such as `handoff pending finalization`; choose `understood` only when the
+   problem and material scope are evidence-backed, otherwise use `unknown`. The Coordinator records this value in the
+   prepared packet before Documenter activation, and the Documenter preserves it unchanged.
+   Before activating `handoff`, assert the prepared packet already contains all required identity, input, repository,
+   worker, synchronization, and artifact rows; the Documenter aggregates them and does not reconstruct missing immutable
+   values. For Technical Spike, that assertion must include the durable artifact row for
+   `<artifact-root>/spike_report.md` with status `Expected before terminal finalization`.
    If it is absent, add it while the packet is still Coordinator-owned before activating `handoff`; the packaged
    publisher also rejects an omitted declaration before pre-release.
    For Feature Delivery remediation, missing runnable tests return to the delegated Implementer, then Reviewer and
@@ -1242,12 +1216,10 @@ after initialization.
    canonical validation_report.md and run review_evidence.py --validation with --review-report and --repository before
    Documenter. Use --require-solved only for solved engineering value. Close passed automated checks; separate
    deployment checks with their environment, owner and extra proof. Never leave generic DEV/QA checks as user homework.
-   For Feature Delivery planning, the standard packet must contain terminal
-   rows/results for `feature-context`, `impact-analysis`, `feature-design`, and
-   `handoff`; add `repository-integration` when the standard conditional seam
-   was activated, and require `repository-integration` plus `planning-review`
-   for deep. Preserve logical IDs and all execution-ledger/result fields; do
-   not let the Documenter replace analytical rows with only `handoff`.
+   For Feature Delivery planning, the standard packet must contain terminal rows/results for `feature-context`,
+   `impact-analysis`, `feature-design`, and `handoff`; add `repository-integration` when the standard conditional seam
+   was activated, and require `repository-integration` plus `planning-review` for deep. Preserve logical IDs and all
+   execution-ledger/result fields; do not let the Documenter replace analytical rows with only `handoff`.
    In a specification assessment, Story coverage alone establishes `understood`, not `designed`; use `designed` only
    when an evidence-backed implementation design or plan actually exists.
    Build the Documenter packet from immutable run facts before activation, including real provider handles and all
@@ -1270,10 +1242,10 @@ after initialization.
    for the run. A pre-release observation cannot satisfy this check. Use `Runtime status: Terminal` only when the
    receipt accounts for every activated worker, including Documenter. Use one tool call per verified child UUID.
    Do not use Promise.all, map, loops, or computed argument objects, even when several workers need status checks.
-   The snapshot may combine live inventory and targeted reads; one inventory call need not retain
-   every completed worker. `read_thread` is also supported for targeted status. Use the exact spawn identifier and
-   child UUID mapping from provider metadata. Refresh status only with the reads below. A message, status ping, or
-   no-op follow-up starts a new dispatch, and an idle worker does not consume `send_message`.
+   The snapshot may combine live inventory and targeted reads; one inventory call need not retain every completed
+   worker. `read_thread` is also supported for targeted status. Use the exact spawn identifier and child UUID mapping
+   from provider metadata. Refresh status only with the reads below. A message, status ping, or no-op follow-up starts a
+   new dispatch, and an idle worker does not consume `send_message`.
    Use the prepared runtime-evidence collector to recover a verified mapping from this run's provider events
    before declaring child identity unavailable. Sync its ledger after dispatches and status reads, following
    `providers/codex.md#worker-identity-and-correction-observations`; derive audit times from actual events.
@@ -1281,13 +1253,13 @@ after initialization.
    last dispatch was `send_message`, the native ledger and provider-observed turn completion after that dispatch prove
    inactivity even when the turn started earlier; this does not prove the message was consumed or accept its result.
    Accepting an in-turn correction still requires `Dispatch consumed: true` and concrete consumption evidence from the
-   corrected result. Missing inventory entries, historical completion events and worker
-   self-attestation alone do not establish
-   terminal status. If no supported targeted read can verify a worker, retain the blocked receipt.
+   corrected result. Missing inventory entries, historical completion events and worker self-attestation alone do not
+   establish terminal status. If no supported targeted read can verify a worker, retain the blocked receipt.
 
    Do not hand-build `terminal_observations`. For each literal child UUID, execute this exact status-only projection
    in a separate `functions.exec` call, replacing only the example UUID. It avoids truncating a full thread response;
    the collector recognizes this exact source and correlates it with the dispatched worker. Do not alter the projection.
+
    ```javascript
    const r = await tools.mcp__codex_app__read_thread({threadId: "00000000-0000-0000-0000-000000000002", turnLimit: 1, includeOutputs: false});
    if (r.isError || !Array.isArray(r.content) || r.content.length !== 1) throw new Error('status unavailable');
@@ -1298,6 +1270,7 @@ after initialization.
    A direct untruncated `read_thread` response remains supported. The collector maps the response to the exact
    provider handle. If the inventory is missing or stale, or `read_thread` cannot certify a `notLoaded` worker, use
    this exact single-target status-only wait projection, replacing only the UUID:
+
    ```javascript
    const r = await tools.mcp__codex_app__wait_threads({targets: [{threadId: "00000000-0000-0000-0000-000000000002"}], timeoutMs: 0});
    if (r.isError || !Array.isArray(r.content) || r.content.length !== 1) throw new Error('status unavailable');
@@ -1309,11 +1282,12 @@ after initialization.
    The collector uses only a matching inactive or completed wake and terminal latest turn. It selects the latest
    post-dispatch inventory or verified targeted result per handle and validates the combined receipt. Do not dispatch
    follow-ups during collection; a later follow-up invalidates that worker's observation and requires another read.
-   Record `provider status snapshot
-   <RFC3339 timestamp>: <identifier>=completed; ...` in closure evidence. `Remaining active handles: 0` means no active
-   worker turns; it does not assert capacity release or handle destruction.
+   Record `provider status snapshot <RFC3339 timestamp>: <identifier>=completed; ...` in closure evidence.
+   `Remaining active handles: 0` means no active worker turns; it does not
+   assert capacity release or handle destruction.
    If neither closure route is verifiable, create the Coordinator-owned `Blocked` receipt through the prepared
    collector; do not hand-edit `runtime_closure.json`:
+
    ```bash
    python3 <packaged-framework-root>/scripts/worker_runtime_evidence.py \
      --provider-session <parent-session> --parent-thread-id <parent-thread-id> \
@@ -1335,8 +1309,8 @@ after initialization.
    `Technical Spike blocked work record: saved; runtime release unverified` before linking the blocked work record.
    For Feature Delivery `specification_assessment` with a valid report and complete worker results, use the same
    blocked-snapshot command when provider release cannot be proved. Require
-   `Feature Delivery assessment blocked work record: saved; runtime release unverified`. This records a blocked
-   workflow while preserving the assessment; it does not turn an unverified result into completion.
+   `Feature Delivery assessment blocked work record: saved; runtime release unverified`. This records a blocked workflow
+   while preserving the assessment; it does not turn an unverified result into completion.
    For Feature Delivery `implementation_planning` with a valid plan, passed pre-release check, and complete worker
    results, use the same command and require
    `Feature Delivery implementation planning blocked work record: saved; runtime release unverified`. Preserve
@@ -1358,31 +1332,28 @@ after initialization.
    collector to replace the pending probe with `runtime_closure.json` with `Receipt owner: Coordinator`. Run the
    finalizer directly after the collector confirms closure:
    `python3 <packaged-framework-root>/scripts/finalize_work_record.py --packet`
-   `<artifact-root>/finalization_packet.json --closure`
-   `<artifact-root>/runtime_closure.json --record`
+   `<artifact-root>/finalization_packet.json --closure` `<artifact-root>/runtime_closure.json --record`
    `<artifact-root>/work_record.md`.
    Keep a Technical Spike packet in `State: handoff` with non-terminal workflow metadata until the packaged finalizer
    succeeds; only the finalizer may emit `State: completed` and `Workflow outcome: completed`. The persisted packet is
-   the Documenter's pre-release source snapshot. `runtime_closure.json` is the provider receipt,
-   and the rendered `work_record.md` is the authoritative terminal state; do not require the source packet to be
-   rewritten after provider release. The finalizer mechanically owns released runtime status, final reconciliation,
-   finalization-schema status, runtime-closure artifact status, and removal of obsolete finalization steps from the next
-   action.
+   the Documenter's pre-release source snapshot. `runtime_closure.json` is the provider receipt, and the rendered
+   `work_record.md` is the authoritative terminal state; do not require the source packet to be rewritten after provider
+   release. The finalizer mechanically owns released runtime status, final reconciliation, finalization-schema status,
+   runtime-closure artifact status, and removal of obsolete finalization steps from the next action.
    Pin the preflight-resolved packaged framework root for the entire run. If it disappears or changes, stop with
    `plugin_revision_mismatch`; use explicitly authorized recovery to prepare against a refreshed package. Historical
    dispatch receipts retain their original binding; do not edit old dispatch files or manually rewrite role bindings.
    For a TechOps remediation stopped before any worker dispatch, explicit recovery uses `--continuation` and the current
    input manifest. Before preparation, refresh the existing run's native dispatch ledger using its prepared collector;
    if that package was removed by a plugin refresh, use the preflight-verified current package's collector instead.
-   Use the recorded parent, start identity and ledger path. Preparation verifies the approved plan, native ledger,
-   prior failure and terminal closure; only when
-   those checks pass does it preserve the failure and closure as hash-named snapshots and clear them for the resumed
-   run.
+   Use the recorded parent, start identity and ledger path. Preparation verifies the approved plan, native ledger, prior
+   failure and terminal closure; only when those checks pass does it preserve the failure and closure as hash-named
+   snapshots and clear them for the resumed run.
    Do not delete or rewrite either receipt manually. If preparation cannot prove that no worker was dispatched, stop.
-   A nonzero result is a handoff
-   failure. On a deterministic Standard planning failure, stop with `finalization_contract_failure`; do not add a
-   Documenter fallback or patch generated artifacts. Return Documenter-owned packet, path, table and rendering errors
-   to the same Documenter. Dispatch timestamps, runtime-audit rows and provider closure receipts are Coordinator-owned:
+   A nonzero result is a handoff failure. On a deterministic Standard planning failure, stop with
+   `finalization_contract_failure`; do not add a Documenter fallback or patch generated artifacts. Return
+   Documenter-owned packet, path, table and rendering errors to the same Documenter. Dispatch timestamps, runtime-audit
+   rows and provider closure receipts are Coordinator-owned:
    reconcile them from fresh provider evidence without redispatching Documenter solely to rewrite runtime bookkeeping.
    The finalizer also refreshes handoff provenance from the prepared identity. A continuation package change alone
    requires no Documenter follow-up. If a substantive correction requires reactivation, use the guarded activation
@@ -1407,9 +1378,9 @@ after initialization.
    merge it normally, and refresh terminal closure before another role's refresh. The collector and merger both check
    the guarded dispatch and unchanged result. This path does not authorize substantive corrections, bypass pending
    rejected results, or change the existing rejected-result repair limit.
-   Return errors naming Fix
-   Design technical content, worker identity, readiness, blockers, diagnosis, or remediation boundary to the owning
-   Fix Design worker before resuming the Documenter; never patch Markdown or technical fields by hand.
+   Return errors naming Fix Design technical content, worker identity, readiness, blockers, diagnosis, or remediation
+   boundary to the owning Fix Design worker before resuming the Documenter;
+   never patch Markdown or technical fields by hand.
    Treat finalizer errors as self-contained received/expected corrections. Do not read or search validator source unless
    an error lacks an expected value or contradicts the documented packet contract.
    For an unverified Coordinator tool call, use the reported call ID and timestamp with the tool history already in
@@ -1438,18 +1409,16 @@ after initialization.
    closure blocker it finds. This is a failure report, with worker dispatch still stopped.
    For an older unbound packet, pass `--provider-session <exact-current-parent-record>` and
    `--parent-thread-id <current-parent-thread-id>` to the failure command. It reconstructs the ledger from native
-   dispatches and collects closure against the prepared run start. Missing provider evidence produces a concrete
-   Blocked closure receipt; it cannot certify terminal closure.
+   dispatches and collects closure against the prepared run start. Missing provider evidence produces a concrete Blocked
+   closure receipt; it cannot certify terminal closure.
    Inspect that receipt; it does not replace refreshing the provider inventory before reporting failure.
-   This mode needs no invented receipt or implementation
-   plan. It writes `finalization_failure.json` and `handoff_failure.md`, preserves recorded analytical contributions,
-   limitations, proposed actions and existing artifacts even when `handoff` is empty, and returns exit 2 with the
-   canonical
-   failed handoff. Copy the complete report. It does not validate findings, overwrite the work-record skeleton or claim
-   runtime release. Continue only where the recorded failure and fresh runtime evidence permit it; a fresh run is not
-   automatically required. Never move or delete an active failure receipt to publish a success; use a supported
-   recovery path, or report the blocker if none applies. Every post-preparation exit must produce either the successful
-   or failed canonical handoff.
+   This mode needs no invented receipt or implementation plan. It writes `finalization_failure.json` and
+   `handoff_failure.md`, preserves recorded analytical contributions, limitations, proposed actions and existing
+   artifacts even when `handoff` is empty, and returns exit 2 with the canonical failed handoff. Copy the complete
+   report. It does not validate findings, overwrite the work-record skeleton or claim runtime release. Continue only
+   where the recorded failure and fresh runtime evidence permit it; a fresh run is not automatically required. Never
+   move or delete an active failure receipt to publish a success; use a supported recovery path, or report the blocker
+   if none applies. Every post-preparation exit must produce either the successful or failed canonical handoff.
    After each fan-in, check elapsed coordination time and proceed to the next eligible stage. Issue evidence can enable
    independent integration work; record the actual dependency when it must wait. Time spent preparing handoff is part
    of the run, and does not justify ending without terminal reporting.
@@ -1480,10 +1449,9 @@ after initialization.
    unchanged pre-release packet, bound native parent turn, terminal closure, and existing record; it requires the
    canonical bytes to match the original successful finalizer's native output and records both package roots in the
    delivery receipt. It does not rebind the run, rerun workers, or permit changed engineering evidence.
-   Use normal recovery if any of those checks fail. If refresh removed the original cache,
-   the publisher can reconstruct its recorded clean commit from local Git history in a temporary directory
-   after authenticating native package selection. It preserves the original package identity
-   and records the reconstructed package's provenance;
+   Use normal recovery if any of those checks fail. If refresh removed the original cache, the publisher can reconstruct
+   its recorded clean commit from local Git history in a temporary directory after authenticating native package
+   selection. It preserves the original package identity and records the reconstructed package's provenance;
    it never rewrites the plugin cache or rebinds the run. Missing history still blocks recovery.
    A presentation-only continuation does not start another execution invocation.
    Do not end the run with a pending delivery receipt. The preceding `Workflow-framework validation: passed` line is
@@ -1504,20 +1472,16 @@ after initialization.
    does not prove that the chat message used those bytes.
    For failure, compare against `handoff_failure.md`; for success, use the emitted handoff block. A comparison failure
    requires restoring the exact canonical report and any explicitly declared surrounding text.
-   Finalization passes only when the exit status is zero and the
-   first output line is exactly `Workflow-framework validation: passed`. Copy the subsequently emitted handoff block
-   verbatim; it is rendered from the finalized work record. Never compose a second summary or regenerate, shorten, or
-   replace it with a compact status list. If the block contains `Best current explanations:`, copy that complete
-   section; do not omit it. Include `Engineering state` as a distinct field.
-   Before sending, verify the exact ordered labels
-   `Workflow result:`,
-   the fields `State:`, `Engineering state:`, `Workflow outcome:`, `Engineering outcome:`, and
-   `Implementation plan:`, then `What we established:`, optional
+   Finalization passes only when the exit status is zero and the first output line is exactly
+   `Workflow-framework validation: passed`. Copy the subsequently emitted handoff block verbatim; it is rendered from
+   the finalized work record. Never compose a second summary or regenerate, shorten, or replace it with a compact status
+   list. If the block contains `Best current explanations:`, copy that complete section; do not omit it. Include
+   `Engineering state` as a distinct field.
+   Before sending, verify the exact ordered labels `Workflow result:`, the fields `State:`, `Engineering state:`,
+   `Workflow outcome:`, `Engineering outcome:`, and `Implementation plan:`, then `What we established:`, optional
    `Best current explanations:`, `Next action:` with `Owner:`, `Action:`, and `Complete when:`, `Artifacts:`,
    `Execution:`, and `Provenance:`. Only mandatory, separately declared presentation text may surround the report.
-   Copy artifact links exactly from the finalized
-   packet. Omit Run Metrics and Worker Timing for normal runs. Use easy-to-read wording in the report and handoff: short
-   sentences, common words, and a simple explanation next to each necessary technical term. Technical Spike reports
-   must include the required
-   `Plain-Language Summary`. The plugin does not override any canonical contract, playbook, template, role, skill, or
-   provider policy.
+   Copy artifact links exactly from the finalized packet. Omit Run Metrics and Worker Timing for normal runs. Use
+   easy-to-read wording in the report and handoff: short sentences, common words, and a simple explanation next to each
+   necessary technical term. Technical Spike reports must include the required `Plain-Language Summary`. The plugin does
+   not override any canonical contract, playbook, template, role, skill, or provider policy.
