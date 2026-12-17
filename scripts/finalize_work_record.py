@@ -1843,8 +1843,7 @@ def prepare_analytical_failure(
         _append_unique_artifact(artifacts, artifact)
     packet["durable_artifacts"] = artifacts
     configured = f"{binding['model']} / {binding['effort']}"
-    observed = ("Not exposed; inherited from coordinator"
-                if manifest.get("worker_model_mode") == "inherited" else configured)
+    observed = f"Not exposed; provider observation not verified; policy binding {configured}"
     normalized_handles = list(dict.fromkeys(completed_handles))
     worker_handle = ", ".join(normalized_handles) if normalized_handles else "None"
     workers = _material_rows(packet.get("workers"), "Worker")

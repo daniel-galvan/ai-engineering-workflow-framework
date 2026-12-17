@@ -648,8 +648,7 @@ class SharedRuntimeAcceptance(unittest.TestCase):
         parent_rows = [event(0, "session_meta", id=PARENT),
             event(1, "response_item", type="function_call", namespace="collaboration", name="spawn_agent",
                   call_id="spawn", arguments=json.dumps({"task_name": "worker", "message": "opaque",
-                    "fork_turns": "none", **({} if worker_model_mode == "inherited" else
-                    {"model": packet["model"], "reasoning_effort": packet["effort"]})})),
+                    "fork_turns": "none", "model": packet["model"], "reasoning_effort": packet["effort"]})),
             event(1, "event_msg", item={"type": "SubAgentActivity", "kind": "started",
                                       "agent_path": handle, "agent_thread_id": CHILD}),
             event(2, "response_item", type="function_call_output", call_id="spawn", output=""),
@@ -663,8 +662,7 @@ class SharedRuntimeAcceptance(unittest.TestCase):
                   input='const r = await tools.exec_command(' + json.dumps({"cmd": "cat " + str(contract)}) + '); text(r.output);'),
             event(3, "response_item", type="custom_tool_call_output", call_id="contract", output=contract.read_text()),
             event(5, "turn_context", turn_id="00000000-0000-0000-0000-000000000004",
-                  model="gpt-6.1-terra" if worker_model_mode == "inherited" else packet["model"],
-                  effort="high" if worker_model_mode == "inherited" else packet["effort"]),
+                  model=packet["model"], effort=packet["effort"]),
             event(8, "response_item", type="custom_tool_call", call_id="current", name="exec",
                   input='await tools.exec_command({cmd:"pwd"})')]
         if result_contract.get("result_hash_required"):
@@ -716,11 +714,10 @@ class SharedRuntimeAcceptance(unittest.TestCase):
             errors = _worker_runtime_audit_errors(packet, root / "finalization_packet.json", {row["Worker"]})
             self.assertIn("fan_in_requires_completed_status:current_state_investigator", errors)
 
-    def test_merger_accepts_and_reports_inherited_worker_settings(self):
+    def test_merger_reports_configured_worker_settings(self):
         from scripts.merge_techops_result import merge_result
         with tempfile.TemporaryDirectory() as directory:
-            fixture = self.fixture(directory, "techops_issue_remediation", "current_state_investigator",
-                                   worker_model_mode="inherited")
+            fixture = self.fixture(directory, "techops_issue_remediation", "current_state_investigator")
             run, root, role, *_ = fixture
             template = json.loads((preparation.ROOT / "templates/finalization_packet.json").read_text())
             self.set_worker_response(fixture, {"run_id": run["run_id"], "worker_result": {
@@ -737,6 +734,7 @@ class SharedRuntimeAcceptance(unittest.TestCase):
             merge_result(packet_path, role, trace=trace_path)
             row = json.loads(packet_path.read_text())["workers"][0]
             self.assertEqual(row["Provider-observed model/effort"], "gpt-6.1-terra / high")
+            self.assertEqual(row["Configured model/effort"], row["Provider-observed model/effort"])
 
     def test_merger_registers_passed_trace_with_result_atomically(self):
         from scripts.merge_techops_result import merge_result

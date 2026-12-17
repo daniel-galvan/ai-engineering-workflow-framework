@@ -72,8 +72,8 @@ verification explicit. See the
 ## Agent selection
 
 The playbook is the source of truth for which workers run in each execution profile. This policy is the source of truth
-for each role's model and reasoning-effort baseline. The selected runtime may require inherited settings; record the
-launch mode and observed values separately. The profile changes the worker graph, not the role baseline.
+for each role's model and reasoning-effort baseline. Every delegated worker must use its policy settings; record the
+binding and observed values separately. The profile changes the worker graph, not the role baseline.
 Provider-neutral worker depth is internal contract metadata, separate from Codex reasoning effort.
 
 ## Sentry Issue Remediation
@@ -86,8 +86,7 @@ Only Sentry-specific investigation uses specialized `sentry_*.toml` agents.
 | Sentry evidence and testing                         | Role-specific | Role-specific |
 | Work-record documentation                           | `gpt-6-luna`  | `high` (High) |
 
-The named agent files define the role baseline. In inherited mode the host chooses the worker settings; role
-instructions do not change them.
+The named agent files define the role baseline. Reading role instructions alone does not change runtime settings.
 
 ### Specialized Sentry Agent Mapping
 
@@ -113,11 +112,11 @@ For Sentry planning runs:
 
 ## Resolution
 
-The workflow selects a provider-neutral profile and resolves each role definition. When the host permits the configured
-model and effort, use configured mode. When the host prohibits model overrides, use inherited mode and omit both model
-and effort from worker launches. This preserves the role instructions and worker graph while following host rules.
-Record the role baseline and provider-observed settings separately; do not describe an inherited baseline as applied.
-Do not silently change the prepared mode during an active run.
+The workflow selects a provider-neutral profile and resolves each role definition. Every delegated worker must use
+configured mode with its exact policy model and effort. When the host prohibits or rejects those settings, stop with
+`provider_configuration_unavailable` and report the restriction; do not inherit or substitute worker settings.
+Record the role baseline and provider-observed settings separately. Do not claim unexposed settings were observed.
+The active parent session performs the Orchestrator role with its own selected model and effort.
 
 ## Delegation Runtime
 

@@ -327,13 +327,13 @@ Workers use the shared result envelope defined in the execution contract. Sentry
 For `deep`, start `failure-topology` and `repository-integration` in parallel after `evidence-topology`. Both consume
 the normalized evidence artifact and repeat raw queries only for a recorded discrepancy.
 
-Provider-specific role definitions are supplied by the selected provider adapter. Use the prepared model mode and
-honor host restrictions: configured mode passes the authorized role settings; inherited mode omits overrides. Record
-the role baseline separately from provider-observed settings.
+Provider-specific role definitions are supplied by the selected provider adapter. Use the prepared model mode and the
+exact policy model and effort for each delegated worker. If the host cannot apply them, stop and report the restriction.
+Record the role baseline separately from provider-observed settings.
 
-## Effort Escalation
+## Investigation Depth
 
-Use the provider adapter's deep-effort setting for a worker when evidence shows:
+Use deeper investigation for a worker when evidence shows:
 
 - multiple repositories or services are involved;
 - the failure is intermittent or concurrency-related;
@@ -342,9 +342,8 @@ Use the provider adapter's deep-effort setting for a worker when evidence shows:
 - the fix changes a public contract or persistence behavior; or
 - rollback and operational validation are non-trivial.
 
-Do not choose high effort merely because the task involves code. Model capability and uncertainty determine the
-appropriate setting. Worker effort escalation does not activate the `deep` graph or change requested, activated, or
-executed profile.
+Adjust the investigation to the evidence without changing the worker's policy model or reasoning effort. Deeper
+investigation does not activate the `deep` graph or change requested, activated, or executed profile.
 
 ## Implementation Plan
 

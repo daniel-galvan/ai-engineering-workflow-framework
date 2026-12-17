@@ -36,22 +36,28 @@ class PlanningCommandPath(unittest.TestCase):
         self.assertEqual(self.planning_outcome, fresh)
 
     def test_techops_ready_plan_through_actual_shipped_commands(self):
-        self.planning_path("techops_issue_remediation", invalid_parent_batch=True, in_turn_evidence=True)
-        fresh = self.planning_outcome
-        self.planning_path("techops_issue_remediation", planning_recovery=True, invalid_parent_batch=True,
-                           in_turn_evidence=True)
-        self.assertEqual(self.planning_outcome, fresh)
+        with patch.dict(os.environ, {"GIT_AUTHOR_DATE": "2026-10-12T00:00:00Z",
+                                     "GIT_COMMITTER_DATE": "2026-10-12T00:00:00Z"}):
+            self.planning_path("techops_issue_remediation", invalid_parent_batch=True, in_turn_evidence=True)
+            fresh, revision, source = self.planning_outcome, self.planning_revision, self.planning_source_revision
+            self.planning_path("techops_issue_remediation", planning_recovery=True, invalid_parent_batch=True,
+                               in_turn_evidence=True)
+            self.assertEqual((self.planning_revision, self.planning_source_revision), (revision, source))
+            self.assertEqual(self.planning_outcome, fresh)
 
     def test_feature_ready_plan_through_actual_shipped_commands(self):
-        commands = self.planning_path("feature_delivery", parallel_integration=True, invalid_parent_batch=True,
-                                      optional_discovered_link=True)
-        self.assertFalse(any(str(arg).startswith(("--recover", "--planning-recovery"))
-                             for _, arguments in commands for arg in arguments))
-        fresh = self.planning_outcome
-        commands = self.planning_path("feature_delivery", parallel_integration=True, planning_recovery=True,
-                                      invalid_parent_batch=True, optional_discovered_link=True)
-        self.assertTrue(any("--planning-recovery" in arguments for _, arguments in commands))
-        self.assertEqual(self.planning_outcome, fresh)
+        with patch.dict(os.environ, {"GIT_AUTHOR_DATE": "2026-10-12T00:00:00Z",
+                                     "GIT_COMMITTER_DATE": "2026-10-12T00:00:00Z"}):
+            commands = self.planning_path("feature_delivery", parallel_integration=True, invalid_parent_batch=True,
+                                          optional_discovered_link=True)
+            self.assertFalse(any(str(arg).startswith(("--recover", "--planning-recovery"))
+                                 for _, arguments in commands for arg in arguments))
+            fresh, revision, source = self.planning_outcome, self.planning_revision, self.planning_source_revision
+            commands = self.planning_path("feature_delivery", parallel_integration=True, planning_recovery=True,
+                                          invalid_parent_batch=True, optional_discovered_link=True)
+            self.assertTrue(any("--planning-recovery" in arguments for _, arguments in commands))
+            self.assertEqual((self.planning_revision, self.planning_source_revision), (revision, source))
+            self.assertEqual(self.planning_outcome, fresh)
 
     def test_feature_description_link_has_equivalent_fresh_and_recovered_plans(self):
         with patch.dict(os.environ, {"GIT_AUTHOR_DATE": "2026-10-12T00:00:00Z",
@@ -471,6 +477,9 @@ class PlanningCommandPath(unittest.TestCase):
                     self.assertFalse(activation.exists())
                 assignment.write_text(json.dumps(payload))
                 guarded = json.loads(command("validate_worker_runtime.py", *args))
+                binding = run["bindings"][role]
+                self.assertEqual(guarded["launch_arguments"], {"fork_turns": "none", "model": binding["model"],
+                                                              "reasoning_effort": binding["effort"]})
                 message = activation.read_text()
                 self.assertIn(str(guide_snapshot), message)
                 self.assertNotIn("UNNEEDED_GUIDE_SECTION", message)
@@ -1332,6 +1341,8 @@ class PlanningCommandPath(unittest.TestCase):
                                     for row in published["decisions"]))
             self.planning_outcome = {
                 "state": published["identity"]["State"], "outcome": published["identity"]["Workflow outcome"],
+                "worker_bindings": {worker: (run["bindings"][role]["model"], run["bindings"][role]["effort"])
+                                    for worker, role, _ in roles},
                 "plan": ((root / "implementation_plan.md").read_text().replace(str(repository), "<repository>")
                          if (root / "implementation_plan.md").is_file() else None),
                 "clarification": ((root / "clarification_brief.md").read_text()

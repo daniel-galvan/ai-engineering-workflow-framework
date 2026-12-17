@@ -50,8 +50,8 @@ releases in the hashed inputs before summarization. This is collected runtime ev
 Preparation archives a prior terminal run unless this is an explicit continuation, creates the artifact root and minimal
 work record, copies and hashes `run_inputs.json`, and writes `role_bindings.json`.
 Stop with `run_input_manifest_required` when only a generated
-minimum exists. Use its prepared worker model mode and role bindings; do not manually reconstruct them. In inherited
-mode, workers inherit this session's model and effort. The current main session remains the Orchestrator.
+minimum exists. Use its prepared worker model mode and role bindings; do not manually reconstruct them. The current
+main session remains the Orchestrator and uses its own model and effort.
 The Coordinator must never spawn or delegate an `initialize` worker. Execute the requested profile exactly.
 Capture current turn start before checking provider-visible tasks. If a new `Start` returns
 `existing_run_not_terminal`, exclude the task created for the current invocation: any task created at or after the
@@ -112,9 +112,10 @@ record the method and RFC 3339 timestamp. If neither can be checked, record `Unk
 
 Use each named provider agent definition from `role_bindings.json` before activation. For Standard, bind
 `sentry_current_state_investigator`, `sentry_solution_architect`, and, only for Documenter-owned paths, `documenter`.
-Use the prepared model mode: pass configured overrides only when authorized, or omit them in inherited mode. Record
-the role baseline separately from actual provider telemetry. If a required role definition cannot be resolved, stop
-with `provider_configuration_unavailable`.
+Use the prepared model mode and pass every worker's exact policy model and effort. If the host prohibits or rejects
+them, stop with `provider_configuration_unavailable`; do not inherit worker settings. Record the role baseline
+separately from actual provider telemetry. If a required role definition cannot be resolved, stop with
+`provider_configuration_unavailable`.
 Before each spawn, run the manifest's `worker_runtime_guard` against that worker's envelope in the direct-child
 `worker_activation_packets.json` hashed bundle and require an allowed result immediately before the spawn call. Do not
 batch guards after dispatching workers. A late guard does not satisfy the activation barrier: stop further dispatch,
@@ -126,9 +127,8 @@ launch text. Do not claim a mismatch without evidence or ignore an unresolved co
 mismatch still requires the shared repair path.
 When the in-task spawn API does not expose `agent_role` or `agent_path`, the verified envelope is the binding-delivery
 mechanism and validated envelope fallback; missing fields alone do not invalidate the worker. Verify the dispatch
-matches the prepared model mode
-and fresh-context setting. Record observed metadata when available; do not compare an inherited model to the role
-baseline as if it were an explicit override. A mismatched launch is `configuration_conformance: fail`.
+matches the prepared model mode and fresh-context setting. Compare observed metadata to the role binding when
+available. A mismatched launch is `configuration_conformance: fail`.
 Request graceful finalization or leave the worker active until
 the provider reports a terminal state; only then permit one explicit retry.
 Never fan-in a worker whose provider binding was not verified.

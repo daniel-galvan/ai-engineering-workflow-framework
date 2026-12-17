@@ -2145,13 +2145,12 @@ def runtime_configurations(source: Path, thread: str, observed_at: str) -> list[
 
 
 def worker_launch_errors(launch: dict, expected: dict, mode: str, role: str) -> list[str]:
-    """Validate fresh context and either configured overrides or genuine inheritance."""
+    """Require fresh context and the role's configured model and effort."""
     errors = []
     if launch.get("fork_turns") != "none":
         errors.append("worker_fresh_context_required:" + role)
     if mode == "inherited":
-        if launch.get("model") is not None or launch.get("reasoning_effort") is not None:
-            errors.append("worker_inherited_model_override:" + role)
+        errors.append("worker_model_policy_requires_configured:" + role)
     elif mode == "configured":
         if launch.get("model") != expected["model"]:
             errors.append("worker_launch_model_mismatch:" + role)

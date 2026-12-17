@@ -203,7 +203,7 @@ def validate_sentry_roles() -> None:
     sentry_orchestrator = (CODEX_AGENT_DIR / "sentry_orchestrator.toml").read_text()
     for phrase in (
         "prepared model mode",
-        "inherited mode",
+        "exact policy model and effort",
         "Do not instruct downstream workers to reread",
         "minimal work-record skeleton",
         "`standard_planning_finalization.finalizer`",

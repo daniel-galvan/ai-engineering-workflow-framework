@@ -529,6 +529,7 @@ class PackagedLifecycle(unittest.TestCase):
                             {"timestamp": parent_start, "type": "turn_context", "payload": {"turn_id": turn_id}}]
                     traces = []
                     rejected_bytes = None
+                    worker_bindings = {}
                     for index, (worker, role) in enumerate((
                         ("evidence-topology", "sentry_current_state_investigator"),
                         ("fix-design", "sentry_solution_architect")), 1):
@@ -539,6 +540,10 @@ class PackagedLifecycle(unittest.TestCase):
                             run["activation_packet_bundle"]["path"], "--expected-agent", role,
                             "--expected-bundle-sha256", run["activation_packet_bundle"]["sha256"],
                             "--assignment", assignment, "--dispatch-file", activation))
+                        binding = run["bindings"][role]
+                        self.assertEqual(guarded["launch_arguments"], {"fork_turns": "none", "model": binding["model"],
+                            "reasoning_effort": binding["effort"]})
+                        worker_bindings[worker] = (binding["model"], binding["effort"])
                         if recover and index == 1:
                             failed_handle = "/root/failed_original"
                             failed_id = "00000000-0000-0000-0000-000000000998"
@@ -691,6 +696,7 @@ class PackagedLifecycle(unittest.TestCase):
                     outcome = (tuple(packet["identity"][key] for key in
                                      ("State", "Workflow outcome", "Engineering outcome")),
                                preflight["framework_revision"], source_revision,
+                               tuple(sorted(worker_bindings.items())),
                                packet["handoff"]["incident_summary"],
                                packet["handoff"]["best_current_explanations"][0]["confidence"])
                     if not recover and not planning_recovery:

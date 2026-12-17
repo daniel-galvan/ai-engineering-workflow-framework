@@ -1718,6 +1718,10 @@ Runtime behavior remains unverified.
             framework_status="dirty", evidence_artifact=evidence,
         )
         failure_text = expand_work_record(failure_record.read_text(), failure_root)
+        failed_worker = next(row for row in json.loads(failure_packet.read_text())["workers"]
+                             if row["Worker"] == "evidence-topology")
+        assert failed_worker["Provider-observed model/effort"].startswith(
+            "Not exposed; provider observation not verified;")
         assert "| State | blocked |" in failure_text
         assert "| Profile status | blocked |" in failure_text
         assert "| Runtime status |" in failure_text and "| Released | None |" in failure_text

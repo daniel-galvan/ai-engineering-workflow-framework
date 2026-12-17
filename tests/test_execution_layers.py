@@ -43,9 +43,8 @@ class ExecutionLayers(unittest.TestCase):
 
     def test_worker_binding_uses_dispatch_arguments_when_applied_telemetry_is_unavailable(self):
         core = " ".join((ROOT / "contracts/workflow_execution.md").read_text().split())
-        self.assertIn("configured mode, the native dispatch must prove the exact model and effort were sent", core)
-        self.assertIn("inherited mode, it must prove those overrides were omitted", core)
-        self.assertIn("Do not claim a role baseline was applied when the worker inherited its settings", core)
+        self.assertIn("dispatch must prove the exact policy model and effort were sent", core)
+        self.assertIn("do not claim unavailable telemetry was observed", core)
         self.assertNotIn("Missing metadata is an unverified binding", core)
 
     def test_codex_handle_only_spawn_result_uses_native_activation_evidence(self):

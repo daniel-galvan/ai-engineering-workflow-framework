@@ -146,9 +146,10 @@ close, replacement, or fan-in transitions. It rejects destructive transitions wh
 
 For Codex collaboration, `spawn_agent` may return only the collaboration task handle. That result identifies the
 worker; it is not missing-configuration evidence. Reconcile the native parent-session `spawn_agent` call arguments
-with its correlated `SubAgentActivity` `started` event using the prepared runtime-evidence collector. In configured
-mode, check the requested model and effort against the binding. In inherited mode, verify both overrides were omitted.
-Record provider-observed settings when exposed, or `Not exposed;` with the launch mode.
+with its correlated `SubAgentActivity` `started` event using the prepared runtime-evidence collector. Check the
+requested model and effort against the policy binding. If the host prohibits or rejects them, stop and report the
+restriction; do not inherit worker settings. Record provider-observed settings when exposed, or `Not exposed;` with
+the explicit binding. The active parent session remains the Coordinator and uses its own settings.
 Never interrupt a worker solely because the spawn result contains only its handle; a rejected or mode-mismatched
 launch still blocks acceptance.
 
@@ -168,9 +169,8 @@ allowance. A successful message acknowledgement alone does not prove resumed exe
 provider-observed consumption. Use supported continuation preparation to rebind an interrupted parent turn.
 
 Apply this policy only to an explicit capacity error, not to an observation timeout, missing acknowledgement,
-authentication failure, context violation, or rejected analytical result. Do not silently switch models, lower effort,
-create a fresh run, or claim completion during backoff. Record each retry and its outcome. A changed model requires
-explicit authorization and the ordinary binding checks.
+authentication failure, context violation, or rejected analytical result. Do not change the worker's policy model or
+effort, create a fresh run, or claim completion during backoff. Record each retry and its outcome.
 
 An active Coordinator may wait using the host's interruptible wait mechanism and continue observing workers. If the
 parent turn itself fails, it cannot wake or retry itself: recovery requires a still-running authorized supervisor or

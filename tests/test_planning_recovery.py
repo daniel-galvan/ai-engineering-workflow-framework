@@ -128,6 +128,25 @@ class PlanningRecovery(unittest.TestCase):
         self.assertEqual({key: value for key, value in after.items() if key != 'inputs'},
                          {key: value for key, value in before.items() if key != 'inputs'})
 
+    def test_legacy_inherited_run_recovers_with_configured_workers(self):
+        self.close_prior()
+        path = self.artifacts / 'role_bindings.json'
+        legacy = json.loads(path.read_text())
+        legacy['worker_model_mode'] = 'inherited'
+        path.write_text(json.dumps(legacy))
+        original = path.read_bytes()
+        recovered = preparation.prepare_run(self.root, 'ITEM-1', 'feature_delivery', None, True,
+            planning_recovery=True, approval_reference='Resume planning')
+        self.assertEqual(recovered['worker_model_mode'], 'configured')
+        self.assertNotEqual(recovered['run_id'], self.prepared['run_id'])
+        self.assertEqual(recovered['bindings']['solution_architect']['model'], 'gpt-6.2-sol')
+        self.assertEqual(recovered['bindings']['solution_architect']['effort'], 'medium')
+        archive = Path(recovered['archived_prior_run'])
+        manifest = json.loads((archive / 'archive_manifest.json').read_text())
+        entry = next(row for row in manifest['files'] if row['path'] == 'role_bindings.json')
+        self.assertEqual((archive / entry['snapshot']).read_bytes(), original)
+        self.assertEqual(json.loads(self.packet_path.read_text())['worker_results'], [])
+
     def test_interrupted_evidence_write_leaves_no_partial_snapshot(self):
         from unittest.mock import patch
         target = self.artifacts / "evidence-snapshot"

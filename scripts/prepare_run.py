@@ -539,6 +539,13 @@ def _agent_binding(name: str, runtime_agents: Path | None) -> dict[str, str]:
     effort = data.get("model_reasoning_effort")
     if not model or not effort:
         raise ValueError(f"provider_configuration_incomplete:{name}")
+    if runtime_file and source == runtime_file:
+        bundled = BUNDLED_AGENTS / f"{name}.toml"
+        if not bundled.is_file():
+            raise ValueError(f"provider_configuration_unavailable:{name}")
+        baseline = tomllib.loads(bundled.read_text())
+        if (model, effort) != (baseline.get("model"), baseline.get("model_reasoning_effort")):
+            raise ValueError(f"provider_configuration_policy_mismatch:{name}")
     return {
         "agent": name,
         "definition": str(source.resolve()),
@@ -3235,6 +3242,8 @@ def prepare_run(
     worker_model_mode: str | None = None,
 ) -> dict[str, object]:
     playbook = _playbook_name(playbook)
+    if worker_model_mode == "inherited":
+        raise ValueError("worker_model_policy_requires_configured")
     if worker_model_mode not in {None, "configured", "inherited"}:
         raise ValueError("worker_model_mode_invalid")
     try:
@@ -3373,6 +3382,8 @@ def prepare_run(
     saved_bindings = json.loads(bindings_path.read_text()) if continuation and bindings_path.is_file() else {}
     if continuation and not (planning_recovery or remediation_reentry) and saved_bindings:
         previous_mode = saved_bindings.get("worker_model_mode", "configured")
+        if previous_mode == "inherited":
+            raise ValueError("worker_model_policy_requires_configured:prior_run_requires_recovery")
         if previous_mode not in {"configured", "inherited"}:
             raise ValueError("worker_model_mode_invalid")
         if worker_model_mode and worker_model_mode != previous_mode:
@@ -4324,7 +4335,7 @@ def main() -> int:
     parser.add_argument("--playbook")
     parser.add_argument("--runtime-agents", type=Path)
     parser.add_argument("--worker-model-mode", choices=("configured", "inherited"),
-                        help="Use configured worker overrides or inherit the active parent model and effort")
+                        help="Use configured worker models and effort; inherited is no longer supported")
     parser.add_argument("--provider-session", type=Path,
                         help="Optional assertion of the current native parent record; normally omit for automatic binding")
     parser.add_argument("--lifecycle", choices=("planning", "remediation"),

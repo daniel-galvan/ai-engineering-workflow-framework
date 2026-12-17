@@ -506,14 +506,21 @@ def activation_packet_errors(path: Path, expected_agent: str, expected_sha256: s
     if not packet.get("model") or not packet.get("effort"):
         errors.append("provider_binding_incomplete")
     model_mode = packet.get("worker_model_mode", "configured")
-    if model_mode not in {"configured", "inherited"}:
+    if model_mode == "inherited":
+        errors.append("worker_model_policy_requires_configured:" + expected_agent)
+    elif model_mode != "configured":
         errors.append("worker_model_mode_invalid")
     bindings_path = path.parent / "role_bindings.json"
     if bindings_path.is_file():
         try:
-            if model_mode != json.loads(bindings_path.read_text()).get("worker_model_mode", "configured"):
+            bindings = json.loads(bindings_path.read_text())
+            if model_mode != bindings.get("worker_model_mode", "configured"):
                 errors.append("worker_model_mode_mismatch")
-        except (OSError, ValueError, AttributeError):
+            if "bindings" in bindings:
+                expected = bindings["bindings"].get(expected_agent, {})
+                if any(packet.get(key) != expected.get(key) for key in ("model", "effort")):
+                    errors.append("provider_binding_mismatch:" + expected_agent)
+        except (OSError, ValueError, TypeError, AttributeError):
             errors.append("role_bindings_invalid")
     contract = packet.get("worker_contract")
     if "run_id" in packet or "finalization_packet" in packet:
@@ -858,9 +865,8 @@ def main() -> int:
         if not errors:
             bundle = json.loads(args.activation_packet_bundle.read_text())
             packet = bundle["packets"][args.expected_agent]
-            result["launch_arguments"] = {"fork_turns": "none"}
-            if packet.get("worker_model_mode", "configured") == "configured":
-                result["launch_arguments"].update(model=packet["model"], reasoning_effort=packet["effort"])
+            result["launch_arguments"] = {"fork_turns": "none", "model": packet["model"],
+                                          "reasoning_effort": packet["effort"]}
             if args.assignment:
                 try:
                     assignment = json.loads(args.assignment.read_text())
