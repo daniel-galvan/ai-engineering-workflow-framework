@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import shlex
 import tempfile
 import unittest
 from pathlib import Path
@@ -84,7 +85,7 @@ class AcceptedResultRecovery(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "accepted_artifact_evidence_unverified"):
                 recovery.quarantined_accepted_artifacts(self.root)
 
-    def test_terminal_quarantine_recovery_requires_native_failure_and_closed_workers(self):
+    def test_terminal_handoff_recovery_requires_native_failure_and_closed_workers(self):
         bindings = self.read("role_bindings.json")
         bindings["worker_contracts"][self.role]["result_hash_required"] = True
         parent = self.root / "parent.jsonl"
@@ -115,13 +116,50 @@ class AcceptedResultRecovery(unittest.TestCase):
         parent.write_text("".join(json.dumps(row) + "\n" for row in rows))
         with patch("scripts.runtime_checks.result_artifact_errors", return_value=[]), \
              patch("scripts.worker_runtime_evidence._native_terminal_observations", return_value=observations):
-            result = recovery.terminal_quarantine_recovery(self.root)
+            result = recovery.terminal_handoff_recovery(self.root)
             self.assertEqual(result["terminal_at"], "2026-11-02T20:00:01Z")
             self.assertEqual(len(result["artifacts"]), 2)
             rows[-1]["payload"]["item"]["exit_code"] = 0
             parent.write_text("".join(json.dumps(row) + "\n" for row in rows))
             with self.assertRaisesRegex(ValueError, "accepted_artifact_failure_unverified"):
-                recovery.terminal_quarantine_recovery(self.root)
+                recovery.terminal_handoff_recovery(self.root)
+
+            bindings.update(playbook="feature_delivery", lifecycle="remediation", source_checkout=str(self.root))
+            self.write("role_bindings.json", bindings)
+            packet_path = self.root / "finalization_packet.json"
+            packet = self.read(packet_path.name)
+            packet["identity"].update({"Lifecycle": "remediation",
+                                      "Playbook / version": "playbooks/feature_delivery.md / 0.5.39",
+                                      "Requested profile": "standard",
+                                      "Prompt template / revision / conformance": "template / 1 / pass"})
+            packet["worker_results"] = [{"Worker": worker, "Outcome": outcome} for worker, outcome in
+                                        (("implement", "complete"), ("review", "complete"), ("validate", "blocked"))]
+            self.write(packet_path.name, packet)
+            self.write("snapshot.json", packet)
+            reason = "feature_delivery_worker_not_complete:validate; missing deployed test access"
+            digest = recovery.digest(packet_path)
+            failure.update(errors=[reason], snapshot_sha256=digest, packet_sha256=digest)
+            self.write("finalization_failure.json", failure)
+            rows[-1]["payload"]["item"].update(exit_code=2, command=["bash", "-lc", shlex.join([
+                "python3", str(package / "scripts/finalize_work_record.py"), "--packet", str(packet_path.resolve()),
+                "--workflow-failure", reason])])
+            parent.write_text("".join(json.dumps(row) + "\n" for row in rows))
+            (self.root / "validation_report.md").write_text("blocked deployed check")
+            (self.root / "code_review.md").write_text("accepted candidate")
+            from scripts.stage_documenter_packet import stage
+            with patch("scripts.merge_techops_result.merged_result_errors", return_value=[]), \
+                 patch("scripts.review_evidence.validation_report_errors", return_value=[]) as verify:
+                self.assertEqual(recovery.terminal_handoff_recovery(self.root)["artifacts"], {})
+                self.assertEqual(self.read(packet_path.name), packet)
+                verify.return_value = ["candidate changed"]
+                with self.assertRaisesRegex(ValueError, "terminal_handoff_delivery_evidence_unverified"):
+                    recovery.terminal_handoff_recovery(self.root)
+            with patch("scripts.runtime_checks.prepared_package_errors", return_value=[]), \
+                 patch("scripts.planning_contracts._feature_delivery_remediation_errors", return_value=[]):
+                result = stage(packet_path, coordinator_model_effort="test", prompt_conformance="pass",
+                               engineering_outcome="partially_solved")
+                self.assertEqual(result["state"], "blocked")
+                self.assertEqual(self.read(packet_path.name)["identity"]["Engineering outcome"], "partially_solved")
 
     def test_authorizes_only_terminal_bound_accepted_result_once(self):
         grant = self.authorize()

@@ -550,6 +550,9 @@ reads. Do not use the in-app browser, including for previews and hidden tabs. Fo
    prepared but never dispatched, this re-entry is allowed only when the collector proves the rejected trace,
    reservation, terminal handles, approved plan and unchanged reviewed checkout. The preserved candidate becomes
    unaccepted input for the new delivery workers; retain the prior failure and do not claim the rejected validation.
+   If Feature Delivery stopped at `feature_delivery_worker_not_complete:validate` after accepting a blocked Tester
+   result, use ordinary `--continuation` to recover the handoff once preparation proves the terminal receipt and
+   unchanged review and validation evidence. Preserve completed work and stage the blocked handoff from those results.
    Preparation does not grant approval or replace the Delivery Activation Barrier.
    An ordinary continuation cannot reopen a completed Feature Delivery planning execution or bypass exhausted
    finalization attempts. A staged packet's completed Workflow outcome is not terminal execution while its matching

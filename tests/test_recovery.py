@@ -91,8 +91,9 @@ class V6Recovery(unittest.TestCase):
         continued = self.prepare(continuation=True)
         messages = json.loads(Path(continued["activation_packet_bundle"]["path"]).read_text())["packets"]
         self.assertTrue(all(row["run_id"] == envelope["run_id"] for row in messages.values()))
-        self.assertTrue(all("Do not run a full test suite unless the user specifically requested it"
-                            in row["repository_instructions"] for row in messages.values()))
+        for row in messages.values():
+            self.assertIn("Apply Test Scope from the shared instructions", row["repository_instructions"])
+            self.assertIn("unless the user specifically requested that full suite", row["developer_instructions"])
 
     def test_accepted_result_can_be_recovered_and_merged_after_quarantine(self):
         from scripts.accepted_result_recovery import quarantined_accepted_artifacts
@@ -133,7 +134,7 @@ class V6Recovery(unittest.TestCase):
         expected = {root / "output.md": b"accepted output", root / "result.json": b"accepted result"}
         verified = {"artifacts": expected, "terminal_at": START,
                     "failure_bytes": failure, "closure_bytes": closure}
-        with patch("scripts.accepted_result_recovery.terminal_quarantine_recovery", return_value=verified), \
+        with patch("scripts.accepted_result_recovery.terminal_handoff_recovery", return_value=verified), \
              patch("scripts.provider_runtime.parent_context_audit", return_value={**parent, "status": "passed", "errors": []}) as audit:
             continued = self.prepare(continuation=True)
         self.assertEqual(continued["run_id"], run["run_id"])

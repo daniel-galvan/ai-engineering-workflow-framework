@@ -42,7 +42,10 @@ def stage(packet_path: Path, *, coordinator_model_effort: str, prompt_conformanc
             raise ValueError("remediation_state_is_derived")
         if engineering_outcome not in {"solved", "partially_solved", "blocked"}:
             raise ValueError("remediation_engineering_outcome_required")
-        state = "blocked" if engineering_outcome == "blocked" else "handoff"
+        blocked_validation = engineering_outcome == "partially_solved" and any(
+            row.get("Worker") == "validate" and row.get("Outcome") == "blocked"
+            for row in packet.get("worker_results", []))
+        state = "blocked" if engineering_outcome == "blocked" or blocked_validation else "handoff"
         engineering_state = "blocked" if state == "blocked" else "implemented"
         workflow_outcome = "blocked" if state == "blocked" else "in_progress"
     elif playbook == "techops_issue_remediation":

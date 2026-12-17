@@ -3486,13 +3486,12 @@ def prepare_run(
     failure_path = artifact_root / "finalization_failure.json"
     if continuation and previous_run_bindings and failure_path.is_file():
         failure = json.loads(failure_path.read_text())
-        if (isinstance(failure, dict) and len(failure.get("errors", [])) == 1
-                and str(failure["errors"][0]).startswith("worker_result_source_missing:")):
-            try:
-                from accepted_result_recovery import terminal_quarantine_recovery
-            except ModuleNotFoundError:
-                from scripts.accepted_result_recovery import terminal_quarantine_recovery
-            terminal_recovery = terminal_quarantine_recovery(artifact_root)
+        try:
+            from accepted_result_recovery import terminal_handoff_recovery, terminal_handoff_recovery_reason
+        except ModuleNotFoundError:
+            from scripts.accepted_result_recovery import terminal_handoff_recovery, terminal_handoff_recovery_reason
+        if isinstance(failure, dict) and terminal_handoff_recovery_reason(failure.get("errors", [])):
+            terminal_recovery = terminal_handoff_recovery(artifact_root)
     parent_context = None
     if provider_session:
         try:

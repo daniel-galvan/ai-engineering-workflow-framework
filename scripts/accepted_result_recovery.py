@@ -100,8 +100,17 @@ def quarantined_accepted_artifacts(root: Path) -> dict[Path, bytes]:
         raise ValueError("accepted_artifact_evidence_unverified") from error
 
 
-def terminal_quarantine_recovery(root: Path) -> dict:
-    """Verify a terminal failure and its native finalizer before permitting same-run repair."""
+def terminal_handoff_recovery_reason(errors: list) -> str:
+    if not isinstance(errors, list) or len(errors) != 1 or not isinstance(errors[0], str):
+        return ""
+    reason = errors[0].split(";", 1)[0]
+    if reason.startswith("worker_result_source_missing:") or reason == "feature_delivery_worker_not_complete:validate":
+        return reason
+    return ""
+
+
+def terminal_handoff_recovery(root: Path) -> dict:
+    """Verify a terminal handoff failure before resuming with accepted worker results."""
     try:
         from planning_contracts import terminal_closure_dispatch_errors
         from provider_runtime import timestamp
@@ -124,10 +133,11 @@ def terminal_quarantine_recovery(root: Path) -> dict:
         handles = sorted(ledger["thread_mappings"])
         observations = closure["terminal_observations"]
         errors = failure.get("errors", [])
+        reason = terminal_handoff_recovery_reason(errors)
         if not (failure.get("status") == "failed" and failure.get("stage") == "workflow"
                 and failure.get("reported_by") == "Coordinator" and failure.get("runtime_closure") == "terminal"
                 and failure.get("run_id") == bindings.get("run_id") == packet["identity"]["Run ID"]
-                and len(errors) == 1 and str(errors[0]).startswith("worker_result_source_missing:")
+                and reason
                 and not snapshot.is_symlink() and snapshot.resolve().parent == root
                 and snapshot.read_bytes() == packet_bytes
                 and digest(snapshot) == failure.get("snapshot_sha256") == failure.get("packet_sha256")
@@ -169,12 +179,30 @@ def terminal_quarantine_recovery(root: Path) -> dict:
                     continue
         if len(events) != 1:
             raise ValueError("accepted_artifact_failure_unverified")
-        artifacts = quarantined_accepted_artifacts(root)
-        failed_worker = errors[0].split(":", 1)[1].split(";", 1)[0].strip()
-        if not any((contract.get("worker") or contract.get("worker_id")) == failed_worker
-                   and Path(contract.get("result", "")) in artifacts
-                   for contract in bindings.get("worker_contracts", {}).values()):
-            raise ValueError("accepted_artifact_failure_unverified")
+        if reason == "feature_delivery_worker_not_complete:validate":
+            try:
+                from merge_techops_result import merged_result_errors
+                from review_evidence import validation_report_errors
+            except ModuleNotFoundError:
+                from scripts.merge_techops_result import merged_result_errors
+                from scripts.review_evidence import validation_report_errors
+            expected = {"implement": "complete", "review": "complete", "validate": "blocked"}
+            observed = packet.get("worker_results", [])
+            if (bindings.get("playbook") != "feature_delivery" or bindings.get("lifecycle") != "remediation"
+                    or len(observed) != len(expected) or {row["Worker"]: row["Outcome"] for row in observed} != expected
+                    or merged_result_errors(packet, bindings, root)
+                    or validation_report_errors((root / "validation_report.md").read_text(),
+                                                (root / "code_review.md").read_text(),
+                                                expected_repository=Path(bindings["source_checkout"]))):
+                raise ValueError("terminal_handoff_delivery_evidence_unverified")
+            artifacts = {}
+        else:
+            artifacts = quarantined_accepted_artifacts(root)
+            failed_worker = reason.split(":", 1)[1].strip()
+            if not any((contract.get("worker") or contract.get("worker_id")) == failed_worker
+                       and Path(contract.get("result", "")) in artifacts
+                       for contract in bindings.get("worker_contracts", {}).values()):
+                raise ValueError("accepted_artifact_failure_unverified")
         return {"artifacts": artifacts, "terminal_at": events[0],
                 "failure_bytes": failure_bytes, "closure_bytes": closure_bytes}
     except (OSError, KeyError, TypeError, AttributeError, StopIteration, json.JSONDecodeError) as error:
