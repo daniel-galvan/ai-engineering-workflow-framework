@@ -77,8 +77,7 @@ start CI that would run a full suite without the user's specific request; observ
 
 The Coordinator alone performs execution preflight and run preparation. It MUST activate delegated workers with fresh
 provider context, and every activation packet MUST begin with `Coordinator initialization: complete`.
-Delegated workers MUST NOT invoke the launcher, execution preflight, or run
-preparation.
+Delegated workers MUST NOT invoke the launcher, execution preflight, or run preparation.
 
 Delegated workers MUST run inside the current user task through the selected adapter's worker primitive.
 Operations that create, fork, or control separate user-owned tasks MUST NOT be used as worker activation or
@@ -120,10 +119,8 @@ clarification briefs, specification assessments, and completed Spike reports. Ex
 to use a run-specific filename. The publisher lists the actual item-root paths before the verified handoff in its final
 response. Published copies retain links to supporting files captured in `archive/`. Working
 copies, draft plans, and receipts live in `run/`. Use the work record in `run/` for validation, continuation, and
-recovery. Archived directories
-(`runs/` in the flat layout) are retention only and MUST NOT be searched or
-used as current-run inputs unless the user explicitly requests continuation
-or recovery.
+recovery. Archived directories (`runs/` in the flat layout) are retention only and MUST NOT be searched or
+used as current-run inputs unless the user explicitly requests continuation or recovery.
 
 ---
 
@@ -230,8 +227,7 @@ An explicit current-run skill or plugin enable/disable directive is also an
 authoritative run constraint. The Coordinator MUST record it and include it in
 every delegated worker packet, including fresh-context activations and
 correction turns. A worker MUST NOT load, invoke, or reactivate a disabled skill
-or plugin. When no explicit directive exists, normal provider and skill trigger
-rules apply.
+or plugin. When no explicit directive exists, normal provider and skill trigger rules apply.
 
 ## Context Preservation and Classification
 
@@ -461,8 +457,7 @@ A diagnosis or fix-design worker MUST pass this gate before returning
    `checks_performed`. A proposed check is not a performed check. If any safe
    authorized local or repository check is available, run it before requesting external
    evidence. Continue with a specific, feasible check that could materially
-   change the conclusion when it fits the current scope; record why a material
-   check cannot be performed.
+   change the conclusion when it fits the current scope; record why a material check cannot be performed.
 6. Record feasible options and a recommendation when a technical or design
    choice remains. Ask for a business, scope, ownership, or
    incompatible-alternatives decision only when bounded discovery cannot resolve it.
@@ -1168,8 +1163,7 @@ method. The resolved executable path and version become typed inputs inherited b
 The remediation run remains `in_progress` until the Implementer returns a terminal result. It cannot enter `handoff` or
 `completed` until the Reviewer returns `accepted`, the Tester returns terminal
 validation results, the Documenter records the final handoff, required fan-in
-passes, and runtime closure is recorded. A partial implementation is not
-completion.
+passes, and runtime closure is recorded. A partial implementation is not completion.
 
 ## Implementation Plan Conformance Check
 
@@ -1211,8 +1205,7 @@ intermediate status, not a handoff and not a request for user action. The Coordi
 workers. After an Implementer result passes the runtime guard and is merged, the Coordinator MUST advance the same run
 to Reviewer; after the Reviewer result passes the runtime guard and is merged with an accepted review, it MUST advance
 to Tester; after Tester validation, it MUST advance to Documenter, fan-in, and runtime closure. It MUST NOT end the run
-with a final-looking status that requires the user to
-say “continue” or “what next?” for an ordinary worker transition.
+with a final-looking status that requires the user to say “continue” or “what next?” for an ordinary worker transition.
 
 If the provider yields control while a worker remains active, record `in_progress`, identify the active worker and the
 next automatic transition in plain language, and state `No action is required from the user.` Resume polling or
@@ -1628,8 +1621,7 @@ or restore the linked snapshot together with its terminal artifact set. Keep eva
 evaluation addendum; normal runs do not acquire new telemetry requirements.
 
 On either deterministic Standard planning path, a nonzero result is
-`finalization_contract_failure`; do not add a Documenter fallback or patch
-generated artifacts.
+`finalization_contract_failure`; do not add a Documenter fallback or patch generated artifacts.
 
 On Documenter-owned paths, keep the final Documenter handle live until artifact content, plan action, outcomes, and
 required artifact disposition pass the packaged finalizer in `--pre-release` mode. Before release, provide a pending
@@ -1712,8 +1704,7 @@ correction rounds. If the check still fails, stop with the exact errors; do not 
 known-invalid packet.
 The prepared packet skeleton is the Documenter's pre-release source snapshot; `runtime_closure.json` is the provider
 receipt. A prepared Standard Sentry work-record skeleton is not progressively populated during analysis. The rendered
-and released `work_record.md` is the authoritative terminal state. A nonzero result is a handoff conformance
-failure.
+and released `work_record.md` is the authoritative terminal state. A nonzero result is a handoff conformance failure.
 The first failure writes `finalization_failure.json`, permits one correction, and returns the aggregated errors to the
 same Documenter. If the corrected packet fails, the second receipt sets `correction_allowed` to false, records a
 shutdown deadline, and returns `finalization_contract_failure`. Never invoke a third pre-release attempt; the finalizer
@@ -1756,8 +1747,7 @@ result, and their `Outcome` values MUST agree. A mismatch is returned to the sam
 When the workflow stops for clarification or a blocker, the next action must
 name the specific decision, artifact, file, command, or owner involved. It
 must explain why that action is needed and what completion looks like. “Provide
-more information,” “investigate further,” and similar generic instructions are
-not sufficient.
+more information,” “investigate further,” and similar generic instructions are not sufficient.
 
 The internal owner and the user action are different fields. A blocked run may have an internal owner while requiring no
 technical user action beyond asking the workflow to retry. The handoff must not end with only an internal owner or an
@@ -1805,8 +1795,7 @@ result separate. Report the unavailable capability and adapter owner rather than
 
 Before starting another lifecycle or remediation run, apply the [Concurrent Run Isolation](#concurrent-run-isolation)
 gate. A clean read-only planning run may remain concurrent; any run with a writer
-or shared artifact writer must wait for release or use an isolated worktree and
-artifact root.
+or shared artifact writer must wait for release or use an isolated worktree and artifact root.
 
 Never close a worker before collecting its terminal result envelope unless the provider has explicitly confirmed a
 terminal failure or that the worker is no longer running. A later run reuses durable artifacts, not live worker handles

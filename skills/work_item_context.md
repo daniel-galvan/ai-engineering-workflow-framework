@@ -41,8 +41,7 @@ Apply the configured integration when source-specific retrieval is needed. For
 Jira-sourced work items, use the [Jira Integration](../integrations/jira.md).
 This skill owns normalized context outputs and context sufficiency; the
 integration owns source-specific retrieval, freshness, evidence states, and
-write rules. Preserve the normalized request/result pair in the context artifact
-before downstream workers consume it.
+write rules. Preserve the normalized request/result pair in the context artifact before downstream workers consume it.
 Read the parent when identified and accessible, and check related-work references for overlap or dependencies before
 assigning scope. Search and read
 plausible matches when the answer could change; record the search scope and limitations. Follow the shared contract for

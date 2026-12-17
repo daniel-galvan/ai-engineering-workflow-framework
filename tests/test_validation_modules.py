@@ -14,7 +14,7 @@ from unittest.mock import patch
 from scripts.validation import common
 from scripts.validation.contracts import jira_adapter_contract_errors, work_item_read_contract_errors
 from scripts.validation.frontmatter import SEMVER, frontmatter, frontmatter_value
-from scripts.validation.markdown import fenced_section, markdown_errors, markdown_table, table_cells
+from scripts.validation.markdown import compact_prose_lines, fenced_section, markdown_errors, markdown_table, table_cells
 from scripts.validation.work_records import input_provenance_errors, validate_work_record
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -99,6 +99,29 @@ class ValidationModules(unittest.TestCase):
         self.assertEqual(markdown_table(table, "# Rows"), [{"ID": "E-001", "Value": "observed"}])
         self.assertEqual(markdown_table(table.replace("| E-001 | observed |", "| E-001 |"), "# Rows"), [])
         self.assertEqual(fenced_section("# Receipt\n\n```text\npassed\n```\n", "# Receipt"), "passed")
+
+    def test_prose_compaction_preserves_markdown_boundaries(self):
+        text = ("---\nname: example\n---\n\n# Heading\n\n"
+                "This is a sentence that\ncontinues on the next line.\n\n"
+                "- First item\n- Second item\n\n"
+                "```text\nkeep these\ntwo lines\n```\n\n"
+                "A sentence.\nAnother sentence.\n")
+        expected = text.replace("that\ncontinues", "that continues")
+        self.assertEqual(compact_prose_lines(text), expected)
+        self.assertEqual(compact_prose_lines(expected), expected)
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            path = root / "document.md"
+            path.write_text(text)
+            self.assertTrue(any("unnecessarily split" in error for error in markdown_errors(root)))
+            path.write_text(expected)
+            self.assertEqual(markdown_errors(root), [])
+            path.write_text("An introduction:\n```text\nexample\n```\n")
+            self.assertTrue(any("missing blank line" in error for error in markdown_errors(root)))
+        self.assertEqual(compact_prose_lines("Use `setting` to\ncontinue safely.\n"),
+                         "Use `setting` to continue safely.\n")
+        self.assertEqual(compact_prose_lines("Use `a long\ncode span` here.\n"),
+                         "Use `a long\ncode span` here.\n")
 
     def test_markdown_errors_retain_links_dependencies_width_and_version_checks(self):
         with tempfile.TemporaryDirectory() as directory:

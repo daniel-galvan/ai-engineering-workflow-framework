@@ -267,8 +267,7 @@ A generic request for more information is not a complete role result.
 During planning, convert implementation, dependency, test, environment, operations,
 and validation work into ordered plan steps when a feasible sequence exists.
 Do not treat a worker-created seam or adapter as a user requirement or approval
-gate. Preserve each material recommendation's authority and claim/decision
-references in the plan.
+gate. Preserve each material recommendation's authority and claim/decision references in the plan.
 
 For a specification assessment, judge readiness separately from whether future work can be ordered. Keep the result at
 `awaiting_input` when an unknown can change scope, ownership, architecture, security or privacy controls, acceptance

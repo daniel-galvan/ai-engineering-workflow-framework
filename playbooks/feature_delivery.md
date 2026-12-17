@@ -264,8 +264,7 @@ not inventory implementation seams again after the two analysts have answered th
 populate the packet once after review and launch Documenter promptly. Use the shared `--check-packet` and
 `--pre-release` sequence with the same Documenter handle; do not repeat unchanged validation. If provider release is
 unavailable, use the blocked-runtime snapshot path immediately. Terminal worker results and
-`validate_worker_runtime.py --transition close`
-are not release.
+`validate_worker_runtime.py --transition close` are not release.
 The same blocked-runtime snapshot path applies to an implementation plan whose pre-release check passed but whose
 provider release cannot be verified. It preserves the plan and records a blocked workflow, not completed delivery.
 
@@ -314,8 +313,7 @@ non-goals. Do not create an implementation plan during initialization.
 
 Apply the configured work-item integration and map the smallest relevant
 current-state surface. For Jira, follow the Jira Integration's bounded
-retrieval and evidence rules. Record each source as verified, inferred,
-contradicted, or unknown.
+retrieval and evidence rules. Record each source as verified, inferred, contradicted, or unknown.
 
 If context is `clarification_required`, produce a focused clarification packet: what is missing, why it prevents
 implementation readiness, the evidence already recovered, and the smallest question for the owner. Before the packet is

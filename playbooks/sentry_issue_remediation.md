@@ -363,8 +363,7 @@ inconclusive; no worker may silently replace a failed or unavailable step with a
 Fix Design controls plan creation through its result envelope. When
 `plan_readiness: awaiting_input`, it MUST set `implementation_plan_action: omit`;
 Fix Design records a structured Clarification Brief and the packaged finalizer MUST NOT create a conditional plan.
-Only `plan_readiness: ready_for_implementation` with action `create`
-permits the plan artifact.
+Only `plan_readiness: ready_for_implementation` with action `create` permits the plan artifact.
 
 For Standard planning, evidence owns event details, Fix Design owns hypotheses and the proposed boundary, the work
 record owns decisions and execution state, and the plan owns only the selected change, gates, and validation. Reference
@@ -409,8 +408,7 @@ For Standard planning, initialization writes only a minimal work-record skeleton
 required reasoning tables once and validate the blocked record once; do not progressively repair the artifact. After a
 successful activation, the Coordinator keeps intermediate worker state in runtime and passes it to the deterministic
 Standard finalizer or, for Deep/remediation, the final Documenter. It does not progressively rewrite the record between
-analytical workers. Evaluation timing remains limited to an explicitly declared evaluation or benchmark
-run.
+analytical workers. Evaluation timing remains limited to an explicitly declared evaluation or benchmark run.
 
 After preflight, run packaged `scripts/prepare_run.py` once with the execution repository, work item and playbook name.
 It resolves worker settings; its `role_bindings.json` output is the worker spawn source of truth. A
@@ -619,8 +617,7 @@ the smallest local or repository check it actually executed; the result in
 `checks_performed`; remaining unavailable checks in `checks_remaining`; and a
 plain-language next action. Missing production payloads, release mapping, or
 older events are uncertainties unless they are indispensable to a safe
-decision. Do not ask for production evidence before running an available authorized local
-replay or source-level check.
+decision. Do not ask for production evidence before running an available authorized local replay or source-level check.
 
 When Contract Delta shows field-keyed baseline content reduced to scalar or message-only destination input, the result
 must include the upstream producer/request boundary, an affirmative field-preservation change, and explicit
@@ -653,16 +650,14 @@ correction, regression-test strategy, compatibility impact, rollout, rollback, m
 completion criteria. For Standard ready planning, return that content as the structured `plan` field and let the
 packaged finalizer persist `implementation_plan.md`; for Standard `awaiting_input`, return the structured
 `clarification_brief` for the same finalizer. Deep/remediation Documenter-owned paths retain their handoff behavior. Do
-not implement until the workflow reaches
-`ready_for_implementation` and approval is recorded.
+not implement until the workflow reaches `ready_for_implementation` and approval is recorded.
 
 Fix Design returns a complete structured result with `worker_id`, `worker_handle`, `outcome`, `plan_readiness`,
 `implementation_plan_action`, `inputs_consumed`, `context_conformance`, `configuration_conformance`,
 `checks_performed`, `checks_remaining`, `supported_remediation_boundary`, `supported_intended_change`,
 `interface_change`, `interface_contract`, `blocking_unknowns`, canonical `confidence` with `level`, `basis`, and
 `limits`, complete structured `plan` content when ready, and complete structured `clarification_brief` content when
-awaiting input. For an
-API, event, payload, schema, or other
+awaiting input. For an API, event, payload, schema, or other
 interface change, the contract identifies the exact surface and semantic request/response behavior, absence semantics,
 compatibility precedence, and rollout. Proposed wire names may remain explicitly proposed when those semantics and the
 remediation boundary are selected; record exact-name confirmation as an implementation-plan check. Fix Design persists
@@ -679,8 +674,7 @@ prepared `fix_design_result_contract.json` and assigned output path. Before vali
 runs packaged `normalize_fix_design_result.py --artifact-root <artifact-root>`.
 This explicit producer-format repair may only convert equivalent representations
 to canonical field types and does not consume the analytical correction
-allowance; it never changes readiness, outcomes, evidence, the selected
-boundary, or the intended change.
+allowance; it never changes readiness, outcomes, evidence, the selected boundary, or the intended change.
 
 If the evidence supports more than one credible fix, record the alternatives, tradeoffs, validation impact, and a
 recommendation in the implementation plan when a safe recommendation is possible. Do not ask the user to resolve a
@@ -702,8 +696,7 @@ that could materially change the conclusion remains unperformed, or if it only
 requests production data or repeats an unresolved question without reporting the
 consumed evidence, strongest hypothesis, `checks_performed`, and concrete next action. Record
 unavailable checks in `checks_remaining`. The Coordinator must return that
-result for continuation when the worker runtime supports it, or preserve the
-incomplete status and limitation.
+result for continuation when the worker runtime supports it, or preserve the incomplete status and limitation.
 
 The remediation boundary is the explicit set of source files, symbols, configuration, dependencies, tests, and
 operational surfaces that the proposed change may touch. The Solution Architect selects it from current evidence; the

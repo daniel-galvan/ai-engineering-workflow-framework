@@ -204,8 +204,7 @@ collection while waiting. Record unavailable checks and their reasons in
 When supplied production input reproduces the symptom in the reachable current
 code path, treat it as the actionable diagnosis for the code being fixed. Do
 not make deployed-revision mapping the next user action or a planning blocker;
-record it as rollout verification unless it changes the target code, scope, or
-safety decision.
+record it as rollout verification unless it changes the target code, scope, or safety decision.
 
 When report behavior or success copy differs from the current checkout, the Failure Path worker performs the focused
 history reconciliation in `failure_diagnosis`. Compare prior fixes with the current acceptance criteria; a prior fix

@@ -212,8 +212,7 @@ comparison.
 The report must begin its explanation with a `Plain-Language Summary`. Use as many short sentences as needed to explain
 what was checked, what the evidence means, what remains unknown, and what should happen next. Define technical terms on
 first use and explain why exact IDs, revisions, commands, or paths matter. Keep detailed technical evidence in the
-tables
-and sections that follow; do not make the reader decode jargon to understand the decision.
+tables and sections that follow; do not make the reader decode jargon to understand the decision.
 Keep workflow labels such as `Workflow result` in `Disposition`, not in the summary. Give every direct source one
 Evidence ID; when repository evidence and an external report support the same point, record them separately and connect
 them through the claim or finding.

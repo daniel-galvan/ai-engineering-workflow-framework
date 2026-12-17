@@ -27,8 +27,7 @@ investigation from chat history.
 
 Uncompleted dependency adaptation, environment setup, test work, operational
 configuration, rollout, and rollback work belongs in this plan when a feasible
-sequence exists. Those items are not planning blockers merely because they
-remain to be executed.
+sequence exists. Those items are not planning blockers merely because they remain to be executed.
 
 The plan does not authorize implementation. A remediation run must create the
 Delivery Activation Barrier, activate the delegated Implementer, and register

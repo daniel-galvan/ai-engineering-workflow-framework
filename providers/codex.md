@@ -224,8 +224,7 @@ blocks result export and successful finalization; a previous successful dispatch
 Failure closure still records current provider-observed inactivity after the attempted dispatch.
 Missing inventory entries, historical completion events and worker self-attestation alone do not establish
 terminal status.
-If
-no supported targeted read can verify a worker, retain the blocked receipt.
+If no supported targeted read can verify a worker, retain the blocked receipt.
 
 Add `terminal_observations` to `runtime_closure.json`: one row per exact spawn identifier with `Provider handle`,
 `Provider status`, `Last dispatch at`, `Observed at`, and `Status source` (`list_agents`, `read_thread`, or

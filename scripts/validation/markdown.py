@@ -78,6 +78,39 @@ def _fence_state(line: str, fence: str | None) -> tuple[str | None, bool]:
     return fence, bool(marker)
 
 
+def compact_prose_lines(text: str) -> str:
+    """Join plainly continuous prose when both lines fit, preserving Markdown blocks."""
+    def plain(value: str) -> bool:
+        return bool(value.strip()) and not re.match(
+            r"^\s*(?:#{1,6}\s|[-+*>|]\s?|\d+[a-z]?[.)]\s|`{3,}|~{3,}|<)", value
+        )
+
+    lines = text.splitlines()
+    result: list[str] = []
+    fence = None
+    frontmatter_open = bool(lines and lines[0] == "---")
+    for index, line in enumerate(lines):
+        if frontmatter_open:
+            result.append(line)
+            if index and line == "---":
+                frontmatter_open = False
+            continue
+        previous_fence = fence
+        fence, marker = _fence_state(line, fence)
+        previous = result[-1] if result else ""
+        if (not marker and not fence and not previous_fence and plain(line) and plain(previous)
+                and len(line) - len(line.lstrip()) == len(previous) - len(previous.lstrip())
+                and not previous.endswith((" ", "\\", ".", "!", "?", ":", ";", ","))
+                and not line.endswith((" ", "\\"))
+                and previous.count("`") % 2 == 0 and line.count("`") % 2 == 0
+                and not any(char in previous + line for char in "[]<>|*")
+                and len(previous) + 1 + len(line.strip()) <= MAX_MARKDOWN_PROSE_WIDTH):
+            result[-1] = previous + " " + line.strip()
+        else:
+            result.append(line)
+    return "\n".join(result) + ("\n" if text.endswith("\n") else "")
+
+
 def markdown_errors(root: Path) -> list[str]:
     errors: list[str] = []
     for path in root.rglob("*.md"):
@@ -121,6 +154,8 @@ def markdown_errors(root: Path) -> list[str]:
         if ".thoughts" in path.relative_to(root).parts:
             continue
         text = path.read_text()
+        if compact_prose_lines(text) != text:
+            errors.append(f"{path.relative_to(root)} has unnecessarily split prose lines")
         dependency_list = False
         for line in frontmatter(text):
             if line == "depends_on:":
@@ -135,8 +170,12 @@ def markdown_errors(root: Path) -> list[str]:
                 dependency_list = False
 
         fence = None
-        for line_number, line in enumerate(text.splitlines(), start=1):
+        lines = text.splitlines()
+        for line_number, line in enumerate(lines, start=1):
+            previous_fence = fence
             fence, marker = _fence_state(line, fence)
+            if marker and previous_fence is None and line_number > 1 and lines[line_number - 2].strip():
+                errors.append(f"{path.relative_to(root)}:{line_number} missing blank line before fenced block")
             if marker or fence:
                 continue
             for target in re.findall(r"(?<!!)\[[^]]+\]\(([^)]+)\)", line):

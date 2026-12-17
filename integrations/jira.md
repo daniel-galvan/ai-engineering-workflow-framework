@@ -15,8 +15,7 @@ it is not proof of current repository or runtime behavior.
 
 This document is the normative home for Jira-specific retrieval, evidence,
 freshness, privacy, and write rules. Skills, roles, and playbooks consume the
-normalized result and own workflow behavior; they must not restate Jira
-retrieval policy.
+normalized result and own workflow behavior; they must not restate Jira retrieval policy.
 
 ## Source boundary
 
@@ -27,11 +26,9 @@ retrieval policy.
 - Do not infer a project, issue type, field, component, label, transition, or
   repository from a key or from a similarly named issue.
 - If the issue identity or project scope is ambiguous, record the ambiguity and
-  continue only with bounded discovery that can resolve it. Do not broaden the
-  search silently.
+  continue only with bounded discovery that can resolve it. Do not broaden the search silently.
 - Jira observations may be incomplete, stale, permission-limited, or changed
-  during a run. Preserve those states instead of presenting them as complete
-  context.
+  during a run. Preserve those states instead of presenting them as complete context.
 
 ## Transient Read Recovery
 
@@ -167,8 +164,7 @@ optional scope does not block a bounded conclusion. Prior issues remain context,
 
 The Jira adapter conforms to the shared
 [Work-Item Read Contract](../contracts/workflow_execution.md#work-item-read-contract).
-It maps Jira-specific reads to the shared scopes without exposing Jira API
-shapes or provider-specific operation names:
+It maps Jira-specific reads to the shared scopes without exposing Jira API shapes or provider-specific operation names:
 
 | Shared scope | Jira-specific read |
 | --- | --- |
@@ -229,8 +225,7 @@ When the issue is thin or incomplete, recover context in this order:
 
 Parent, ancestor, and sibling material is context, not automatically inherited
 requirements. Explicit requirements on the issue remain authoritative for that
-issue. Preserve conflicts and resolve them through current evidence or an
-explicit user decision.
+issue. Preserve conflicts and resolve them through current evidence or an explicit user decision.
 
 ## Evidence normalization
 
@@ -273,22 +268,18 @@ effect must remain visible in the work record.
   Jira write. A prior issue read or cached field map is not sufficient by itself.
 - Treat cached data as a timestamped supporting observation, never as freshly
   verified data. Refresh when the issue identity, scope, relevant field, or
-  writable metadata is unknown, changed, contradictory, or outside the configured
-  safety window.
+  writable metadata is unknown, changed, contradictory, or outside the configured safety window.
 - Reconcile Jira identifiers, status, severity, component, repository, revision,
-  and timestamps with repository, runtime, scanner, or Sentry evidence when the
-  conclusion depends on them.
+  and timestamps with repository, runtime, scanner, or Sentry evidence when the conclusion depends on them.
 
 ## Write boundary
 
 - Planning is read-only: do not create, edit, transition, assign, comment on, or
   otherwise mutate Jira state.
 - A Jira draft or write must be represented as an approved framework action with
-  an explicit scope and applicable gate. This integration does not grant write
-  authority.
+  an explicit scope and applicable gate. This integration does not grant write authority.
 - Before creating or editing an issue, verify the exact project, issue type,
-  writable fields, allowed values, component or ownership mapping, and transition
-  against live Jira metadata.
+  writable fields, allowed values, component or ownership mapping, and transition against live Jira metadata.
 - Present the final proposed payload before a write unless the user supplied and
   confirmed the complete payload. Record omitted or unresolved fields explicitly.
 - A repository change, Sentry resolution, scanner result, or deployment does not
@@ -298,8 +289,7 @@ effect must remain visible in the work record.
 ## Privacy and sharing
 
 - Redact credentials, tokens, secrets, personal data, customer payloads, and
-  unrelated issue content before copying Jira evidence into artifacts, chat,
-  tickets, or documents.
+  unrelated issue content before copying Jira evidence into artifacts, chat, tickets, or documents.
 - Preserve the source reference and enough field path or shape to make the
   observation reviewable without copying unnecessary sensitive content.
 - Record when an attachment, comment, or field was unavailable or redacted;

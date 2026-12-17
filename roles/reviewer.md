@@ -228,8 +228,7 @@ unexecuted review cannot be recorded as accepted delivery review.
 
 Before reviewing behavior, compare the diff with the approved plan and the
 Implementer's plan-conformance manifest. Reject unmapped files, new tables,
-models, fixtures, runtime abstractions, or dependencies that are not explicitly
-mapped to the approved plan.
+models, fixtures, runtime abstractions, or dependencies that are not explicitly mapped to the approved plan.
 
 Apply the [Evidence-Driven Code Review Contract](../contracts/code_review.md) and use
 [`code_review.md`](../templates/code_review.md). Conformance does not establish correctness. Challenge applicability
@@ -245,8 +244,7 @@ location alone is insufficient. Defer only execution to Tester, never test-scope
 For planning review, challenge proposed seams against authoritative outcomes and
 evidence. Keep feasible implementation, dependency, test, environment, and
 operational work in the plan or risk record. Do not promote a worker hypothesis
-into a required approval or reject plan readiness merely because that work
-remains.
+into a required approval or reject plan readiness merely because that work remains.
 
 For a specification assessment, do not promote `awaiting_input` to ready merely because the missing work can be listed
 in a plan. Require `awaiting_input` when an unresolved fact or decision can materially change scope, ownership,

@@ -30,8 +30,7 @@ The active run skill and shared contract own preflight, source-access gates, inp
 artifact placement, validation, and handoff. Do not copy framework commands, worker lists, internal paths, or evaluation
 metadata into an ordinary run prompt. Use compact stage-specific instructions from the active run skill and prepared
 contracts; do not bulk-load framework reference documents at startup.
-`MEMORY.md` may be read as background guidance only. Current user instructions and
-current-run evidence take precedence.
+`MEMORY.md` may be read as background guidance only. Current user instructions and current-run evidence take precedence.
 Memory alone MUST NOT establish a task finding or justify an implementation decision. Verify task-specific memory claims
 against currently authorized sources. References in memory do not authorize opening previous chats, sessions, or runs.
 Use only this chat and current-run artifacts, and verified worker chats created by this run. Do not include or rely on

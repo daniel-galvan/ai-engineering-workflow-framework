@@ -81,6 +81,7 @@ Run-input rules:
   and `inputs` rows with `Input ID`, `Input or artifact`, `Source or path`, `Authority`, `Classification`,
   `Expected use`, and `Status`; add one row for every material current-run input.
   The minimum shape is:
+
   ```json
   {"schema_version":1,"status":"explicit","precedence_rule":"<canonical precedence rule>","inputs":[
     {"Input ID":"IN-001","Input or artifact":"<short value>","Source or path":"<source or absolute path>",
@@ -109,8 +110,7 @@ If the session runs in a managed worktree, use that worktree for source operatio
 - Preserve all supplied context. Current explicit user decisions and constraints are authoritative and must not be
   reopened or overridden by historical conclusions.
 - Honor the requested profile and lifecycle, or use the defaults above. Planning is read-only. Remediation requires
-  explicit approval and
-  a passed Delivery Activation Barrier before edits.
+  explicit approval and a passed Delivery Activation Barrier before edits.
 - The Coordinator must activate the required workers without substituting for them and report actual worker outcomes,
   fan-in, and runtime closure. Never claim successful execution when the required graph is incomplete.
 - Verify the framework revision and clean status before loading instructions. Stop with `framework_revision_mismatch`
@@ -155,8 +155,7 @@ If the session runs in a managed worktree, use that worktree for source operatio
   If required access later fails, stop analysis and downstream activation and close active workers.
   Request the latest event first (`limit: 1` when supported). For Standard, allow one Sentry tool-discovery call.
   Allow at most three Sentry data queries, 30 seconds per query, and 90 seconds total. Never enumerate projects or fan
-  out across organizations and
-  datasets. When only a supplied occurrence exists, use it without broad Sentry discovery.
+  out across organizations and datasets. When only a supplied occurrence exists, use it without broad Sentry discovery.
 - Apply the [Loki preflight](../integrations/sentry.md#conditional-correlated-loki-preflight)
   before preparation when its event and service scope are already known. Pass its observation or skip reason to the
   evidence worker; do not block on optional log access.
@@ -216,8 +215,7 @@ If the session runs in a managed worktree, use that worktree for source operatio
 - Before any repository becomes evidence, record its role, branch, full revision, clean status, selected ref, release
   mapping, and evidence eligibility. Reject undeclared feature-branch behavior as baseline or production evidence.
 - Use only this chat and current-run artifacts, and verified worker chats created by this run. Do not include or rely on
-unrelated chats, sessions, or other memory files
-unless
+unrelated chats, sessions, or other memory files unless
   the current user explicitly identifies and authorizes the exact source. Keep authorized historical context distinct
   from current evidence and verify current-state claims against current evidence.
 - Before analytical fan-in, audit each exposed provider tool trace with `validate_worker_runtime.py --trace`. Reject or
@@ -314,8 +312,7 @@ Integration:
 Additional run-specific constraints or approvals:
 - For `planning`: document any needed source changes, honor user restrictions, and make no external-system changes.
 - For `remediation`: execute only the approved implementation plan after the
-  explicit approval gate and required-worker fan-in; do not update external
-  systems without separate approval.
+  explicit approval gate and required-worker fan-in; do not update external systems without separate approval.
 
 Follow the selected playbook and its required dependencies.
 

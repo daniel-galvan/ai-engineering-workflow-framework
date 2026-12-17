@@ -136,8 +136,7 @@ Propose a plan revision when new evidence invalidates the approved plan; do not 
 The Implementer must be a delegated worker in the current remediation run and
 must be recorded in the Delivery Activation Barrier. If the Coordinator or
 another unregistered worker changed source before that barrier passed, report a
-workflow violation and do not present the changes as successful playbook
-execution.
+workflow violation and do not present the changes as successful playbook execution.
 
 Before the first edit, record a plan-conformance manifest. For TechOps, write `implementation_conformance.json` in the
 active run root; link it from the final work record instead of editing the prepared work record.
@@ -145,8 +144,7 @@ For every proposed file, identify the approved plan step, existing implementatio
 or reuse target, intended change, and validation. Map every new table, model,
 fixture, runtime abstraction, or dependency to an explicit plan step. If a
 change is unmapped, contradicts an explicit boundary, or replaces the approved
-design instead of repairing the named implementation, stop before editing with
-`replanning_required`.
+design instead of repairing the named implementation, stop before editing with `replanning_required`.
 
 ---
 
