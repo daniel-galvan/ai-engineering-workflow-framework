@@ -4,7 +4,7 @@ version: 0.5.39
 status: Pilot
 provider: codex
 provider_independent_profiles: true
-baseline_id: codex-role-policy-gpt61-terra-gpt63-astra-luna-v20261216-2
+baseline_id: codex-role-policy-gpt61-terra-gpt62-sol-luna-v20261217
 owner: Engineering
 last_updated: 2026-12-14
 ---
@@ -32,10 +32,10 @@ Codex policy labels map to configuration values as follows:
 | Ultra        | `ultra` (Codex App/runtime-specific; not portable) |
 
 This baseline uses `gpt-6.1-terra` for coordination, investigation, dependency analysis, repository integration,
-implementation, and testing. It uses `gpt-6.3-astra` for design and review and `gpt-6-luna` for documentation.
-The Astra settings are a trial. Verify exact model/effort availability for each run and compare actual results.
+implementation, and testing. It uses `gpt-6.2-sol` for design and review and `gpt-6-luna` for documentation.
+Verify exact model/effort availability for each run and compare actual results.
 
-GPT-6.3 Astra supports `medium` effort in the current runtime. GPT-6.1 Terra and GPT-6 Luna support `none`.
+GPT-6.2 Sol supports `medium` effort in the current runtime. GPT-6.1 Terra and GPT-6 Luna support `none`.
 `Ultra` remains Codex App/runtime-specific and must be verified in the target runtime before use.
 
 ## Evaluation guidance
@@ -61,8 +61,8 @@ proportionate verification explicit. See the
 | Current-State Investigator | `gpt-6.1-terra` | High          | `high`     |
 | Dependency Analyst         | `gpt-6.1-terra` | High          | `high`     |
 | Repository Integrator      | `gpt-6.1-terra` | Medium        | `medium`   |
-| Solution Architect         | `gpt-6.3-astra` | Medium        | `medium`   |
-| Reviewer                   | `gpt-6.3-astra` | Medium        | `medium`   |
+| Solution Architect         | `gpt-6.2-sol`   | Medium        | `medium`   |
+| Reviewer                   | `gpt-6.2-sol`   | Medium        | `medium`   |
 | Implementer                | `gpt-6.1-terra` | High          | `high`     |
 | Tester                     | `gpt-6.1-terra` | High          | `high`     |
 | Documenter                 | `gpt-6-luna`    | High          | `high`     |

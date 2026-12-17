@@ -25,7 +25,7 @@ class WorkerModelPolicy(unittest.TestCase):
                     self.assertEqual((binding["model"], binding["effort"]),
                                      (expected["model"], expected["model_reasoning_effort"]))
                     if role in {"solution_architect", "sentry_solution_architect", "reviewer"}:
-                        self.assertEqual((binding["model"], binding["effort"]), ("gpt-6.3-astra", "medium"))
+                        self.assertEqual((binding["model"], binding["effort"]), ("gpt-6.2-sol", "medium"))
                     launch = {"fork_turns": "none", "model": binding["model"],
                               "reasoning_effort": binding["effort"]}
                     self.assertEqual(worker_launch_errors(launch, binding, "configured", role), [])

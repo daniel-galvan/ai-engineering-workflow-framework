@@ -45,12 +45,12 @@ class V7SentryAcceptance(unittest.TestCase):
         trace, ledger = self.builder.export(fixture)
         self.assertEqual(trace["audit"]["status"], "passed", trace["audit"])
         self.assertEqual(launch_binding_errors(trace, root, role, ledger), [])
-        self.assertEqual(trace["runtime_configurations"][0]["model"], "gpt-6.3-astra")
+        self.assertEqual(trace["runtime_configurations"][0]["model"], "gpt-6.2-sol")
         from scripts.finalize_sentry_planning import _binding
         baseline, actual = _binding(run, role, trace["runtime_configurations"][0])
         self.assertEqual(baseline, actual)
-        self.assertEqual(actual, "gpt-6.3-astra / medium")
-        self.assertEqual(_binding(run, role)[1], "Not exposed; configured binding gpt-6.3-astra / medium")
+        self.assertEqual(actual, "gpt-6.2-sol / medium")
+        self.assertEqual(_binding(run, role)[1], "Not exposed; configured binding gpt-6.2-sol / medium")
 
     def test_preparation_cli_rejects_inherited_mode_before_creating_artifacts(self):
         repository = self.root / "cli-repo"

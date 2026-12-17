@@ -325,8 +325,8 @@ def validate_evaluation_and_provenance() -> None:
         "Current-State Investigator | `gpt-6.1-terra` | High | `high`",
         "Dependency Analyst | `gpt-6.1-terra` | High | `high`",
         "Repository Integrator | `gpt-6.1-terra` | Medium | `medium`",
-        "Solution Architect | `gpt-6.3-astra` | Medium | `medium`",
-        "Reviewer | `gpt-6.3-astra` | Medium | `medium`",
+        "Solution Architect | `gpt-6.2-sol` | Medium | `medium`",
+        "Reviewer | `gpt-6.2-sol` | Medium | `medium`",
     ):
         if phrase not in " ".join(policy_text.split()):
             fail(f"{CODEX_POLICY.relative_to(ROOT)} is missing role baseline: {phrase}")

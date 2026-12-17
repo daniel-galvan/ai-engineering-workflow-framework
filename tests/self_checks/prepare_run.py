@@ -117,8 +117,8 @@ def self_test() -> None:
             ("sentry_current_state_investigator", "gpt-6.1-terra", "high"),
             ("sentry_dependency_analyst", "gpt-6.1-terra", "high"),
             ("sentry_repository_integrator", "gpt-6.1-terra", "medium"),
-            ("sentry_solution_architect", "gpt-6.3-astra", "medium"),
-            ("reviewer", "gpt-6.3-astra", "medium"),
+            ("sentry_solution_architect", "gpt-6.2-sol", "medium"),
+            ("reviewer", "gpt-6.2-sol", "medium"),
             ("implementer", "gpt-6.1-terra", "high"),
             ("tester", "gpt-6.1-terra", "high"),
         ):
