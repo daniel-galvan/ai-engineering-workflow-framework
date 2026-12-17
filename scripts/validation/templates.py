@@ -259,7 +259,6 @@ def validate_sentry_prompt_and_isolation() -> None:
         for phrase in (
             "Framework revision (required for evaluation runs)",
             "Framework worktree status: clean",
-            "optional execution-repository runtime view",
             "prompt_conformance",
             "Intended ref:",
             "Workflow outcome",

@@ -21,12 +21,11 @@ or infer the parent setting. Use `Not applicable` for plugin
 provenance on manual runs.
 Use each prompt or playbook document's frontmatter `version`; never substitute
 the framework commit for an independent document revision.
-Record the optional execution-repository `.codex/agents/` runtime view as its
-declared path or `Not provided`, and record the resolved provider-definition
-source/status from `prepare_run.py` exactly; do not infer emptiness from a search
-that excludes symlinks. An absent runtime view is not a provider-resolution
-failure when the bundled framework/plugin or selected work-graph binding is
-resolved.
+Record the provider/runtime configuration path or `Not provided` and the
+resolved provider-definition source/status from `prepare_run.py` exactly. A
+shared directory may be linked, but native worker TOML files must be regular
+files. An absent optional runtime view is not a provider-resolution failure
+when the bundled framework/plugin or selected work-graph binding is resolved.
 Record confidence with its supporting evidence and uncertainties. Keep facts
 separate from assumptions and hypotheses. Maintain the Input Register with each
 material input's source, classification, authority, and consumption status;

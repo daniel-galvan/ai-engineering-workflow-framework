@@ -36,7 +36,6 @@ Omit anything that does not apply. The Coordinator resolves defaults, classifies
 | Execution repository | Defaults to the task's product repository. Give its absolute path when the task starts elsewhere. |
 | Primary and additional code scopes | Optional absolute component or repository paths. Include the intended ref when it matters. Reference-only scopes can be marked as such. |
 | Supporting artifacts and context | Optional paths or URLs for payloads, logs, screenshots, or other evidence. Include relevant symptoms, expected behavior, known boundaries, and confirmed decisions or constraints when available. |
-| Provider/runtime configuration | Omit to use bundled definitions. Supply a verified path only when using an optional execution-repository runtime view. |
 | Continuation | Omit for a fresh run. To continue or recover, give the previous record or handoff and what changed or needs recovery. |
 
 For extra context, add only the lines you need:
@@ -119,8 +118,8 @@ If the session runs in a managed worktree, use that worktree for source operatio
   worktree to make a stale prompt match.
 - Pin the preflight-resolved packaged framework root for the entire run. If that root disappears or changes, stop with
   `plugin_revision_mismatch`; do not discover or switch to another installed plugin package.
-- The execution-repository `.codex/agents/` path is an optional runtime view. When it is absent, resolve each named
-  provider agent definition from the bundled framework/plugin or selected work-graph binding.
+- Use the shared Codex agents directory for available named roles. Otherwise resolve provider definitions from the
+  bundled framework/plugin or selected work-graph binding.
 - After preflight, follow the launcher's status check and preparation steps. The Coordinator creates the explicit
   current-run input manifest. Preparation archives prior attempts as applicable and persists `run_inputs.json`.
   If preparation reports a generated-minimum manifest, stop with `run_input_manifest_required` before activating

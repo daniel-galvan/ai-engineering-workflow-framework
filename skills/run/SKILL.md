@@ -141,8 +141,8 @@ reads. Do not use the in-app browser, including for previews and hidden tabs. Fo
    the timebox, success criterion, requested outcome, and spike objective from the selected playbook unless the prompt
    supplies a complete compatible override pair. Reject explicit placeholders such as `<...>` or `None`, and reject
    `Not provided` for required fields unless the selected prompt template defines it as the absent-value sentinel for an
-   optional field. For TechOps, omit the provider/runtime configuration to use the bundled provider definitions. An
-   explicit `Not provided` is also accepted as its sentinel. Return
+   optional field. The framework resolves provider settings for every playbook; do not request a configuration path
+   in the run prompt. Honor an explicitly supplied provider override; `Not provided` means use the defaults. Return
    `run_prompt_incomplete:<field>` only for unresolved required values. Do not create a temporary input manifest, invoke
    `prepare_run.py`, or perform context discovery before this gate passes.
    For a normal new TechOps planning run, the only required user-authored launcher values are the work-item ID or URL
@@ -687,8 +687,8 @@ after initialization.
    Record the method, RFC 3339 time, and result of this work-item-scoped check in `Related-run check`. An empty list
    means this run requires no provider status query; it does not establish that no unrelated chat is active. If a
    required receipt or status is unavailable, record `Unknown; detection unavailable`.
-   Copy `provider_configuration_source_status` from its result into Run Identity; do not infer provider status from a
-   `find -type f` result because a valid runtime view may consist of symlinked definitions.
+   Copy `provider_configuration_source_status` from its result into Run Identity. For native roles, individual
+   worker TOML files must be regular files; the shared agents directory may be a symlink.
    Register a prior session or backup for decision history only when the current user identifies and authorizes that
    exact source; classify it as `decision continuity`.
    Keep its Input ID and selected-source provenance in the continuity ledger; do not expand every historical receipt,

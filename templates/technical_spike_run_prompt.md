@@ -49,9 +49,6 @@ Execution repository (optional; omit when running from the main checkout root):
 Primary code scope (optional; when known):
 <PROJECT-PATH-OR-UNKNOWN>
 
-Provider/runtime configuration (optional execution-repository runtime view; use `Not provided` when absent):
-<PATH-TO-EXECUTION-REPOSITORY-PROVIDER-CONFIGURATION-OR-Not-provided>
-
 Continuation (omit this entire section for a new investigation):
 - Run type: Spike follow-up / Interrupted profile recovery
 - Previous work record or Spike report: <ABSOLUTE-PATH-OR-REFERENCE>

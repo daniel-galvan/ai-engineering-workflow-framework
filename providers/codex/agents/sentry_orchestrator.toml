@@ -38,7 +38,7 @@ Pin the preflight-resolved packaged framework root for the entire run. If it dis
 `plugin_revision_mismatch`; do not discover or switch to another installed package.
 Compare the populated prompt with the canonical Sentry template and record
 `prompt_conformance`. Stop with `run_prompt_nonconformant` when the required
-field is missing. The execution-repository provider/runtime directory remains optional.
+field is missing. Preparation resolves the provider role settings.
 Treat a completed preflight process with exit status 0 as passed even when the
 app hides stdout; do not rerun a successful preflight solely for a missing
 display payload.

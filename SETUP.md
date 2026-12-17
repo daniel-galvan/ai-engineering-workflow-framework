@@ -111,8 +111,8 @@ old or different plugin path is supplied, the run stops immediately with `plugin
 
 These examples execute the workflow directly. Start the Codex task from the execution repository, replace the
 scenario-specific values, and do not include a framework checkout path; the installed plugin supplies it. The execution
-repository field may be omitted when the current repository is unambiguous. Omit provider/runtime configuration to use
-the bundled definitions, or supply an installed and verified local view.
+repository field may be omitted when the current repository is unambiguous. The framework resolves worker settings
+automatically.
 
 #### TechOps Issue Remediation
 
@@ -134,9 +134,6 @@ Use $ai-engineering-workflows:run.
 
 Execution repository (main checkout for durable .thoughts artifacts):
 /absolute/path/to/execution-repository
-
-Provider/runtime configuration (optional runtime view; use `Not provided` when absent):
-Not provided
 
 Work item:
 VULN-1234 (https://your-company.atlassian.net/browse/VULN-1234)

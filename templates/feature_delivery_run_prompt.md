@@ -51,9 +51,6 @@ and preserve the prior lifecycle history. A later follow-up within that remediat
 Execution repository (optional; omit when running from the main checkout root, using the monorepo root when applicable):
 <ABSOLUTE-PATH-TO-REPOSITORY-ROOT-OR-OMIT>
 
-Provider/runtime configuration (optional execution-repository runtime view; use `Not provided` when absent):
-<PATH-TO-EXECUTION-REPOSITORY-PROVIDER-CONFIGURATION-OR-Not-provided>
-
 Continuation (omit this entire section for a new investigation):
 - Run type: Planning follow-up / Interrupted profile recovery / Remediation re-entry
 - Previous work record, plan, or handoff: <ABSOLUTE-PATH-OR-REFERENCE>

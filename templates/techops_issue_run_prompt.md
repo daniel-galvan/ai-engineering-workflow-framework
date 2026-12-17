@@ -66,7 +66,6 @@ Evaluation run ID: <UNIQUE-ID>
 Framework revision (required for evaluation runs): <FULL-GIT-COMMIT>
 Framework worktree status: clean
 Execution repository: <ABSOLUTE-PATH>
-Provider/runtime configuration (optional execution-repository runtime view): <REPRODUCIBLE-SOURCE>
 Execution profile: standard
 Lifecycle: planning
 Confirmed user decisions and constraints (authoritative; do not reopen): <DECISIONS-OR-NONE>

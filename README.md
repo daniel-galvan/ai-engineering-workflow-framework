@@ -75,8 +75,8 @@ enough evidence and validation.
 4. Review the planning result. Answers, reports, assessments, and implementation plans depend on the selected goal.
 5. For a delivery playbook, approve the implementation plan explicitly before entering `remediation`.
 
-The installed plugin supplies the framework package, provider definitions, and run contracts. A local `.codex/agents/`
-view is optional.
+The installed plugin supplies the framework package, provider definitions, and run contracts. A shared Codex agents
+directory can make the worker roles available to every repository.
 
 ## First-use view
 
@@ -102,8 +102,8 @@ model and effort values belong in the worker ledger, not in a first-use run prom
 
 [Register named workers once](SETUP.md#codex-agent-setup) for all repositories. When named roles are unavailable,
 use the bundled provider definitions or the selected work-graph binding.
-Versioned evaluations still require a resolved,
-reproducible provider configuration source; never inherit unverified Coordinator settings.
+For versioned evaluations, the framework records the resolved provider configuration source for reproducibility;
+never inherit unverified Coordinator settings.
 
 The shared rules are in [contracts/workflow_execution.md](contracts/workflow_execution.md). Vocabulary,
 portable-handoff rules, and non-normative execution guidance are linked from that core and loaded only when needed. The

@@ -63,8 +63,8 @@ maintenance.
   `Not provided`. If applied telemetry is unavailable, use an explicit `Not exposed; ...` marker.
 * End the canonical final summary with one `Provenance:` line containing plugin package/version, framework Git
   revision/status, and playbook name/version.
-* Record the resolved provider-configuration source and status separately from the optional execution-repository runtime
-  view; an absent runtime view is not an unresolved provider definition.
+* Record the resolved provider-configuration source and status separately from the optional runtime path; an absent
+  runtime view is not an unresolved provider definition.
 * For an explicit evaluation or benchmark run only, record evaluation identity, role-policy baseline, provider-observed
   timing, and the evaluation ledgers. Do not reconstruct missing timing or counts.
 * Update `Last Updated` after every durable change, and copy artifact paths exactly from the final packet.

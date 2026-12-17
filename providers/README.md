@@ -24,5 +24,5 @@ Available adapters:
 * [Codex](codex.md)
 * [Cursor](cursor.md)
 
-Codex worker definitions are stored under [`codex/agents/`](codex/agents/); they are packaged with the plugin and may be
-exposed as an optional execution-repository runtime view.
+Codex worker definitions are stored under [`codex/agents/`](codex/agents/) and packaged with the plugin. Register the
+shared agents directory once using the [setup guide](../SETUP.md#codex-agent-setup).

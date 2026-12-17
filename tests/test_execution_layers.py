@@ -153,6 +153,14 @@ class ExecutionLayers(unittest.TestCase):
         self.assertIn("Do not publish a completed handoff while the question is unanswered", orchestrator)
         self.assertIn("reconcile the reply before accepting the Draft", orchestrator)
 
+    def test_run_prompts_do_not_ask_for_provider_configuration(self):
+        prompts = sorted((ROOT / "templates").glob("*_run_prompt.md"))
+        self.assertGreaterEqual(len(prompts), 5)
+        for prompt in prompts:
+            with self.subTest(prompt=prompt.name):
+                self.assertNotIn("Provider/runtime configuration", prompt.read_text())
+        self.assertNotIn("Provider/runtime configuration", (ROOT / "SETUP.md").read_text())
+
     def test_techops_launch_prompt_is_minimal_and_uses_playbook_defaults(self):
         template = (ROOT / "templates/techops_issue_run_prompt.md").read_text()
         launch = re.search(r"## Minimal launch\s+.*?```text\n(.*?)```", template, re.S)

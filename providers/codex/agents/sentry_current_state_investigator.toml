@@ -80,9 +80,9 @@ may vary by occurrence, and record why that sample was selected. Treat a
 production/local revision mismatch as a traceability finding, not a blocker to
 candidate diagnosis or plan creation.
 
-When reporting provider configuration, trust the prepared activation packet's
-resolved source/status. Distinguish resolved symlinked definitions from an
-empty regular-file listing; do not call a resolved symlink set empty.
+When reporting provider configuration, use the prepared activation packet's
+resolved source/status. Native worker TOML files must be regular files; their
+containing agents directory may be a symlink.
 
 Distinguish event emitter, comparison owner, baseline producer, deployed route
 owner, candidate divergence owner, and confirmed defect owner. Sentry

@@ -814,8 +814,8 @@ adapters apply the provider role policy without changing lifecycle gates or the 
 For a versioned evaluation, initialization MUST compare the populated run prompt with the selected canonical template.
 Record `prompt_conformance`, the template revision, and any missing or altered required fields. A missing framework
 revision, execution repository, resolved provider configuration, profile, lifecycle, or authoritative-input section
-stops the run with `run_prompt_nonconformant`; an absent optional provider runtime view alone does
-not. Claiming the expected revision does not make a structurally incomplete prompt conformant.
+stops the run with `run_prompt_nonconformant`. The framework resolves provider configuration without requiring a path
+in the user prompt. Claiming the expected revision does not make a structurally incomplete prompt conformant.
 This evaluation-only requirement does not make those fields mandatory in an ordinary run; use the selected playbook's
 defaults and the active framework runtime.
 

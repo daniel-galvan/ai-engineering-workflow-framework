@@ -109,8 +109,8 @@ profile, independent-review, fan-in, or model-setting results that were not obse
 
 For a new run, the active session is the Coordinator. A configured provider Orchestrator may be used only when the
 runtime actually supports nested delegation; otherwise the active session starts workers, completes fan-in, and closes
-their handles. Codex users may expose the framework's agent definitions in `<execution-repository>/.codex/agents/`; omit
-the provider configuration from the prompt when that runtime view is unavailable.
+their handles. Codex users can [register the shared agent directory](SETUP.md#codex-agent-setup) once for all
+repositories.
 
 Continuation data is only for follow-up, recovery, or approved remediation re-entry. Supply the prior work-record/plan
 path, new evidence or recovery reason, and approval reference when remediation is requested. Worker lists are derived
@@ -125,10 +125,9 @@ from the selected playbook and prior work record; users do not enter them manual
 | Interrupted recovery | A required worker, fan-in, or runtime step did not finish | Prior work record/plan and the specific recovery reason | Worker lists; the Coordinator derives them |
 | Remediation re-entry | Planning passed and implementation is explicitly approved | Lifecycle `remediation`, prior work record/plan, and approval reference | New planning inputs unless they changed |
 
-For every case, the current session is the Coordinator by default. Use the execution repository's `.codex/agents/` path
-only when that runtime view has been installed and verified; otherwise omit provider configuration. Never use the
-framework repository or an evidence folder as the execution repository merely because it contains a playbook or
-attachments.
+For every case, the current session is the Coordinator by default. The framework resolves worker settings automatically.
+Never use the framework repository or an evidence folder as the execution repository merely because it contains a
+playbook or attachments.
 
 Provider-reported usage should be recorded per worker when available:
 

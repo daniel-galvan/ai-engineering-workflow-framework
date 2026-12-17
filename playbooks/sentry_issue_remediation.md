@@ -412,8 +412,8 @@ Standard finalizer or, for Deep/remediation, the final Documenter. It does not p
 analytical workers. Evaluation timing remains limited to an explicitly declared evaluation or benchmark
 run.
 
-After preflight, run packaged `scripts/prepare_run.py` once with the execution repository, work item, playbook name,
-and optional verified runtime-agent directory. Its `role_bindings.json` output is the worker spawn source of truth. A
+After preflight, run packaged `scripts/prepare_run.py` once with the execution repository, work item and playbook name.
+It resolves worker settings; its `role_bindings.json` output is the worker spawn source of truth. A
 fresh run archives prior terminal artifacts before creating the new record; only an explicit continuation reuses the
 current record. The helper starts Sentry runs from `templates/sentry_work_record.md`; use the full work-record template
 only as reference for an uncommon section instead of copying it wholesale.
