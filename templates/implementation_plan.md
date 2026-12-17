@@ -65,8 +65,9 @@ common words and define unfamiliar terms when they first matter. Keep the techni
 | Last updated | |
 
 Keep this status as `Draft` while preparing and validating the handoff. The validated handoff establishes readiness;
-the file alone does not. State ownership at the team or role level when that is sufficient. Require a named person
-before implementation only when a specific assignment is necessary to resolve a real dependency or decision.
+the file alone does not. Treat the engineer running the workflow as the task owner. Plan repository inspection, the
+normal development path, and any needed isolated fixture before requesting outside help. Ask another person only for
+a specific decision, access, or evidence that is unavailable and necessary to proceed.
 
 # Portable Handoff
 

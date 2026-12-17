@@ -8,6 +8,15 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class ExecutionLayers(unittest.TestCase):
+    def test_engineer_owns_task_across_playbooks(self):
+        contract = " ".join((ROOT / "contracts/workflow_execution.md").read_text().split())
+        plan = " ".join((ROOT / "templates/implementation_plan.md").read_text().split())
+        self.assertIn("Treat the engineer running the workflow as the task owner", contract)
+        self.assertIn("Do not ask who owns the code or hand off engineering work solely", contract)
+        self.assertIn("Task ownership does not establish repository access or authorize restricted operations", contract)
+        self.assertIn("Treat the engineer running the workflow as the task owner", plan)
+        self.assertIn("a specific decision, access, or evidence that is unavailable and necessary to proceed", plan)
+
     def test_compaction_preserves_the_prepared_run_without_bootstrap_discovery(self):
         for path in ("skills/run/SKILL.md", "providers/codex.md", "providers/codex/agents/orchestrator.toml"):
             text = " ".join((ROOT / path).read_text().split())

@@ -161,7 +161,7 @@ provider policy.
 | Profile | Use when | Planning behavior |
 | --- | --- | --- |
 | `standard` | Known initiative, bounded feature, and one credible repository or component | Recovers context, maps current behavior and impact, designs the smallest feature slice, and documents the plan. Repository integration is conditional. |
-| `deep` | Cross-repository work, unclear ownership, public contract, persistence, rollout, security, or disputed requirements | Adds mandatory repository integration and independent planning review. |
+| `deep` | Cross-repository work, unresolved responsibility affecting scope, public contract, persistence, rollout, security, or disputed requirements | Adds mandatory repository integration and independent planning review. |
 
 During planning, workers may investigate and create needed playbook artifacts. Change project source only when
 needed for the task; document what changed and why, and honor explicit user restrictions. The current item’s

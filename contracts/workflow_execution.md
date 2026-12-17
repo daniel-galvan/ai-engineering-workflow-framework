@@ -466,6 +466,12 @@ A diagnosis or fix-design worker MUST pass this gate before returning
    specific code path, identifier, access, or evidence and how to obtain it when
    known. Do not assume the user needs to ask a separate service owner.
 
+Treat the engineer running the workflow as the task owner. For in-scope work, inspect the available repositories,
+identify the normal development path, and establish an isolated fixture when needed and authorized. Do not ask who
+owns the code or hand off engineering work solely because it crosses a repository or team boundary. If a required
+decision, access, or evidence is unavailable, state the specific gap and its effect, and ask only for what resolves it.
+Task ownership does not establish repository access or authorize restricted operations.
+
 One supported hypothesis is sufficient for a simple issue. Record ranked
 alternatives when the evidence supports more than one credible explanation.
 

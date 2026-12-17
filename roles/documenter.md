@@ -119,7 +119,9 @@ maintenance.
 * Preserve the exact final-summary labels and enum spellings from the execution contract, including `State`,
   `Workflow outcome`, `Engineering outcome`, and `Implementation plan`.
 * Distinguish the internal workflow owner from the next-action owner who can perform the requested evidence or
-  engineering action.
+  engineering action. Treat the engineer running the workflow as the task owner; do not turn an unknown code owner
+  into a handoff or blocker. Follow the shared Evidence-to-Hypothesis Gate for concrete unavailable decisions,
+  access, or evidence.
 
 ---
 

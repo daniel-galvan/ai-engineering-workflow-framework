@@ -42,7 +42,7 @@ the exact source.
 Add only information the user actually knows and considers relevant. These fields are optional; omit them when they do
 not apply.
 
-- `Execution profile: deep` when the investigation crosses systems, ownership is unclear, or the failure is
+- `Execution profile: deep` when the investigation crosses systems, responsibility affects scope, or the failure is
   intermittent.
 - `Lifecycle: remediation` only for an approved remediation re-entry with its existing plan and approval.
 - `Primary code scope: <project path>` when the relevant project is known; omit it when the playbook must identify it
