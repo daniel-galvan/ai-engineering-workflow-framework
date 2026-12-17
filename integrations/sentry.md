@@ -44,6 +44,9 @@ Topology for reuse. Include the selected event ID, timestamp, release, trace or 
 operation, workflow, or participant identifiers present in its structured context or tags. Pass the safe values or a
 safe current-run artifact containing them; a trace-only summary is not enough. Mark material fields not present or
 unavailable, and omit secrets and unnecessary personal data.
+Also pass the issue title, status, occurrence count, assignee, and material related-issue identities or relationship
+labels when returned. These are reported context and leads, not proof that the assignee owns the next action or that
+related errors caused the selected event. Do not repeat a query merely to obtain fields already observed.
 
 If a material detail is missing from the handoff, first obtain it from the Coordinator's existing observation when
 available. Otherwise, Evidence Topology may read the exact selected event as the justified follow-up within the existing

@@ -459,7 +459,7 @@ A diagnosis or fix-design worker MUST pass this gate before returning
    confirm or reject the hypothesis. Record the command, function, fixture,
    artifact comparison, or other concrete check and its result in
    `checks_performed`. A proposed check is not a performed check. If any safe
-   local or repository check is available, run it before requesting external
+   authorized local or repository check is available, run it before requesting external
    evidence. Continue with a specific, feasible check that could materially
    change the conclusion when it fits the current scope; record why a material
    check cannot be performed.
@@ -474,12 +474,26 @@ A diagnosis or fix-design worker MUST pass this gate before returning
 One supported hypothesis is sufficient for a simple issue. Record ranked
 alternatives when the evidence supports more than one credible explanation.
 
-During planning, run a unit or integration test only when an existing focused command can confirm or reject a leading
-hypothesis, identify the owning boundary, or change plan readiness. Before running it, record the hypothesis, the
-expected discriminating outcomes, how each outcome changes the disposition, and a bounded executable-availability
-check. If the command only confirms behavior already established by source or event evidence, or its required runner is
-known to be unavailable, defer it to the implementation plan. Do not repair the test environment, install tools, or run
-a broader suite for triage. Put reproduction and focused regression checks in the implementation plan instead.
+During planning, run an authorized unit or integration test only when an existing focused command can confirm or reject
+a leading hypothesis, identify the owning boundary, or change plan readiness. Before running it, record the hypothesis,
+the expected discriminating outcomes, how each outcome changes the disposition, and a bounded executable-availability
+check. An existing explicit user authorization for that test may be reused. Otherwise, as soon as the need is known,
+the worker gives the Coordinator the exact command, working directory, purpose, expected outcomes, and material side
+effects. The Coordinator asks the user for that specific test under the Interactive Decision Gate while independent work
+continues. An unanswered request is not approval. If approved after preparation, record the exact question and answer
+with `--record-user-decision`; do not change the frozen input manifest. The Coordinator may execute that exact command
+on the worker's behalf. Record the Decision ID, command, working directory, source revision, exit status, and relevant
+result in a current-run artifact before returning it to the owning worker. This narrow exception does not authorize
+other Coordinator analysis, delivery testing, or product builds. On recovery, inspect the exact recorded decision and
+result through the permitted recovery path, using the archive manifest if needed. Apply the playbook's recovery checks;
+reuse a completed result only if allowed and its command, source revision, and inputs still apply. Do not repeat a
+completed check solely because recovery restarted, or silently repeat a check whose completion is unknown. If a fresh
+check is needed, apply the authorization rule again. If the user declines, record the limitation and continue
+independent work; keep a required
+unresolved decision open. An explicit restriction or refusal remains authoritative unless the user later changes it. If
+the command only confirms behavior already established by source or event evidence, or its required runner is known to
+be unavailable, defer it to the implementation plan. Do not repair the test environment, install tools, or run a broader
+suite for triage. Put reproduction and focused regression checks in the implementation plan instead.
 Include a full suite only if the user specifically requested it. A source or artifact comparison may satisfy the
 planning feedback loop.
 
@@ -487,7 +501,7 @@ The Coordinator MUST reject an incomplete clarification result. A result is
 incomplete when it only asks for more data, says that the root cause is unknown,
 repeats `Unknown` without explaining why, or gives an internal instruction
 without a hypothesis, an executed check, or a concrete next action. It is also
-incomplete when `checks_remaining` contains a safe local check that the worker
+incomplete when `checks_remaining` contains an authorized safe local check that the worker
 could have run. The Coordinator must request continuation from the worker when
 possible. If the worker cannot continue, preserve its partial result and
 report the runtime or access limitation; do not present the incomplete result
@@ -501,7 +515,7 @@ These provider-neutral tool IDs cover the current pilot workflows. Providers map
 
 | Tool ID              | Meaning                                                                 |
 | -------------------- | ----------------------------------------------------------------------- |
-| `work_item_read`     | Read normalized work-item context.                                      |
+| `work_item_read`     | Read normalized work-item and directly related discussion context.      |
 | `work_record_read`   | Read the durable work record.                                           |
 | `work_record_write`  | Append or update the durable work record.                               |
 | `repository_read`    | Read repository files and metadata.                                     |
@@ -523,7 +537,7 @@ The tool list is an allowlist. A worker may not use an unlisted tool merely beca
 # Work-Item Read Contract
 
 `work_item_read` is a read-only capability at the provider seam. A provider
-adapter may use a connected work-item tool or supplied artifacts, but workers
+adapter may use a connected work-item or related-discussion read tool, or supplied artifacts, but workers
 consume the same normalized result.
 
 Each request preserves:
@@ -1516,6 +1530,11 @@ Use easy-to-read wording. Prefer short sentences and common words. Define techni
 then explain why the detail matters. Keep exact identifiers, commands, revisions, and paths when they are needed for
 verification, but do not make them carry the explanation by themselves. State the answer, uncertainty, and next action
 in plain language.
+
+For an incident investigation, make the handoff shareable: explain what happened, the evidence, a possible mitigation,
+material broader concerns, and the outcome and next step. Cite current-run evidence and label reports, hypotheses, and
+proposals; do not add later unassigned sources to the run's account. Use the existing handoff rather than requiring a
+separate report file.
 
 ```text
 Workflow result: <plain-language outcome>

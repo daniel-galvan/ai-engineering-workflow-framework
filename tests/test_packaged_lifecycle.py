@@ -373,7 +373,8 @@ class PackagedLifecycle(unittest.TestCase):
         self.sentry_shipped_commands(shared_layout=True)
 
     def sentry_shipped_commands(self, *, shared_layout):
-        with tempfile.TemporaryDirectory() as directory:
+        with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {
+                "GIT_AUTHOR_DATE": "2026-10-12T00:00:00Z", "GIT_COMMITTER_DATE": "2026-10-12T00:00:00Z"}):
             package = self.package(directory)
 
             def command(script, *args, expected=0):
@@ -391,6 +392,7 @@ class PackagedLifecycle(unittest.TestCase):
                 ("sentry_runtime_regressions.json", "valid_awaiting_fix_design_result", "awaiting_input", False, False),
                 ("sentry_deterministic_finalization.json", "fix_design_result", "ready_for_implementation", True, False),
                 ("sentry_runtime_regressions.json", "valid_awaiting_fix_design_result", "awaiting_input", True, False),
+                ("sentry_deterministic_finalization.json", "fix_design_result", "ready_for_implementation", False, True),
                 ("sentry_runtime_regressions.json", "valid_awaiting_fix_design_result", "awaiting_input", False, True)):
                 case = expected_state + ("-recovered" if recover else "") + ("-planning-recovery" if planning_recovery else "")
                 with self.subTest(state=expected_state, recover=recover, planning_recovery=planning_recovery), patch.dict(os.environ, {
@@ -402,11 +404,19 @@ class PackagedLifecycle(unittest.TestCase):
                                  ("config", "user.email", "fixture@example.invalid")):
                         subprocess.run(["git", "-C", str(repository), *args], check=True, capture_output=True)
                     (repository / "README.md").write_text("Synthetic source baseline\n")
+                    (repository / "test_diagnostic.py").write_text(
+                        "import os\nimport unittest\nfrom pathlib import Path\n\n"
+                        "class Diagnostic(unittest.TestCase):\n"
+                        "    def test_once(self):\n"
+                        "        with Path(os.environ['DIAGNOSTIC_MARKER']).open('a') as marker:\n"
+                        "            marker.write('ran\\n')\n")
                     for args in (("add", "."), ("commit", "-qm", "Synthetic source baseline")):
                         subprocess.run(["git", "-C", str(repository), *args], check=True, capture_output=True)
+                    source_revision = subprocess.check_output(["git", "-C", str(repository), "rev-parse", "HEAD"], text=True).strip()
                     inputs = repository / "inputs.json"
                     observation = {"event": "event-01", "trace": "trace-01", "workflow": "workflow-01",
-                                   "resource": "resource-01"}
+                                   "resource": "resource-01", "issue_status": "unresolved", "occurrences": 2,
+                                   "assignee": "Analyst", "related_issue": "ISSUE-2", "relation": "same_trace"}
                     inputs.write_text(json.dumps({"inputs": [{"Input ID": "IN-001",
                         "Input or artifact": json.dumps(observation, sort_keys=True), "Source or path": "User",
                         "Authority": "User", "Status": "Registered"}]}))
@@ -431,6 +441,23 @@ class PackagedLifecycle(unittest.TestCase):
                             "--work-item", "ITEM-1", "--record-user-decision", "--input-json",
                             json.dumps({"question": "Which route should the plan preserve?",
                                         "answer": "Preserve the current service route."})))
+                        input_bytes = (root / "run_inputs.json").read_bytes()
+                        diagnostic = [sys.executable, "-m", "unittest", "test_diagnostic"]
+                        test_decision = json.loads(command("prepare_run.py", "--execution-repository", repository,
+                            "--work-item", "ITEM-1", "--record-user-decision", "--input-json",
+                            json.dumps({"question": f"May I run {' '.join(diagnostic)} in {repository} to check the cause? "
+                                                    "Success is exit 0; it writes a temporary marker.",
+                                        "answer": "Yes, run that diagnostic test."})))
+                        self.assertEqual((root / "run_inputs.json").read_bytes(), input_bytes)
+                        marker = Path(directory) / (case + "-diagnostic-marker")
+                        result = subprocess.run(diagnostic, cwd=repository, text=True, capture_output=True,
+                                                env={**os.environ, "DIAGNOSTIC_MARKER": str(marker),
+                                                     "PYTHONDONTWRITEBYTECODE": "1"}, timeout=60)
+                        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                        diagnostic_receipt = json.dumps({"decision_id": test_decision["decision_id"],
+                            "command": diagnostic, "working_directory": str(repository), "source_revision": source_revision,
+                            "exit_status": result.returncode, "result": result.stderr})
+                        (root / "diagnostic_result.json").write_text(diagnostic_receipt)
                     if planning_recovery:
                         prior_id = run["run_id"]
                         (root / "normalized_evidence.md").write_text("Incomplete prior evidence: trace-01 only\n")
@@ -475,6 +502,10 @@ class PackagedLifecycle(unittest.TestCase):
                         archived_files = json.loads((archive / "archive_manifest.json").read_text())["files"]
                         evidence = next(row for row in archived_files if row["path"] == "normalized_evidence.md")
                         self.assertIn("Incomplete prior evidence", (archive / evidence["snapshot"]).read_text())
+                        if shared_layout:
+                            receipt = next(row for row in archived_files if row["path"] == "diagnostic_result.json")
+                            self.assertEqual((archive / receipt["snapshot"]).read_text(), diagnostic_receipt)
+                            self.assertEqual(marker.read_text(), "ran\n")
                         self.assertFalse((root / "normalized_evidence.md").exists())
                     bundle = json.loads(Path(run["activation_packet_bundle"]["path"]).read_text())
                     for role in ("sentry_current_state_investigator", "sentry_solution_architect"):
@@ -483,6 +514,10 @@ class PackagedLifecycle(unittest.TestCase):
                         self.assertEqual(json.loads(event_input["Input or artifact"]), observation)
                     fixture = json.loads((package / "tests/fixtures" / name).read_text())
                     fix = fixture[result_key]
+                    if expected_state == "ready_for_implementation":
+                        fix["confidence"]["level"] = "medium"
+                        fix["confidence"]["basis"] = (
+                            "A current-run trace shows two calls and a cancellation; related-issue causation is unknown.")
                     fix["worker_handle"] = "/root/fix_design"
                     fix["inputs_consumed"].append("IN-001")
                     start = datetime.fromisoformat(run["runtime_evidence"]["run_started_at"].replace("Z", "+00:00"))
@@ -635,12 +670,18 @@ class PackagedLifecycle(unittest.TestCase):
                     packet = json.loads((root / "finalization_packet.json").read_text())
                     self.assertEqual(packet["identity"]["State"], expected_state)
                     if shared_layout:
+                        self.assertEqual(marker.read_text(), "ran\n")
                         accepted = next(row for row in packet["decisions"] if row["Decision ID"] == decision["decision_id"])
                         self.assertEqual(accepted["Status"], "Confirmed")
                         self.assertIn("Preserve the current service route.", accepted["Decision"])
+                        approved = next(row for row in packet["decisions"] if row["Decision ID"] == test_decision["decision_id"])
+                        self.assertIn("Yes, run that diagnostic test.", approved["Decision"])
                     self.assertEqual((root / "implementation_plan.md").exists(), expected_state == "ready_for_implementation")
-                    outcome = tuple(packet["identity"][key] for key in
-                                    ("State", "Workflow outcome", "Engineering outcome"))
+                    outcome = (tuple(packet["identity"][key] for key in
+                                     ("State", "Workflow outcome", "Engineering outcome")),
+                               preflight["framework_revision"], source_revision,
+                               packet["handoff"]["incident_summary"],
+                               packet["handoff"]["best_current_explanations"][0]["confidence"])
                     if not recover and not planning_recovery:
                         fresh_outcomes[expected_state] = outcome
                     if planning_recovery:
@@ -665,11 +706,13 @@ class PackagedLifecycle(unittest.TestCase):
                         self.assertEqual(target.read_bytes(), (root.parent / name).read_bytes())
                     else:
                         self.assertEqual(emitted.encode(), response.read_bytes())
-                    for path in (root / "work_record.md", root / "normalized_evidence.md", target):
+                    for path in (root / "work_record.md", root / "normalized_evidence.md",
+                                 root / "fix_design_result.json", target):
                         self.assertIn(f"]({path})", emitted)
                         self.assertTrue(path.is_file())
                     self.assertNotIn("_published_plans", emitted)
-                    self.assertNotIn("fix_design_result.json", emitted)
+                    for heading in ("What happened:", "What the evidence shows:", "Possible mitigation:", "Broader concern:"):
+                        self.assertIn(heading, emitted)
                     if expected_state == "ready_for_implementation":
                         self.assertIn(f"created at [implementation_plan.md]({target})", emitted)
                     self.assertEqual(json.loads((root / "handoff_delivery.json").read_text())["status"], "verified")

@@ -31,6 +31,8 @@ When assigned a work-item read, inspect the identified parent when accessible an
 when scope, ownership or dependencies could change the answer. Record search coverage and limitations; do not infer
 an empty collection from filtered or incomplete results. Apply the same relevance, completeness and freshness rules
 on recovery.
+Use already observed Sentry issue status, count, assignee and related-issue leads. When relevant, read a bounded related
+discussion as context; keep other people's reports separate from verified observations and never post to the source.
 
 Use the Orchestrator's typed assignment and this provider role as runtime
 instructions. Do not reread the complete playbook, core contracts, or templates.

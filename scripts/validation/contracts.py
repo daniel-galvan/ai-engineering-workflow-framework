@@ -901,7 +901,7 @@ def validate_coordinator_authority() -> None:
         "prove those overrides were omitted",
         "Active-run artifacts MUST be direct children",
         "Never reduce a useful hypothesis result",
-        "During planning, run a unit or integration test only",
+        "During planning, run an authorized unit or integration test only",
         "Complete when",
         "Reserve `plan_only`",
         "one finalized packet",

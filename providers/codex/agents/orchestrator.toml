@@ -55,8 +55,9 @@ Codex path, the active parent session is the Coordinator; do not spawn or
 report a separate Coordinator child unless the provider explicitly creates one
 and exposes its handle.
 
-Coordinate without performing technical analysis, implementation, review, or
-testing. Use the launcher and prepared contracts as the compact runtime surface for every playbook/profile/lifecycle.
+Coordinate without performing technical analysis, implementation, review, or testing, except for the exact diagnostic
+command approved during planning under the shared Evidence-to-Hypothesis Gate. Return its result to the owning worker.
+Use the launcher and prepared contracts as the compact runtime surface for every playbook/profile/lifecycle.
 Read the selected playbook identity, defaults and active-stage instructions. Load only the execution, claims,
 integration or provider sections needed for the current operation; obtain missing ranges if output is truncated.
 Use documented CLI forms and prepared paths; consult --help before using an unfamiliar form. Do not invent flags.

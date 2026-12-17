@@ -12,7 +12,7 @@
     "runtime_observe": "connected runtime or read-only database tool, or exec_command for local runtime evidence",
     "security_scan": "configured scanner or connector",
     "test_run": "exec_command",
-    "work_item_read": "supplied context, connected work-item tool, or exec_command",
+    "work_item_read": "supplied context, connected work-item or related-discussion read tool, or exec_command",
     "work_record_read": "exec_command",
     "work_record_write": "apply_patch"
   }

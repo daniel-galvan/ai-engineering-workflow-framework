@@ -291,6 +291,12 @@ Include:
 * Exact continuation request, when applicable
 * Confidence level
 
+For an incident, use current-run evidence to explain what happened, what the evidence shows, a possible mitigation,
+broader concerns, and the outcome and next step. Label unverified reports and proposed changes. The existing handoff may
+include an `incident_summary` object with non-empty `title`, `what_happened`, `evidence`, `possible_mitigation`, and
+`broader_concern` strings; use `Not established` for an unknown. Link the underlying evidence through `artifacts`.
+Do not add information from later or unassigned sources to the run's account.
+
 ---
 
 ## Follow-up Work

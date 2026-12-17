@@ -3691,7 +3691,6 @@ def planning_permission_errors(trace: dict) -> list[str]:
         return errors + ["worker_lifecycle_required"]
     if lifecycle != "planning":
         return errors
-    contract = packet.get("worker_contract") or {}
     authorized = set()
     denied = set()
     for row in packet.get("run_input_manifest", {}).get("inputs", []):
@@ -3703,10 +3702,6 @@ def planning_permission_errors(trace: dict) -> list[str]:
             if isinstance(operations, list) and all(isinstance(value, str) and value in {"test_run", "build_run"}
                                                     for value in operations):
                 authorized.update(operations)
-    explicit_test = "test_run" in authorized
-    if (Path(str(contract.get("contract", ""))).name == "techops_issue_remediation.md"
-            and packet.get("agent") in {"dependency_analyst", "solution_architect"}):
-        authorized.add("test_run")
     authorized.difference_update(denied)
     if "source_write" in denied:
         baseline = packet.get("coordinator_execution", {}).get("source_read_only_baseline")
@@ -3760,7 +3755,6 @@ def planning_permission_errors(trace: dict) -> list[str]:
                     if not part:
                         continue
                     name = Path(part[0]).name
-                    operands = [token for token in part[1:] if not token.startswith("-") and token != "--"]
                     operation = None
                     if name in {"bazel", "bazelisk", "go", "npm", "pnpm", "yarn", "make"}:
                         action = next((arg for arg in part[1:] if not arg.startswith("-")), "")
@@ -3773,14 +3767,6 @@ def planning_permission_errors(trace: dict) -> list[str]:
                         operation = "test_run"
                     if operation and operation not in authorized:
                         errors.append("planning_operation_not_authorized:" + operation)
-                    elif operation == "test_run" and not explicit_test:
-                        broad = (any(value.endswith("/...") for value in operands)
-                                 or name in {"npm", "pnpm", "yarn", "make"}
-                                 or name in {"pytest", "pytest-3"} and not operands
-                                 or name in {"python", "python3"} and operands == ["pytest"]
-                                 or name in {"python", "python3"} and "discover" in operands)
-                        if broad:
-                            errors.append("planning_diagnostic_test_not_focused")
             except RecursionError:
                 errors.append("planning_command_invalid")
             except (ValueError, TypeError):

@@ -383,17 +383,18 @@ after initialization.
    do not replace
    a build/test prohibition with the broader phrase "planning-only". Record user prohibitions as an input row with
    `Classification: "execution restriction"`, `Authority: "User"`, and `Denied operations` containing `test_run`,
-   `build_run`, and/or `source_write` as applicable. TechOps planning permits a focused existing diagnostic test by its
-   Failure Path or Fix Design
-   worker when the shared evidence-to-hypothesis conditions are met and no user restriction forbids it. Other planning
-   tests and product builds require a separate input row with `Classification: "execution authorization"`,
+   `build_run`, and/or `source_write` as applicable. Record planning test or product-build authorization already
+   supplied before preparation in a separate input row with `Classification: "execution authorization"`,
    `Authority: "User"`, `Status: "Approved"`, and `Authorized operations: ["test_run"]` or `["build_run"]`,
    only when the user has actually authorized those actions. An explicit prohibition overrides an authorization.
    Put those operations in the `Authorized operations` array, not the status text. Approval to modify source is recorded
    through remediation re-entry; `source_write` is not an authorized-operations value. If preparation reports
    `run_input_manifest_authorization_incomplete`, correct the row from the actual user authorization and retry.
-   Do not describe planning as a blanket ban on focused diagnostic tests or assign such a ban to Failure Path or Fix
-   Design unless the user imposed it. If a focused test is not useful, record why rather than claiming a user ban.
+   When an existing focused diagnostic test could change the diagnosis or readiness and was not already authorized,
+   ask for that exact command when the need arises; do not demand advance approval in the initial request. Record the
+   user's answer as a current-run decision and follow the shared Evidence-to-Hypothesis Gate for the approved command;
+   do not modify the frozen input manifest to add a later answer.
+   If the test is not useful, record why rather than claiming a user ban.
    A delegated objective cannot grant that authorization. Check executed commands against these constraints before
    fan-in; reject unauthorized results rather than merging them. Keep the full restrictions in every assignment.
    Before creating any current-run file, perform the related-run status projection described below. Construct the

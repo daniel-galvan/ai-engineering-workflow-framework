@@ -191,13 +191,14 @@ inputs or access. Apply the Evidence-to-Hypothesis Gate to decide which checks t
 A passing check of expected behavior does not confirm the reported failure. Source inspection alone is not an
 executable reproduction.
 
-Before returning `needs_input` or `blocked`, execute the smallest safe
+Before returning `needs_input` or `blocked`, execute the smallest authorized safe
 reproduction or source check and record its command, symbol, inputs, and result
 in `checks_performed`. When relevant, use authorized read-only logs, database
 records, or execution history for a targeted check, or request a follow-up from
 the worker assigned to that source. For an original rule, text, and reachable
-Python path, run the repository-native activity or test before requesting a
-production trace. Record unavailable checks and their reasons in
+Python path, use the repository-native activity or an authorized focused test before requesting a production trace when
+it can resolve the question. Request missing test authorization when its need arises; continue independent evidence
+collection while waiting. Record unavailable checks and their reasons in
 `checks_remaining`; do not stop with only “more investigation is needed.”
 
 When supplied production input reproduces the symptom in the reachable current
@@ -221,7 +222,7 @@ The fix-design result must include consumed inputs, confirmed facts, ranked
 causes when alternatives are credible, evidence references, confidence,
 `checks_performed`, `checks_remaining`, remediation options, recommendation,
 and a plain-language next action. The Coordinator rejects a clarification
-result that omits a specific, feasible check within scope that could materially
+result that omits a specific, authorized feasible check within scope that could materially
 change the conclusion, or reports only a proposed check.
 
 If a product or operational decision remains, perform bounded discovery, record feasible options and a recommendation,

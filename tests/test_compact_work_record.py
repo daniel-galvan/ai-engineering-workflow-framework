@@ -14,6 +14,28 @@ from scripts import finalize_work_record as finalizer
 
 
 class CompactWorkRecord(unittest.TestCase):
+    def test_incident_summary_is_optional_and_survives_compaction_for_techops(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            packet = self.packet(root, "techops_issue_remediation")
+            self.assertNotIn("Possible mitigation:", finalizer.render_handoff(packet))
+            packet["handoff"]["incident_summary"] = {
+                "title": "Synthetic incident",
+                "what_happened": "A request failed.",
+                "evidence": "The current-run trace shows a cancellation.",
+                "possible_mitigation": "Retry after the dependency recovers.",
+                "broader_concern": "The later outcome is unknown.",
+            }
+            _, compact = self.publish_snapshot(root, packet)
+            expanded = finalizer.expand_work_record(compact, root)
+            self.assertEqual(expanded, finalizer.render(packet))
+            for text in ("Synthetic incident", "What happened:", "What the evidence shows:",
+                         "Possible mitigation:", "Broader concern:", "The later outcome is unknown."):
+                self.assertIn(text, expanded)
+            del packet["handoff"]["incident_summary"]["evidence"]
+            with self.assertRaisesRegex(ValueError, "complete plain-language summary"):
+                finalizer.render_handoff(packet)
+
     def test_shared_handoff_uses_canonical_paths_and_preserves_legacy_receipt_rendering(self):
         with tempfile.TemporaryDirectory() as directory:
             item = (Path(directory) / ".thoughts" / "ITEM-1").resolve()

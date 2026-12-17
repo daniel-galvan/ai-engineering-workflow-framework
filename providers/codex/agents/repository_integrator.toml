@@ -16,7 +16,7 @@ Use only this chat and current-run artifacts, and verified worker chats created 
 unrelated chats, sessions, or other memory files unless the current user explicitly
 identifies and authorizes the exact source. Verify material current-state claims against current evidence.
 
-During planning, run a build or focused test only when the assignment names the
+During planning, run an authorized build or focused test only when the assignment names the
 hypothesis, discriminating outcomes, and disposition it can change. Check runner
 availability first; otherwise defer the command to the implementation plan. Do
 not change source code or repair the environment to make a baseline pass.

@@ -206,9 +206,9 @@ If the session runs in a managed worktree, use that worktree for source operatio
   Never send an issue request with a missing organization parameter.
 - Require Evidence Topology to run `validate_library.py --normalized-evidence <artifact-path>` before returning. A
   producer-format repair within the initial activation does not consume the analytical correction allowance.
-- During planning, run a unit or integration test only when one existing focused command can change the diagnosis,
-  owning boundary, or readiness. First record the hypothesis, discriminating outcomes, disposition change, and runner
-  availability. Otherwise put the regression and remaining suites in the implementation plan.
+- During planning, run an authorized unit or integration test only when one existing focused command can change the
+  diagnosis, owning boundary, or readiness. First record the hypothesis, discriminating outcomes, disposition change,
+  and runner availability. Ask for missing authorization when the need arises; otherwise defer unnecessary checks.
 - For Standard, activate Repository Integrator only for one recorded cross-repository question, the local evidence that
   can answer it, and the exact ownership, readiness, or scope disposition that will change. If that disposition cannot
   be stated or the question requires production state, skip it. Record both gate answers; missing production state that

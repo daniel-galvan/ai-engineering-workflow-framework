@@ -274,7 +274,8 @@ def validate_sentry_roles() -> None:
         "Do not reread the complete playbook",
         "do not remap them unless",
         "perform specific, feasible checks",
-        "During planning, run a unit or integration test only",
+        "During planning, run an authorized unit or integration test only",
+        "When authorization is missing",
         "expected discriminating outcomes",
         "event emitter, comparison owner, baseline producer",
         "implementation_plan_action: omit",
@@ -340,7 +341,7 @@ def validate_technical_roles() -> None:
 
     solution_architect_agent = (CODEX_AGENT_DIR / "solution_architect.toml").read_text()
     for phrase in (
-        "run a unit or integration test only",
+        "run an authorized unit or integration test only",
         "discriminating outcomes",
         "runner availability",
         "For a specification assessment",

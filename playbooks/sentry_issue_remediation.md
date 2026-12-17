@@ -474,7 +474,7 @@ boundary required by fix design. Do not inspect an additional repository's inter
 this stage; that belongs to Repository Integrator when its activation gate passes.
 Capture:
 
-- issue title, status, priority, occurrence count, and latest event;
+- issue title, status, priority, occurrence count, assignee, material related-issue leads, and latest event;
 - culprit, stack context, environment, release, timestamp, and material safe identifiers from the selected event;
 - affected users and frequency, when available;
 - tags, breadcrumbs, request context, and related event context when needed; and
@@ -487,7 +487,7 @@ preflight observation, or check logs once the relevant scope is known if the pre
 Grafana connector first; use targeted tool discovery as needed, reusing known tool details and avoiding repeated
 unchanged lookups when their results are available. If the connector cannot read the needed logs, try an authorized
 browser route when it can answer the same question, following the provider's browser-access policy. Record any
-unavailable service or log route. Do not broaden the search or invent an identifier.
+unavailable service or log route. Use only relevant known services and identifiers; do not invent identifiers.
 The existing Sentry query and time limits still apply.
 
 1. Reconstruct the request from the available logs: what failed first, what retried, and what happened afterward.
@@ -499,6 +499,19 @@ The existing Sentry query and time limits still apply.
 3. After a dependency failure, follow the correlated logs within the bounded window far enough to check whether the
    parent operation failed, retried, continued, or reported success. Keep queued, delivered, and archived distinct; do
    not infer a later outcome from an earlier state. Record an unknown outcome when the evidence stops short.
+
+When a trace can distinguish a material cause, inspect the selected occurrence's matching trace through the configured
+connector first; use an authorized browser route only if needed. Use the correct Sentry or application trace ID and
+relevant service. On the first read, summarize material span counts, order, duration, statuses, coverage, and limits in
+memory; avoid printing the whole trace or repeating an unchanged query when its result is available. Record empty,
+failed, or unavailable reads. If retries use different correlation IDs, a short, relevant-service search by an already
+known resource ID may check nearby attempts or the durable outcome. Keep each attempt, resource state, and downstream
+operation distinct.
+
+When existing investigation or coordination context could change the recommendation, perform a bounded read-only
+search for the exact issue, alert, or known resource in available related-work or discussion sources. Read a relevant
+matched thread when accessible. Record the source, time, coverage, and limits; distinguish reports from independently
+verified observations. Unavailable or empty optional searches do not block the run. Never post or alter the source.
 
 If a material question remains, inspect the supplied repository and use relevant authorized read-only sources, such as
 database records or execution history, when a targeted check is feasible. Record the result or the specific reason a
@@ -582,10 +595,12 @@ Form competing hypotheses appropriate to the selected profile and reproduce or v
 smallest safe test or local scenario. The `tester` owns executable validation during the remediation lifecycle. Use
 Seer only as optional supporting evidence.
 
-In planning, do not run unit or integration tests merely to establish a baseline. Run one existing focused test only
-when its result can confirm or reject a leading hypothesis, identify the owning repository, or change readiness. Before
-running it, record the hypothesis, expected discriminating outcomes, disposition change, and a bounded executable
-preflight. If it only confirms an already-proven branch or its runner is known to be unavailable, defer it. Do not
+In planning, do not run unit or integration tests merely to establish a baseline. Run one authorized existing focused
+test only when its result can confirm or reject a leading hypothesis, identify the owning repository, or change
+readiness.
+Before running it, record the hypothesis, expected discriminating outcomes, disposition change, and a bounded executable
+preflight. Request any missing test authorization when the need arises using the shared gate. If it only confirms an
+already-proven branch or its runner is known to be unavailable, defer it. Do not
 repair environments, install missing test tools, or run broad suites. Put the focused regression and remaining suites
 in the implementation plan for remediation. Carry the affected entry points and their evidence references into the
 plan's regression strategy. Specify the replay or equivalent focused check, its expected result, and any prerequisites
@@ -594,8 +609,8 @@ still to resolve before running it.
 The Solution Architect accepts source paths and citations already verified in normalized evidence. It does not remap
 that path without a named discrepancy. In Standard, the Coordinator must verify that the terminal result consumed the
 exact normalized-evidence path; if it did not, return one correction to the same worker before fan-in. When missing
-indispensable evidence already selects `needs_input`, execute only the one smallest available check that could change
-that disposition before returning the gate result.
+indispensable evidence already selects `needs_input`, execute only the one smallest available check that is authorized
+and could change that disposition before returning the gate result.
 
 Before requesting clarification, apply the shared
 [Evidence-to-Hypothesis Gate](../contracts/workflow_execution.md#evidence-to-hypothesis-gate).
@@ -605,7 +620,7 @@ the smallest local or repository check it actually executed; the result in
 `checks_performed`; remaining unavailable checks in `checks_remaining`; and a
 plain-language next action. Missing production payloads, release mapping, or
 older events are uncertainties unless they are indispensable to a safe
-decision. Do not ask for production evidence before running an available local
+decision. Do not ask for production evidence before running an available authorized local
 replay or source-level check.
 
 When Contract Delta shows field-keyed baseline content reduced to scalar or message-only destination input, the result
@@ -683,7 +698,7 @@ materially different boundary or fix and at least one structured `observed_compe
 competing boundary, an affirmative current-run observation, and its evidence refs. Missing runtime confirmation,
 unavailable release mapping, and a merely possible code path are validation gates, not observed competing evidence.
 
-A clarification result is incomplete if a specific, feasible check within scope
+A clarification result is incomplete if a specific, authorized feasible check within scope
 that could materially change the conclusion remains unperformed, or if it only
 requests production data or repeats an unresolved question without reporting the
 consumed evidence, strongest hypothesis, `checks_performed`, and concrete next action. Record

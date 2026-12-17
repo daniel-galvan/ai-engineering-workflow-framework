@@ -16,7 +16,8 @@ Use these sections:
    inspected paths; separate the Sentry event from supplied-log occurrences and distinguish client revision identity
    from receiver deployment mapping. Preserve the selected event ID, UTC time, and material safe correlation, trace,
    resource, operation, workflow, and participant identifiers when present, with their source. Use the supplied
-   occurrence's UTC times and safe identifiers for correlation without assuming it is the same event.
+   occurrence's UTC times and safe identifiers for correlation without assuming it is the same event. Preserve observed
+   issue status, occurrence count, assignee, and relevant related-issue leads when available from the source gate.
    Surface Grafana links in selected evidence to the Coordinator with their source and access status.
 4. `## Confirmed Facts` — facts with evidence references; do not mix hypotheses into this section.
 5. `## Best Current Hypotheses` — each hypothesis, supporting and contradicting evidence, confidence, and limits.
@@ -37,8 +38,8 @@ fill incomplete coverage or use restored access. Use a configured Grafana connec
 as needed, reusing known tool details and avoiding repeated unchanged lookups when their results are available. If the
 connector cannot read the needed logs, try an authorized browser route when it can answer the same question, following
 the provider's browser-access policy.
-Do not broaden the search, invent identifiers, or exceed the existing Sentry query limits. If no identifier, relevant
-service, or authorized log route is available, record any material limitation.
+Stay within relevant known services and identifiers; do not invent identifiers or exceed the existing Sentry query
+limits. If no identifier, relevant service, or authorized log route is available, record any material limitation.
 
 In the existing sections, preserve the following with safe identifiers and evidence references:
 
@@ -50,6 +51,17 @@ In the existing sections, preserve the following with safe identifiers and evide
    until supported; a shared trace alone does not establish causation.
 3. The parent operation's observed outcome after a dependency failure: failed, retried, continued, reported success, or
    unknown. Keep queued, delivered, and archived distinct, and do not infer a later state from an earlier one.
+
+If the matching trace could distinguish a material cause, inspect it with the correct Sentry or application trace ID.
+Use the configured connector first and an authorized browser route only if needed. On the first read, summarize spans,
+counts, timing, statuses, coverage and limits in memory; avoid printing the entire trace or repeating an unchanged query
+when its result is available. When retries use different correlation IDs, use an already known resource ID in a short
+relevant-service query if it can establish nearby attempts or the durable outcome. An issue-level `same_trace` relation
+is a lead, not proof of the same request or cause.
+
+When coordination context could change the recommendation, search available related-work or discussion sources
+read-only for the exact issue, alert, or known resource. Record selected sources, timestamps, coverage and limits, and
+separate reported claims from verified observations. Empty or inaccessible optional sources do not block the run.
 
 If a material question remains, inspect the supplied repository and use relevant authorized read-only sources, such as
 database records or execution history, when a targeted check is feasible. Record the check and result or the specific

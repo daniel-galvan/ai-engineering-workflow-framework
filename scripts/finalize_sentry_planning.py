@@ -828,7 +828,7 @@ def _finalize_standard_sentry_in_place(
             uncertainty = (
                 "See blocking_unknowns and clarification_brief"
                 if awaiting_input
-                else "No blocking unknowns; remaining checks are plan gates"
+                else str(fix.get("confidence", {}).get("limits", "Remaining checks are plan gates"))
             )
         worker_trace_status = str(trace_audit["workers"].get(worker, "not supplied"))
         uncertainty = f"{uncertainty}; provider trace audit {worker_trace_status}"
@@ -926,12 +926,14 @@ def _finalize_standard_sentry_in_place(
             "Decision ref": "D-001", "Owner": "User", "Status": "Open",
         }]
     else:
+        claim_confidence = str(fix["confidence"]["level"]).strip().title()
+        claim_limits = str(fix["confidence"]["limits"]).strip()
         packet["claims"] = [
             {"Claim ID": "C-001", "Claim": str(fix["supported_remediation_boundary"]),
-             "Evidence refs": "E-001; E-002", "Confidence": "High", "Uncertainty": "Explicit in source artifacts",
+             "Evidence refs": "E-001; E-002", "Confidence": claim_confidence, "Uncertainty": claim_limits,
              "Status": "Supported"},
             {"Claim ID": "C-002", "Claim": str(fix["supported_intended_change"]),
-             "Evidence refs": "E-002", "Confidence": "High", "Uncertainty": "Validation remains planned",
+             "Evidence refs": "E-002", "Confidence": claim_confidence, "Uncertainty": claim_limits,
              "Status": "Supported"},
         ]
         packet["decisions"] = [{
@@ -999,6 +1001,13 @@ def _finalize_standard_sentry_in_place(
             "implementation_plan": "omitted; Fix Design returned awaiting_input/omit",
             "established": [str(value) for value in clarification["confirmed_facts"]],
             "best_current_explanations": explanations,
+            "incident_summary": {
+                "title": str(packet["work_item"]["ID"]) + ": Sentry investigation",
+                "what_happened": "; ".join(str(value) for value in clarification["confirmed_facts"]),
+                "evidence": str(confidence_basis) or "Supporting evidence is described in the current-run record.",
+                "possible_mitigation": "Not established; the remaining evidence is needed first.",
+                "broader_concern": str(confidence.get("limits", "Remaining uncertainty is in the clarification brief.")),
+            },
             "next_action": {
                 "owner": "User",
                 "action": str(clarification["plain_language_next_action"]),
@@ -1008,7 +1017,7 @@ def _finalize_standard_sentry_in_place(
                     else "Source-backed evidence selects one remediation boundary."
                 ),
             },
-            "artifacts": [str(record_path), str(evidence_path), str(clarification_path)],
+            "artifacts": [str(record_path), str(evidence_path), str(fix_path), str(clarification_path)],
             "execution": (
                 "standard/planning; analytical validation passed; deterministic clarification rendering passed; "
                 f"source changes not independently verified; runtime {closure_state}; {trace_audit['note']}"
@@ -1022,14 +1031,21 @@ def _finalize_standard_sentry_in_place(
         plan = fix["plan"]
         residual = plan.get("residual_uncertainty", "") if isinstance(plan, dict) else ""
         packet["handoff"] = {
-            "workflow_result": "Ready for implementation",
+            "workflow_result": "Draft plan ready for review; implementation approval pending",
             "implementation_plan": f"created at [implementation_plan.md]({plan_path}); approval pending; source and external changes not independently verified",
-            "established": [str(fix["supported_remediation_boundary"]), str(fix["supported_intended_change"])],
-            "best_current_explanations": ([{"explanation": str(confidence_basis), "confidence": "high",
-                                            "reason": str(residual)}] if confidence_basis else []),
+            "established": ["The investigation produced an unapproved plan for " + str(fix["supported_remediation_boundary"])],
+            "best_current_explanations": ([{"explanation": str(confidence_basis), "confidence": str(confidence["level"]),
+                                            "reason": str(confidence["limits"])}] if confidence_basis else []),
+            "incident_summary": {
+                "title": str(packet["work_item"]["ID"]) + ": " + str(plan["title"]),
+                "what_happened": "Best supported explanation: " + str(plan["root_cause"]),
+                "evidence": str(confidence_basis),
+                "possible_mitigation": str(fix["supported_intended_change"]),
+                "broader_concern": str(residual).strip() or "No broader concern was recorded.",
+            },
             "next_action": {"owner": "User", "action": "Review and explicitly approve the implementation plan.",
                             "complete_when": "Implementation approval is recorded before a remediation run begins."},
-            "artifacts": [str(record_path), str(evidence_path), str(plan_path)],
+            "artifacts": [str(record_path), str(evidence_path), str(fix_path), str(plan_path)],
             "execution": (
                 "standard/planning; analytical validation passed; deterministic rendering passed; "
                 f"source changes not independently verified; runtime {closure_state}; {trace_audit['note']}"

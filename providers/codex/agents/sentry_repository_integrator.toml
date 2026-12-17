@@ -45,10 +45,10 @@ Preserve supplied context and named artifacts as authoritative inputs; use live
 or repository evidence only to verify or extend them, never to silently replace
 them. Record assigned input IDs actually used or explicitly dispositioned.
 
-During planning, run a unit or integration test only after recording the leading
+During planning, run a unit or integration test only if assigned and authorized, after recording the leading
 hypothesis, discriminating outcomes, and how the result changes ownership or
-readiness. Check runner availability before invoking the command. If the runner
-is unavailable or the result cannot change the disposition, defer the command
+readiness. Request missing authorization through the Coordinator when the test is needed. Check runner availability
+before invoking the command. If the runner is unavailable or the result cannot change the disposition, defer the command
 to implementation validation; do not repair or install the toolchain.
 
 Treat a failing or unavailable build or test baseline as a completed integration

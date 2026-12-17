@@ -415,6 +415,19 @@ def render_handoff(packet: dict[str, object]) -> str:
             f"- {_explanation_text(item)}\n" for item in explanations
         )
     established = "".join(f"- {item}\n" for item in handoff["established"])
+    incident = handoff.get("incident_summary")
+    incident_block = ""
+    if incident is not None:
+        fields = ("title", "what_happened", "evidence", "possible_mitigation", "broader_concern")
+        if not isinstance(incident, dict) or any(not isinstance(incident.get(key), str) or not incident[key].strip()
+                                                 for key in fields):
+            raise ValueError("incident_summary must contain the complete plain-language summary")
+        incident_block = (
+            f"\n{incident['title']}\n\nWhat happened:\n{incident['what_happened']}\n\n"
+            f"What the evidence shows:\n{incident['evidence']}\n\n"
+            f"Possible mitigation:\n{incident['possible_mitigation']}\n\n"
+            f"Broader concern:\n{incident['broader_concern']}\n"
+        )
     worker_results = [row for row in packet.get("worker_results", []) if isinstance(row, dict)]
     handoff_result = next((row for row in worker_results
                            if row.get("Worker") == "handoff" and row.get("Outcome") == "complete"), None)
@@ -469,7 +482,7 @@ Workflow result: {handoff['workflow_result']}
 - Implementation plan: {plan}
 
 What we established:
-{established}{explanation_block}
+{established}{explanation_block}{incident_block}
 Next action:
 - Owner: {handoff['next_action']['owner']}
 - Action: {handoff['next_action']['action']}

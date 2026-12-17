@@ -1419,11 +1419,11 @@ class TechOpsCorrections(unittest.TestCase):
             def check():
                 with patch.object(runtime_checks, "_verified_dispatch_content", return_value="prefix\n" + json.dumps(packet) + "\n"):
                     return runtime_checks.planning_permission_errors(trace)
-            self.assertEqual(check(), [])
+            self.assertIn("planning_operation_not_authorized:test_run", check())
             for command in ("bazel test //...", "go test ./...", "python3 -m unittest discover", "pytest",
                             "python3 -m pytest -q"):
                 trace["tool_trace"][0]["arguments"]["cmd"] = command
-                self.assertIn("planning_diagnostic_test_not_focused", check())
+                self.assertIn("planning_operation_not_authorized:test_run", check())
             packet["run_input_manifest"]["inputs"].append({"Authority": "User", "Classification": "execution authorization",
                                                            "Status": "Approved", "Authorized operations": ["test_run"]})
             self.assertEqual(check(), [])
@@ -1434,6 +1434,16 @@ class TechOpsCorrections(unittest.TestCase):
             packet["run_input_manifest"]["inputs"].append({"Authority": "User", "Classification": "execution restriction",
                                                            "Denied operations": ["test_run"]})
             self.assertIn("planning_operation_not_authorized:test_run", check())
+            packet["run_input_manifest"]["inputs"].append({"Authority": "User", "Classification": "execution authorization",
+                                                           "Status": "Approved", "Authorized operations": ["test_run"]})
+            self.assertIn("planning_operation_not_authorized:test_run", check())
+            packet["agent"] = "sentry_solution_architect"
+            packet["worker_contract"]["contract"] = "/package/playbooks/sentry_issue_remediation.md"
+            packet["run_input_manifest"]["inputs"] = []
+            self.assertIn("planning_operation_not_authorized:test_run", check())
+            packet["run_input_manifest"]["inputs"].append({"Authority": "User", "Classification": "execution authorization",
+                                                           "Status": "Approved", "Authorized operations": ["test_run"]})
+            self.assertEqual(check(), [])
             packet["agent"] = "current_state_investigator"
             packet["run_input_manifest"]["inputs"] = []
             self.assertIn("planning_operation_not_authorized:test_run", check())

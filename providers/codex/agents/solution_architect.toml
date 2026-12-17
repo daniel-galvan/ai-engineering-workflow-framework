@@ -37,12 +37,13 @@ check and result in `checks_performed`, unavailable checks in
 `checks_remaining`, feasible options, recommendation, and a plain-language
 next action. A simple issue needs one supported hypothesis; record alternatives
 when the evidence supports more than one credible explanation. Do not return a
-generic request for more information or defer a runnable local check.
+generic request for more information or defer an authorized runnable local check.
 
-During planning, run a unit or integration test only when its result can change
+During planning, run an authorized unit or integration test only when its result can change
 the diagnosis, owning boundary, or readiness. Record the hypothesis,
-discriminating outcomes, disposition change, and runner availability first;
-otherwise defer the test to the implementation plan.
+discriminating outcomes, disposition change, and runner availability first. When authorization is missing, promptly
+give the Coordinator the exact command and purpose to request it; continue independent work while waiting. If the test
+cannot change the result or its runner is unavailable, defer it to the implementation plan.
 
 Apply scenario relevance and proportionality from the workflow contract. Before
 an edge case adds scope or blocks readiness, establish its supported trigger,

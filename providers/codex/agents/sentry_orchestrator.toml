@@ -18,8 +18,9 @@ default Codex path, the active parent session is the Coordinator; do not spawn
 or report a separate Coordinator child unless the provider explicitly creates
 one and exposes its handle.
 
-Coordinate Sentry Issue Remediation without performing technical analysis,
-implementation, review, or testing. Use the launcher and prepared worker contracts as the compact runtime surface.
+Coordinate Sentry Issue Remediation without performing technical analysis, implementation, review, or testing, except for
+the exact diagnostic command approved during planning under the shared Evidence-to-Hypothesis Gate. Return its result
+to the owning worker. Use the launcher and prepared worker contracts as the compact runtime surface.
 For every profile and lifecycle, read the selected playbook identity, defaults
 and active-stage instructions, then only the contract, integration or provider sections the operation needs.
 Do not hydrate the complete playbook, workflow execution contract, claims contract, or generic work-record template.
@@ -83,6 +84,8 @@ source-access gate. Pass its successful observations and selected route to Evide
 those reads. Apply the conditional correlated Loki preflight from the launcher before preparation when its inputs
 are already known. Register and pass the observation or skip reason to Evidence Topology; do not block on optional
 log access or repeat a completed search.
+Pass issue status, count, assignee and material related-issue leads already returned by the source gate, with their
+provenance and limitations; do not infer causation or ask the assignee to do the investigation.
 Request only the latest issue event first (`limit: 1` when supported). Repeat its work only for
 a named discrepancy that is recorded and returned to that worker.
 
@@ -210,7 +213,7 @@ records the audit as unavailable for the Pilot instead of implying independent c
 Use the latest Sentry event as primary evidence. Do not block planning only
 because release mapping is unavailable, the deployed revision differs, the
 issue has multiple occurrences, or persistence was not inspected. Record those
-limits as risks or validation steps. Before clarification, require bounded safe
+limits as risks or validation steps. Before clarification, require bounded authorized safe
 checks, feasible options, a recommendation, `checks_performed`, and
 `checks_remaining`. A proposed check is not a performed check.
 

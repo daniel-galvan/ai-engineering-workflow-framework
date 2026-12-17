@@ -151,6 +151,8 @@ def self_test() -> None:
         artifact_root = Path(json.loads(prepared.stdout)["artifact_root"])
         (artifact_root / "normalized_evidence.md").write_text(fixture["normalized_evidence"])
         fixture_fix = json.loads(json.dumps(fixture["fix_design_result"]))
+        fixture_fix["confidence"]["level"] = "medium"
+        fixture_fix["confidence"]["basis"] = "The current-run trace shows two calls and a final cancellation."
         fixture_fix["worker_handle"] = "/root/fix_design"
         fixture_fix["inputs_consumed"] = [*fixture_fix["inputs_consumed"], "USER-001"]
         (artifact_root / "fix_design_result.json").write_text(
@@ -192,6 +194,14 @@ def self_test() -> None:
         assert fixture_fix['supported_intended_change'] in summary
         assert fixture_fix['plan']['residual_uncertainty'] in summary
         recorded = json.loads((artifact_root / "finalization_packet.json").read_text())
+        assert recorded["handoff"]["best_current_explanations"][0]["confidence"] == "medium"
+        assert recorded["handoff"]["best_current_explanations"][0]["reason"] == fixture_fix["confidence"]["limits"]
+        claim_confidence = {row["Claim ID"]: row["Confidence"] for row in recorded["claims"]
+                            if row["Claim ID"] in {"C-001", "C-002"}}
+        assert claim_confidence == {"C-001": "Medium", "C-002": "Medium"}
+        assert fixture_fix["supported_intended_change"] not in recorded["handoff"]["established"]
+        assert str(artifact_root / "fix_design_result.json") in recorded["handoff"]["artifacts"]
+        assert recorded["handoff"]["incident_summary"]["evidence"] == fixture_fix["confidence"]["basis"]
         fix_worker = next(row for row in recorded["workers"] if row["Worker"] == "fix-design")
         assert fix_worker["Configured model/effort"] != fix_worker["Provider-observed model/effort"]
         assert fix_worker["Provider-observed model/effort"] == "gpt-6.1-terra / high"
@@ -371,6 +381,7 @@ def self_test() -> None:
         assert {path.name: path.read_bytes() for path in awaiting_root.iterdir() if path.is_file()} == before
         (awaiting_root / "fix_design_result.json").write_bytes(accepted_fix)
         assert len(awaiting_packet["handoff"]["best_current_explanations"]) == 1
+        assert "Not established" in awaiting_packet["handoff"]["incident_summary"]["possible_mitigation"]
         assert "| Next action | Not provided |" not in awaiting_record
         assert json.loads((awaiting_root / "handoff_delivery.json").read_text())["status"] == "pending"
         response = subprocess.run([sys.executable, str(ROOT / "scripts/finalize_work_record.py"),

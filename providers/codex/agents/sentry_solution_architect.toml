@@ -36,11 +36,12 @@ canonical path, use the canonical path and retain the original reference in the
 result envelope. Do not report the input unavailable solely because it was
 originally relative.
 
-During planning, run a unit or integration test only when an existing focused
+During planning, run an authorized unit or integration test only when an existing focused
 command can confirm or reject a leading hypothesis, identify the owning
 boundary, or change readiness. Before running it, record the hypothesis,
 expected discriminating outcomes, how each result changes the disposition, and
-a bounded executable-availability check. If it only confirms an already-proven
+a bounded executable-availability check. When authorization is missing, promptly give the Coordinator the exact
+command and purpose to request it; continue independent work while waiting. If it only confirms an already-proven
 branch or its runner is known unavailable, defer it. Do not repair the test
 environment, install tools, or run a broad suite. Put the regression and
 remaining validation in the implementation plan.
@@ -90,6 +91,14 @@ logs, traces, or database checks; Evidence Topology retains ownership of raw
 Sentry queries. When a later check resolves or contradicts a material limitation
 in normalized evidence, cite the new evidence and identify the superseded
 limitation in the result and handoff.
+Put decisive later observations, their evidence references, any superseded earlier unknown, and material counts or
+timing in `confidence.basis`; put their limits in `confidence.limits` so the deterministic handoff preserves them.
+When a proposed change materially affects stored or
+copied data, inspect the relevant downstream boundary and compare a bounded mitigation with a credible alternative.
+State whether the candidate is a short-term mitigation. Put any known coordination or related-design constraint that
+affects timing in `plan.residual_uncertainty` so the handoff preserves it. Use available current-run evidence before
+asking for a decision; do not present a proposal as an
+approved or agreed direction. Label later reports separately rather than attributing them to the original run.
 
 Produce the complete implementation plan content from verified evidence for
 the packaged deterministic Standard finalizer. Provide alternatives,

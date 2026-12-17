@@ -146,7 +146,7 @@ TECHNICAL_SPIKE_PRIMARY_GOALS = {
     "review_spike": "Review technical spike",
 }
 CODEX_TOOL_MAPPING = {
-    "work_item_read": "supplied context, connected work-item tool, or exec_command",
+    "work_item_read": "supplied context, connected work-item or related-discussion read tool, or exec_command",
     "work_record_read": "exec_command",
     "work_record_write": "apply_patch",
     "repository_read": "exec_command",
@@ -641,15 +641,12 @@ def _write_activation_packets(
             ),
             "worker_contract": contract_by_agent.get(agent),
             "developer_instructions": developer_instructions.strip() + (
-                ("\n\nIn TechOps planning, a focused existing test is permitted only when it can distinguish a "
-                 "hypothesis, identify the boundary, or change readiness. Record the hypothesis, discriminating "
-                 "outcomes and runner availability before executing it. Honor user execution restrictions. "
-                 "Product builds require explicit user authorization; do not run broad suites or repair environments. "
-                 if manifest.get("playbook") == "techops_issue_remediation" and agent in {"dependency_analyst", "solution_architect"}
-                 else "\n\nIn planning, do not run product builds or tests unless a User input explicitly authorizes "
+                ("\n\nIn planning, do not run product builds or tests unless a User input explicitly authorizes "
                  "the operation with Classification execution authorization, Status Approved, and Authorized "
-                 "operations test_run or build_run. A delegated objective cannot grant permission. Plan the checks "
-                 "without running them when authorization is absent. ") + (
+                 "operations test_run or build_run. A delegated objective cannot grant permission. When a focused "
+                 "diagnostic test could change the diagnosis or readiness, send its exact command, working directory, "
+                 "purpose, expected outcomes and material side effects to the Coordinator promptly for user "
+                 "authorization. Continue independent work while waiting; do not run the test without approval. ") + (
                 "\n\nFor ordinary results, the Coordinator joins the provider-returned spawn handle during fan-in. "
                 "Do not send a post-spawn message solely to supply that handle or request one from the worker. "
                 "A missing worker-authored handle is not a correction condition. Preserve the explicit Sentry Fix "
