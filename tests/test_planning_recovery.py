@@ -139,7 +139,7 @@ class PlanningRecovery(unittest.TestCase):
             planning_recovery=True, approval_reference='Resume planning')
         self.assertEqual(recovered['worker_model_mode'], 'configured')
         self.assertNotEqual(recovered['run_id'], self.prepared['run_id'])
-        self.assertEqual(recovered['bindings']['solution_architect']['model'], 'gpt-6.2-sol')
+        self.assertEqual(recovered['bindings']['solution_architect']['model'], 'gpt-6.3-astra')
         self.assertEqual(recovered['bindings']['solution_architect']['effort'], 'medium')
         archive = Path(recovered['archived_prior_run'])
         manifest = json.loads((archive / 'archive_manifest.json').read_text())

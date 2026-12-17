@@ -4,7 +4,7 @@ version: 0.5.39
 status: Pilot
 provider: codex
 provider_independent_profiles: true
-baseline_id: codex-role-policy-gpt61-terra-gpt62-sol-luna-v20261214
+baseline_id: codex-role-policy-gpt61-terra-gpt63-astra-luna-v20261216
 owner: Engineering
 last_updated: 2026-12-14
 ---
@@ -18,7 +18,7 @@ of optimal model selection.
 
 The baseline is identified by `baseline_id` in front matter and shared across these playbooks. Profiles select which
 roles run; they do not change a role's model or reasoning effort. Record the baseline ID plus requested and resolved
-values in the work record, and revise it only from comparable evaluation evidence.
+values in the work record, and evaluate changes with comparable evidence.
 
 Codex policy labels map to configuration values as follows:
 
@@ -32,13 +32,11 @@ Codex policy labels map to configuration values as follows:
 | Ultra        | `ultra` (Codex App/runtime-specific; not portable) |
 
 This baseline uses `gpt-6.1-terra` for coordination, investigation, dependency analysis, repository integration,
-implementation, and testing. It uses `gpt-6.2-sol` for design and review and `gpt-6-luna` for documentation.
-Verify exact model/effort availability for each run. Adopting Astra requires a separate policy revision and runtime
-verification.
+implementation, and testing. It uses `gpt-6.3-astra` for design and review and `gpt-6-luna` for documentation.
+The Astra settings are a trial. Verify exact model/effort availability for each run and compare actual results.
 
-GPT-6.2 Sol supports `low`, `medium` (default), `high`, `xhigh`, and `max`. It does not support `none` or `minimal`.
-GPT-6.1 Terra and GPT-6 Luna also support `none`. `Ultra` remains Codex App/runtime-specific and must be verified in the
-target runtime before use.
+GPT-6.3 Astra supports `medium` effort in the current runtime. GPT-6.1 Terra and GPT-6 Luna support `none`.
+`Ultra` remains Codex App/runtime-specific and must be verified in the target runtime before use.
 
 ## Evaluation guidance
 
@@ -50,8 +48,8 @@ When comparing runs that use images, record the run dates and consider reevaluat
 and Luna image encoding fix on September 25, 2026.
 
 OpenAI's family prompting advice is based on behavior observed with Astra. Evaluate it with the selected model before
-claiming the same behavior for Sol: make instruction precedence, authorized persistence, delegation, and proportionate
-verification explicit. See the
+assuming the same behavior for other models: make instruction precedence, authorized persistence, delegation, and
+proportionate verification explicit. See the
 [model and migration guidance](https://developers.openai.com/api/docs/guides/latest-model) and
 [API changelog](https://developers.openai.com/api/docs/changelog).
 
@@ -63,8 +61,8 @@ verification explicit. See the
 | Current-State Investigator | `gpt-6.1-terra` | High          | `high`     |
 | Dependency Analyst         | `gpt-6.1-terra` | High          | `high`     |
 | Repository Integrator      | `gpt-6.1-terra` | Medium        | `medium`   |
-| Solution Architect         | `gpt-6.2-sol`   | Medium        | `medium`   |
-| Reviewer                   | `gpt-6.2-sol`   | Medium        | `medium`   |
+| Solution Architect         | `gpt-6.3-astra` | Medium        | `medium`   |
+| Reviewer                   | `gpt-6.3-astra` | Medium        | `medium`   |
 | Implementer                | `gpt-6.1-terra` | High          | `high`     |
 | Tester                     | `gpt-6.1-terra` | High          | `high`     |
 | Documenter                 | `gpt-6-luna`    | High          | `high`     |

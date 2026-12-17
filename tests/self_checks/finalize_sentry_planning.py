@@ -202,7 +202,7 @@ def self_test() -> None:
         assert recorded["handoff"]["incident_summary"]["evidence"] == fixture_fix["confidence"]["basis"]
         fix_worker = next(row for row in recorded["workers"] if row["Worker"] == "fix-design")
         assert fix_worker["Configured model/effort"] == fix_worker["Provider-observed model/effort"]
-        assert fix_worker["Provider-observed model/effort"] == "gpt-6.2-sol / medium"
+        assert fix_worker["Provider-observed model/effort"] == "gpt-6.3-astra / medium"
         assert len(recorded["repositories"]) == 2
         assert recorded["repositories"][1]["Full revision"] == _git(receiver, "rev-parse", "HEAD")
         cli = subprocess.run([sys.executable, str(ROOT / "scripts/finalize_sentry_planning.py"),

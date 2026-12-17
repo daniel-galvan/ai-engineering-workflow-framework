@@ -76,7 +76,7 @@ STALE_FINALIZER_REFERENCE = (
 )
 
 
-MODEL_BASELINE_ID = "codex-role-policy-gpt61-terra-gpt62-sol-luna-v20261214"
+MODEL_BASELINE_ID = "codex-role-policy-gpt61-terra-gpt63-astra-luna-v20261216"
 
 POLICY_EFFORTS = {
     "Light": "low",

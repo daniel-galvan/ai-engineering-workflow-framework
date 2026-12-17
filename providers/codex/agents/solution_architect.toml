@@ -1,6 +1,6 @@
 name = "solution_architect"
 description = "Deep architecture and implementation-planning agent for engineering work."
-model = "gpt-6.2-sol"
+model = "gpt-6.3-astra"
 model_reasoning_effort = "medium"
 
 developer_instructions = """
