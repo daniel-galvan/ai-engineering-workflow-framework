@@ -158,7 +158,8 @@ class ExecutionLayers(unittest.TestCase):
         launch = re.search(r"## Minimal launch\s+.*?```text\n(.*?)```", template, re.S)
         self.assertIsNotNone(launch)
         self.assertEqual(launch.group(1).strip(), (
-            "$ai-engineering-workflows:run Run the TechOps Issue Remediation playbook.\n\n"
+            "$ai-engineering-workflows:run Run the TechOps Issue Remediation playbook.\n"
+            "I explicitly request each worker's assigned model and reasoning effort from the Model Effort Policy.\n\n"
             "Work item: <TECHOPS-JIRA-ID-OR-URL>\n"
             "Playbook: playbooks/techops_issue_remediation.md"
         ))

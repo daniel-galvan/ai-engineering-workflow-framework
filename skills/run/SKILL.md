@@ -369,9 +369,13 @@ after initialization.
    `--help` once. Do not infer flags from prose labels, reuse options from another helper, or invent aliases.
    This skill explicitly requests in-task delegation. For each selected worker, set `fork_turns: "none"` and pass
    the exact `model` and `reasoning_effort` from the prepared policy binding to `spawn_agent`.
-   When the host accepts explicit skill instructions for model and effort, this request satisfies that condition.
-   Proceed without asking the user to repeat it. If the host requires a direct user request, check the user's
-   instructions for that authorization. If missing, ask once for the required permission before preparation.
+   Check the user's actual message. A request to use each worker's policy model and effort covers all selected
+   roles without listing model names. Never infer a direct user request from a template the user did not send.
+   If the tool requires a direct user request even though general instructions allow skill authorization, follow
+   the tool requirement. If permission is missing, pause before preparation and ask once:
+   "Should I use each worker's assigned model and reasoning effort from the Model Effort Policy?"
+   Resume on confirmation. Missing permission is a pending question, not `provider_configuration_unavailable`.
+   When skill instructions alone suffice, proceed without asking.
    Before `prepare_run.py`, check that the current task exposes its in-task collaboration tool. If the tool is absent
    or a higher-priority instruction prohibits the required delegation, stop with `worker_runtime_unavailable` and name
    the missing tool or exact restriction. If the host prohibits or rejects a required worker setting, stop with

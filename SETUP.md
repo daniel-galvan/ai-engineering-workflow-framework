@@ -89,6 +89,7 @@ Select the `ai-engineering-workflows:run` skill in the prompt. A plugin mention 
 
 ```text
 Use $ai-engineering-workflows:run.
+I explicitly request each worker's assigned model and reasoning effort from the Model Effort Policy.
 Work item: <stable ID or URL>
 ```
 
@@ -118,6 +119,7 @@ the bundled definitions, or supply an installed and verified local view.
 
 ```text
 $ai-engineering-workflows:run Run the TechOps Issue Remediation playbook.
+I explicitly request each worker's assigned model and reasoning effort from the Model Effort Policy.
 
 Work item: TECHOPS-12345 (https://your-company.atlassian.net/browse/TECHOPS-12345)
 Playbook: playbooks/techops_issue_remediation.md
@@ -131,6 +133,7 @@ current one is not the source repository.
 
 ```text
 Use $ai-engineering-workflows:run.
+I explicitly request each worker's assigned model and reasoning effort from the Model Effort Policy.
 
 Execution repository (main checkout for durable .thoughts artifacts):
 /absolute/path/to/execution-repository
@@ -159,6 +162,7 @@ NONE
 
 ```text
 Use $ai-engineering-workflows:run. Run the Sentry Issue Remediation playbook.
+I explicitly request each worker's assigned model and reasoning effort from the Model Effort Policy.
 
 Work item: MAIL-API-42
 Sentry issue: https://example-org.sentry.io/issues/1234567890/

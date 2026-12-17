@@ -47,6 +47,7 @@ the active equivalent worktree.
 
 ```text
 Use $ai-engineering-workflows:run.
+I explicitly request each worker's assigned model and reasoning effort from the Model Effort Policy.
 Work item: <JIRA-TICKET-ID-OR-URL>
 Playbook: playbooks/feature_delivery.md
 Execution profile: standard
@@ -115,6 +116,7 @@ The short run-specific request is:
 
 ```text
 Use $ai-engineering-workflows:run.
+I explicitly request each worker's assigned model and reasoning effort from the Model Effort Policy.
 Run Feature Delivery specification_assessment for <EPIC-ID>. Assess whether the Stories produced by the completed
 Spike cover the Epic's required behavior and are ready for implementation.
 ```

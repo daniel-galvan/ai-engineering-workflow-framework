@@ -16,6 +16,7 @@ Select the `ai-engineering-workflows:run` skill in Codex; mentioning the plugin 
 
 ```text
 Use $ai-engineering-workflows:run. Run the Sentry Issue Remediation playbook.
+I explicitly request each worker's assigned model and reasoning effort from the Model Effort Policy.
 
 Work item: <STABLE-WORK-ITEM-ID-OR-URL>
 Sentry issue: <FULL-SENTRY-ISSUE-URL>

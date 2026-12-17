@@ -29,6 +29,7 @@ active equivalent worktree.
 
 ```text
 Use $ai-engineering-workflows:run.
+I explicitly request each worker's assigned model and reasoning effort from the Model Effort Policy.
 Work item: <SPIKE-JIRA-ID-OR-URL>
 Playbook: playbooks/technical_spike.md
 Execution profile: standard

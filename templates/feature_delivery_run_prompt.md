@@ -30,6 +30,7 @@ Do not open unassigned `.thoughts` run archives. Use `None` for unused optional 
 
 ```text
 Run the Feature Delivery playbook.
+I explicitly request each worker's assigned model and reasoning effort from the Model Effort Policy.
 
 Work item: <JIRA-TICKET-ID-OR-URL>
 Playbook: <PATH-TO>/ai-engineering-workflow-framework/playbooks/feature_delivery.md

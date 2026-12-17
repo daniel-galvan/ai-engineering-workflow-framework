@@ -43,6 +43,7 @@ use the active equivalent worktree.
 
 ```text
 $ai-engineering-workflows:run Run the TechOps Issue Remediation playbook.
+I explicitly request each worker's assigned model and reasoning effort from the Model Effort Policy.
 
 Work item: <TECHOPS-JIRA-ID-OR-URL>
 Playbook: playbooks/techops_issue_remediation.md
@@ -64,6 +65,7 @@ changed:
 
 ```text
 Use $ai-engineering-workflows:run.
+I explicitly request each worker's assigned model and reasoning effort from the Model Effort Policy.
 Work item: <TECHOPS-JIRA-ID-OR-URL>
 Playbook: playbooks/techops_issue_remediation.md
 Lifecycle: remediation
