@@ -172,49 +172,53 @@ The [Sentry example](examples/sentry_issue_remediation.md) includes an offline r
 
 ## Codex agent setup
 
-Start a chat in the framework checkout and name the target repository in the run prompt. When Codex exposes the
-framework's named roles, the launcher checks them against the installed package. The target needs no local agents.
-Keep the checkout and plugin in sync. If the chat project lacks the role links, the optional setup below creates them.
+Set up named workers once in the repository where you **start the Codex chat**.
+
+- **Framework chat** — Use the framework checkout as `CHAT_REPO` and name the target repository in your prompt.
+  The target needs no local links.
+- **Product repository chat** — Set `CHAT_REPO` to that repository and run your usual prompt there. Supplying the
+  framework's agent directory in a prompt alone does not register the roles with Codex.
+
+Use absolute paths below. The example links all 14 role definitions, including both Orchestrators, to their originals
+in the framework. Each link gets its own local Git exclusion in `.git/info/exclude`. The shared `.gitignore` stays
+unchanged. Inspect existing entries first. The commands reuse matching links and stop on a conflicting file.
 
 ```bash
 FRAMEWORK_DIR="/absolute/path/to/ai-engineering-workflow-framework"
+CHAT_REPO="/absolute/path/to/product-repository"
 
-mkdir -p "$FRAMEWORK_DIR/.codex/agents"
-for agent_file in "$FRAMEWORK_DIR/providers/codex/agents"/*.toml; do
-  agent_name="$(basename "$agent_file")"
-  ln -s "$agent_file" "$FRAMEWORK_DIR/.codex/agents/$agent_name"
-done
+(
+  set -eu
+  cd "$CHAT_REPO"
+  exclude=$(git rev-parse --git-path info/exclude)
+  mkdir -p .codex/agents
+  for source in "$FRAMEWORK_DIR"/providers/codex/agents/*.toml; do
+    test -f "$source"
+    link=".codex/agents/$(basename "$source")"
+    if [ -e "$link" ] || [ -L "$link" ]; then
+      if ! [ -L "$link" ] || ! [ "$link" -ef "$source" ]; then
+        echo "Check conflicting file: $link" >&2
+        exit 1
+      fi
+    else
+      ln -s "$source" "$link"
+    fi
+    grep -Fxq "/$link" "$exclude" || printf '\n/%s\n' "$link" >> "$exclude"
+  done
+)
 ```
 
-The symlinks are a local runtime view, not a second source of truth. Keep the framework agent files in the framework
-repository. If the framework checkout already has `.codex/agents/`, inspect existing entries before adding links.
-
-Verify the runtime view with a directory listing that preserves symlinks. For example:
+Verify the link targets and the Git rule for each file. The final command should list no new framework links.
 
 ```bash
-AGENT_DIR="$FRAMEWORK_DIR/.codex/agents"
-test -d "$AGENT_DIR" && ls -la "$AGENT_DIR"
-find "$AGENT_DIR" -maxdepth 1 \( -type f -o -type l \) -print
-for agent_file in "$AGENT_DIR"/*.toml; do
-  [ -e "$agent_file" ] || [ -L "$agent_file" ] || continue
-  if [ -L "$agent_file" ] && [ ! -e "$agent_file" ]; then
-    echo "Broken symlink: $agent_file"
-    exit 1
-  fi
-done
+ls -la "$CHAT_REPO/.codex/agents"
+git -C "$CHAT_REPO" check-ignore -v -- "$CHAT_REPO"/.codex/agents/*.toml
+git -C "$CHAT_REPO" status --short --untracked-files=all -- .codex/agents
 ```
 
-Do not conclude that the directory or configuration is absent from an empty `find -type f` result: symlinks are not
-regular files. Record whether the path is absent, empty, inaccessible, has no matching entries, or contains broken
-links.
-
-The links are useful because they:
-
-- let Codex discover the provider-specific workers in the framework chat;
-- keep one authoritative copy of each agent definition in the framework;
-- make agent policy updates available to execution repositories without copying or manually synchronizing files; and
-- keep provider configuration local to the developer's machine rather than adding runtime-specific files to the code
-  repository's source history.
+Open a new Codex chat in `CHAT_REPO`. When Codex exposes the named roles, the launcher checks their definitions
+against the installed plugin and selects them by name. Keep the framework checkout and installed plugin in sync.
+If Codex still asks for model permission, check that the new chat exposes the named roles and that the links resolve.
 
 The links do not grant permissions, create delegation capability, or force a worker to run. The playbook and runtime
 still determine whether a worker is required, available, activated, and completed.
