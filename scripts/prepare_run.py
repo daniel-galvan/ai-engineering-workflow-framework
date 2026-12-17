@@ -531,6 +531,8 @@ def _initial_packet(
 
 def _agent_binding(name: str, runtime_agents: Path | None, *, native: bool = False) -> dict[str, str]:
     runtime_file = runtime_agents / f"{name}.toml" if runtime_agents else None
+    if native and runtime_file and runtime_file.is_symlink():
+        raise ValueError(f"native_worker_file_symlink:{name}:link the agents directory instead")
     source = runtime_file if runtime_file and runtime_file.is_file() else BUNDLED_AGENTS / f"{name}.toml"
     if not source.is_file():
         raise ValueError(f"provider_configuration_unavailable:{name}")
@@ -3581,9 +3583,9 @@ def prepare_run(
         playbook, workflow_objective, requested_outcome, validated_supplied,
         allow_default_provenance=goal_defaults_used,
     )
+    if native_workers and runtime_agents is None:
+        runtime_agents = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex") / "agents"
     resolved_runtime_agents = runtime_agents.resolve() if runtime_agents else None
-    if native_workers and not resolved_runtime_agents:
-        raise ValueError("native_worker_directory_required")
     manifest = resolve_bindings(playbook, resolved_runtime_agents, native_workers=native_workers)
     manifest["worker_model_mode"] = worker_model_mode
     manifest["prepared_at"] = datetime.now(UTC).isoformat().replace("+00:00", "Z")

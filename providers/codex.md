@@ -107,14 +107,10 @@ the gate unless an explicit current user decision or bounded evidence resolves i
 The canonical Codex model and effort mapping is defined in
 [`codex/model_effort_policy.md`](codex/model_effort_policy.md).
 
-Custom agent definitions are stored in [`codex/agents/`](codex/agents/). An execution repository MAY expose these files
-under `.codex/agents/` using symlinks or another provider-specific installation mechanism. The framework/plugin remains
-the source of truth; the execution repository contains only an optional runtime view.
-
-Verify the runtime view before using it or reporting it as unavailable. Check the directory itself, list hidden entries,
-inspect both regular files and symlinks, and verify symlink targets. An empty filtered search is not evidence that
-`.codex/agents/` is absent; distinguish absent, empty, inaccessible, no matching entries, and broken symlink in the work
-record.
+Use one shared Codex agents directory pointing to [the framework definitions](codex/agents/).
+Native preparation defaults to `$CODEX_HOME/agents` or `~/.codex/agents`. A verified project directory may be
+selected explicitly. The directory can be a symlink, but each worker TOML must be a regular file. See
+[Codex agent setup](../SETUP.md#codex-agent-setup).
 
 Sentry uses specialized agents only where its investigation differs from the generic role: orchestration, Sentry
 evidence, failure topology, repository integration, and fix design. It reuses the generic Implementer, Reviewer, Tester,

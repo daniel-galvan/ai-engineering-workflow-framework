@@ -368,10 +368,10 @@ after initialization.
    Use the documented command forms and prepared script paths. Before using an unfamiliar CLI form, read that script's
    `--help` once. Do not infer flags from prose labels, reuse options from another helper, or invent aliases.
    This skill explicitly requests in-task delegation. Prefer named Codex workers. When `spawn_agent` exposes
-   the playbook's worker roles through `agent_type` and the chat project's `.codex/agents` contains those roles,
-   pass `--native-workers` to `prepare_run.py` with `--runtime-agents <chat-project>/.codex/agents` on fresh and
-   recovered runs. When launching from the framework, use its registered roles even when the execution repository
-   is elsewhere. Never install roles in the target repository. Use the role without model or effort overrides.
+   the playbook's worker roles through `agent_type`, pass `--native-workers` to `prepare_run.py` on fresh and
+   recovered runs. This uses the shared Codex agents directory (`~/.codex/agents` by default). If the chat project
+   supplies the roles locally, pass its verified directory with `--runtime-agents`. Never install roles in the
+   target repository. Use the role without model or effort overrides.
    If named roles are unavailable, use explicit policy settings when permitted. If the tool requires a direct user
    request for overrides and none was supplied, ask once before preparation. Never infer permission from a template.
    Do not bypass a failed role or policy check by switching launch methods.
@@ -861,8 +861,8 @@ after initialization.
    terminal record. Use only this chat, current-run artifacts and verified current-run worker chats. Do not search or
    read other memory files, unrelated session logs or unrelated chats unless the current user identifies and authorizes
    that exact source. Do not read unassigned
-   historical `.thoughts` artifacts. The execution repository does not need local agents. When the chat project
-   supplies no named roles, resolve the bundled provider definitions or selected work-graph model/effort
+   historical `.thoughts` artifacts. The execution repository does not need local agents. When Codex exposes
+   no named roles, resolve the bundled provider definitions or selected work-graph model/effort
    binding; record the source, status, and prepared model mode. Active artifacts are direct
    children of the prepared artifact root; do not search or reuse archived runs unless the user
    explicitly requests continuation or recovery. Preserve template field

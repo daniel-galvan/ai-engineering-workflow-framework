@@ -36,7 +36,7 @@ class WorkerModelPolicy(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             agents = Path(directory)
             for source in BUNDLED_AGENTS.glob("*.toml"):
-                (agents / source.name).symlink_to(source)
+                (agents / source.name).write_bytes(source.read_bytes())
             for playbook in ("feature_delivery", "techops_issue_remediation", "sentry_issue_remediation",
                              "technical_spike", "vulnerability_investigation"):
                 run = resolve_bindings(playbook, agents, native_workers=True)
@@ -50,6 +50,10 @@ class WorkerModelPolicy(unittest.TestCase):
                                    {"reasoning_effort": "low"}, {"fork_turns": "all"}):
                         self.assertTrue(worker_launch_errors(launch | change, binding, "configured", role))
             reviewer = agents / "reviewer.toml"
+            reviewer.unlink()
+            reviewer.symlink_to(BUNDLED_AGENTS / reviewer.name)
+            with self.assertRaisesRegex(ValueError, "native_worker_file_symlink:reviewer"):
+                resolve_bindings("feature_delivery", agents, native_workers=True)
             reviewer.unlink()
             with self.assertRaisesRegex(ValueError, "native_worker_definition_mismatch:reviewer"):
                 resolve_bindings("feature_delivery", agents, native_workers=True)

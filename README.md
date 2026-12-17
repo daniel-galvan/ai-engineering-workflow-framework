@@ -100,8 +100,9 @@ Profile and lifecycle are optional overrides for a new default run:
 The selected playbook and provider role policy derive workers, skills, tools, models, and reasoning effort. Actual
 model and effort values belong in the worker ledger, not in a first-use run prompt.
 
-The execution repository's `.codex/agents/` runtime view is optional. When it is absent, resolve provider definitions
-from the bundled framework/plugin or the selected work-graph binding. Versioned evaluations still require a resolved,
+[Register named workers once](SETUP.md#codex-agent-setup) for all repositories. When named roles are unavailable,
+use the bundled provider definitions or the selected work-graph binding.
+Versioned evaluations still require a resolved,
 reproducible provider configuration source; never inherit unverified Coordinator settings.
 
 The shared rules are in [contracts/workflow_execution.md](contracts/workflow_execution.md). Vocabulary,

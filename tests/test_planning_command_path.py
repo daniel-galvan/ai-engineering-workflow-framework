@@ -340,11 +340,11 @@ class PlanningCommandPath(unittest.TestCase):
                 (main_repository / ".thoughts" / "DEMO-1" / "runs").mkdir(parents=True)
             native_args = ()
             if native_workers:
-                agents = Path(directory) / "framework" / ".codex" / "agents"
-                agents.mkdir(parents=True)
-                native_args = ("--native-workers", "--runtime-agents", agents)
-                for definition in (package / "providers/codex/agents").glob("*.toml"):
-                    (agents / definition.name).symlink_to(definition)
+                agents = Path(directory) / "codex-home" / "agents"
+                agents.parent.mkdir()
+                agents.symlink_to(package / "providers/codex/agents", target_is_directory=True)
+                environment.enter_context(patch.dict(os.environ, {"CODEX_HOME": str(agents.parent)}))
+                native_args = ("--native-workers",)
             run = json.loads(command("prepare_run.py", "--execution-repository", repository, "--work-item", "DEMO-1",
                 "--playbook", playbook, "--input-manifest", inputs, *parent_option, *native_args, "--lifecycle", "planning"))
             if native_workers:

@@ -172,56 +172,31 @@ The [Sentry example](examples/sentry_issue_remediation.md) includes an offline r
 
 ## Codex agent setup
 
-Set up named workers once in the repository where you **start the Codex chat**.
+Register the framework's workers once for all repositories. Link the **directory** to the original role definitions.
+Codex can list individually linked TOML files and still reject them at launch with `Too many levels of symbolic links`.
 
-- **Framework chat** — Use the framework checkout as `CHAT_REPO` and name the target repository in your prompt.
-  The target needs no local links.
-- **Product repository chat** — Set `CHAT_REPO` to that repository and run your usual prompt there. Supplying the
-  framework's agent directory in a prompt alone does not register the roles with Codex.
-
-Use absolute paths below. The example links all 14 role definitions, including both Orchestrators, to their originals
-in the framework. Each link gets its own local Git exclusion in `.git/info/exclude`. The shared `.gitignore` stays
-unchanged. Inspect existing entries first. The commands reuse matching links and stop on a conflicting file.
+Run this from the framework checkout. If the destination already exists, inspect it before making changes.
+The command leaves existing files and links in place.
 
 ```bash
-FRAMEWORK_DIR="/absolute/path/to/ai-engineering-workflow-framework"
-CHAT_REPO="/absolute/path/to/product-repository"
-
-(
-  set -eu
-  cd "$CHAT_REPO"
-  exclude=$(git rev-parse --git-path info/exclude)
-  mkdir -p .codex/agents
-  for source in "$FRAMEWORK_DIR"/providers/codex/agents/*.toml; do
-    test -f "$source"
-    link=".codex/agents/$(basename "$source")"
-    if [ -e "$link" ] || [ -L "$link" ]; then
-      if ! [ -L "$link" ] || ! [ "$link" -ef "$source" ]; then
-        echo "Check conflicting file: $link" >&2
-        exit 1
-      fi
-    else
-      ln -s "$source" "$link"
-    fi
-    grep -Fxq "/$link" "$exclude" || printf '\n/%s\n' "$link" >> "$exclude"
-  done
-)
+agent_dir="${CODEX_HOME:-$HOME/.codex}/agents"
+if [ -e "$agent_dir" ] || [ -L "$agent_dir" ]; then
+  ls -ld "$agent_dir"
+elif [ -d "$PWD/providers/codex/agents" ]; then
+  ln -s "$PWD/providers/codex/agents" "$agent_dir"
+fi
+ls -l "$agent_dir/"
 ```
 
-Verify the link targets and the Git rule for each file. The final command should list no new framework links.
+Verify that the directory points to `providers/codex/agents` and the TOML entries are regular files. Keep the
+framework checkout and installed plugin in sync. No project setup or Git exclusions are needed.
 
-```bash
-ls -la "$CHAT_REPO/.codex/agents"
-git -C "$CHAT_REPO" check-ignore -v -- "$CHAT_REPO"/.codex/agents/*.toml
-git -C "$CHAT_REPO" status --short --untracked-files=all -- .codex/agents
-```
+If you previously linked individual roles in a project's `.codex/agents/`, check for duplicate names that could
+shadow the shared roles. Remove only obsolete framework links and their matching local Git exclusions. Preserve
+unrelated agents. Open a new Codex chat in the target repository and use the usual playbook prompt.
 
-Open a new Codex chat in `CHAT_REPO`. When Codex exposes the named roles, the launcher checks their definitions
-against the installed plugin and selects them by name. Keep the framework checkout and installed plugin in sync.
-If Codex still asks for model permission, check that the new chat exposes the named roles and that the links resolve.
-
-The links do not grant permissions, create delegation capability, or force a worker to run. The playbook and runtime
-still determine whether a worker is required, available, activated, and completed.
+The directory link does not grant permissions or enable delegation. The playbook and runtime determine whether
+a worker is required, available, activated, and completed.
 
 Read [providers/codex.md](providers/codex.md) and the [Codex model and effort
 policy](providers/codex/model_effort_policy.md) for the current provider mapping. If the provider runtime cannot use
