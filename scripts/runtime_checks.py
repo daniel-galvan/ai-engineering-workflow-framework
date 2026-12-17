@@ -2221,7 +2221,7 @@ def _python_packet_projection(tokens: list[str], root: Path, cwd: Path) -> set[s
                 for key in mapping.keys):
             return None
         fields = [key.value for key in mapping.keys]
-        if len(fields) != len(set(fields)) or not set(fields) & {"reentry", "runtime_audits"}:
+        if len(fields) != len(set(fields)) or not set(fields) & {"recovery", "reentry", "runtime_audits"}:
             return None
         projection = ",".join(f"{field!r}:{data_var}.get({field!r})" for field in fields)
         expected = (f"import json; {var}={str(packet)!r}; {data_var}=json.load(open({var})); "
@@ -2315,7 +2315,7 @@ def _read_output_prefixes(trace: dict, assigned: list[str], root: Path | None,
                     fields = {field.strip() for field in tokens[1][1:-1].split(",")}
                     packet = Path(tokens[2])
                     packet = packet if packet.is_absolute() else cwd / packet
-                    if (fields & {"reentry", "runtime_audits"} and not packet.is_symlink()
+                    if (fields & {"recovery", "reentry", "runtime_audits"} and not packet.is_symlink()
                             and packet.resolve() == root / "finalization_packet.json"):
                         metadata = json.loads(packet.read_text())
                         packet_projections.setdefault(row["call_id"], []).append((fields, metadata))
@@ -2434,15 +2434,24 @@ def _read_output_prefixes(trace: dict, assigned: list[str], root: Path | None,
                 if reentry is not None and isinstance(result, dict) and result.get("reentry") == reentry:
                     outputs.add(prefix + ("reentry", "Prior artifacts"))
                 for fields, metadata in packet_projections.get(row.get("call_id"), []):
-                    if not isinstance(result, dict) or set(result) != fields:
+                    projection, projection_prefix = result, prefix
+                    if (isinstance(result, dict) and result.get("exit_code") == 0
+                            and isinstance(result.get("output"), str)):
+                        try:
+                            projection = _tool_output_json(result["output"])
+                        except ValueError:
+                            continue
+                        projection_prefix += ("output",)
+                    if not isinstance(projection, dict) or set(projection) != fields:
                         continue
-                    if isinstance(metadata.get("reentry"), dict) and result.get("reentry") == metadata["reentry"]:
-                        outputs.add(prefix + ("reentry", "Prior artifacts"))
-                    audits = result.get("runtime_audits", [])
+                    for field in ("recovery", "reentry"):
+                        if isinstance(metadata.get(field), dict) and projection.get(field) == metadata[field]:
+                            outputs.add(projection_prefix + (field, "Prior artifacts"))
+                    audits = projection.get("runtime_audits", [])
                     if isinstance(audits, list) and isinstance(metadata.get("runtime_audits"), list):
                         for audit_index, audit in enumerate(audits):
                             if isinstance(audit, dict) and audit in metadata["runtime_audits"]:
-                                outputs.add(prefix + ("runtime_audits", str(audit_index), "Trace retrieval"))
+                                outputs.add(projection_prefix + ("runtime_audits", str(audit_index), "Trace retrieval"))
                 if ((isinstance(result, dict) and result.get("exit_code") == 0
                      and isinstance(result.get("output"), str)
                      and result["output"] in exact_cat_outputs.get(row.get("call_id"), set()))

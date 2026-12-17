@@ -1513,6 +1513,31 @@ class ContextOperationAudit(unittest.TestCase):
         changed["tool_trace"][-1]["output"][0]["text"] = json.dumps(leaked)
         self.assertIn("forbidden_context_reference:archived_artifact", runtime.trace_errors(changed))
 
+    def test_wrapped_recovery_packet_projection_keeps_archive_guard(self):
+        trace = self.instruction_read_trace()
+        packet_path = self.root / "finalization_packet.json"
+        packet = json.loads(packet_path.read_text())
+        archive = str(self.root.parent / "archive" / "prior")
+        packet["recovery"] = {"Prior run ID": "prior", "Prior artifacts": archive}
+        packet_path.write_text(json.dumps(packet))
+        command = "jq '{identity,recovery}' " + shlex.quote(str(packet_path))
+        call = "text(await tools.exec_command(" + json.dumps({"cmd": command}) + "));"
+        projected = {key: packet[key] for key in ("identity", "recovery")}
+
+        def audit(projection, source=call):
+            output = {"exit_code": 0, "output": json.dumps(projection, indent=2) + "\n"}
+            rows = self.paired(source, [{"type": "input_text", "text": "Script completed\n"},
+                                        {"type": "input_text", "text": json.dumps(output)}])
+            return runtime.trace_errors({**trace, "tool_trace": [*trace["tool_trace"], *rows]})
+
+        self.assertEqual(audit(projected), [])
+        blocked = "forbidden_context_reference:archived_artifact"
+        self.assertIn(blocked, audit({**projected, "recovery": {**projected["recovery"],
+                                                              "Prior artifacts": archive + "/altered"}}))
+        self.assertIn(blocked, audit({**projected, "identity": {**projected["identity"], "Extra": archive}}))
+        self.assertIn(blocked, audit(projected, call + " await tools.exec_command(" + json.dumps({
+            "cmd": "cat " + shlex.quote(archive + "/result.json")}) + ");"))
+
     def test_python_packet_projection_with_native_warning_keeps_archive_guard(self):
         trace = self.instruction_read_trace()
         packet_path = self.root / "finalization_packet.json"
