@@ -255,6 +255,29 @@ def reasoning_record_errors(text: str) -> list[str]:
     return errors
 
 
+def sentry_application_trace_errors(text: str) -> list[str]:
+    """Require a disposition for application trace IDs retained in Sentry evidence."""
+    reference = re.compile(
+        r"\b(?:application|app)[ _-]+trace(?:[ _-]*(?:id|identifier))?\s*[:=]?\s*`?"
+        r"([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|"
+        r"[0-9a-f]{32}|[0-9a-f]{16})`?(?![a-z0-9_-])",
+        re.IGNORECASE,
+    )
+    trace_ids = {match.group(1).lower() for match in reference.finditer(text)}
+    recorded = set()
+    for line in text.splitlines():
+        parts = line.strip().split("|", 2)
+        if len(parts) != 3 or not parts[0].lstrip().startswith(("-", "*")):
+            continue
+        match = reference.fullmatch(parts[0].lstrip()[1:].strip())
+        detail = parts[2].strip().rstrip("|").strip().lower().rstrip(".")
+        if (match and parts[1].strip().lower() in {"inspected", "unavailable", "not_needed"}
+                and detail not in {"", "none", "unknown", "not established", "not applicable", "n/a", "-"}):
+            recorded.add(match.group(1).lower())
+    return [f"application trace {trace_id} requires an inspected, unavailable, or not_needed disposition with details"
+            for trace_id in sorted(trace_ids - recorded)]
+
+
 def sentry_contract_delta_errors(text: str) -> list[str]:
     lines = text.splitlines()
     heading_index = next(

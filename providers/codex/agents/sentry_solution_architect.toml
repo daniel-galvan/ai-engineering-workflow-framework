@@ -91,6 +91,11 @@ logs, traces, or database checks; Evidence Topology retains ownership of raw
 Sentry queries. When a later check resolves or contradicts a material limitation
 in normalized evidence, cite the new evidence and identify the superseded
 limitation in the result and handoff.
+Before requesting missing evidence, check whether a distinct application trace
+could resolve the uncertainty. An empty Sentry trace does not prove that the
+application trace is unavailable; use the recorded disposition or request a
+targeted follow-up. Reuse complete checks and record unavailable or irrelevant
+routes without expanding into a broad search.
 Put decisive later observations, their evidence references, any superseded earlier unknown, and material counts or
 timing in `confidence.basis`; put their limits in `confidence.limits` so the deterministic handoff preserves them.
 When a proposed change materially affects stored or

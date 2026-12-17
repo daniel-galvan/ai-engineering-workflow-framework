@@ -31,6 +31,7 @@ from .common import (
 )
 from .contracts import (
     fix_design_result_errors,
+    sentry_application_trace_errors,
     sentry_contract_delta_errors,
     sentry_upstream_boundary_errors,
 )
@@ -98,6 +99,7 @@ def validate_sentry_artifacts(root: Path, *, allow_unreleased: bool = False) -> 
     else:
         evidence_text = evidence.read_text()
         errors.extend(sentry_contract_delta_errors(evidence_text))
+        errors.extend(sentry_application_trace_errors(evidence_text))
         errors.extend(source_release_errors(evidence_text, run_inputs))
         for marker in PROHIBITED_CONTEXT_MARKERS:
             if marker in evidence_text:
@@ -174,10 +176,12 @@ def validate_sentry_artifacts(root: Path, *, allow_unreleased: bool = False) -> 
 def validate_normalized_evidence(path: Path) -> None:
     if not path.is_file():
         fail(f"normalized evidence does not exist: {path}")
-    errors = sentry_contract_delta_errors(path.read_text())
+    evidence_text = path.read_text()
+    errors = sentry_contract_delta_errors(evidence_text)
+    errors.extend(sentry_application_trace_errors(evidence_text))
     manifest_path = path.parent / "run_inputs.json"
     if manifest_path.is_file():
-        errors.extend(source_release_errors(path.read_text(), load_manifest(manifest_path, explicit=False)))
+        errors.extend(source_release_errors(evidence_text, load_manifest(manifest_path, explicit=False)))
     if errors:
         fail(f"{path}: " + "\nFAIL: ".join(errors))
 

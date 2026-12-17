@@ -958,6 +958,8 @@ Classify each consequential scenario in the existing risk, applicability, or dec
 an accepted limitation, follow-up, or an unresolved material decision. Reuse those records; no separate scenario
 artifact or scoring system is required. Optional scenarios stay outside required assessment Coverage. An explicit
 acceptance criterion remains required until an authorized decision changes it, even if its trigger appears rare.
+When a criterion preserves an existing control, carry the affected, source-supported restrictions into the validation
+strategy or record why they do not apply. Do not add checks for unsupported hypothetical cases.
 
 Use the smallest source comparison or focused test that can change the disposition. If the remaining question is an
 acceptable product tradeoff, ask its owner once with the trigger, practical consequence, simple existing behavior, and
@@ -1580,6 +1582,9 @@ values.
 
 Do not expose internal runtime terms such as `fan-in` or terminal envelope without explanation. Do not present an
 internal owner as if the user must repair the agent runtime. If the next step is a retry, give the exact request.
+For an unapproved ready plan, make the next action the user's review and required approval before implementation.
+If approval is already recorded, do not ask again. Name a concrete action the user or assistant can take; identify a
+separate owner only when that person is actually needed for the action.
 
 If an analytical worker returned hypotheses, the final summary MUST show the strongest one and up to two credible
 alternatives. Use short sentences, confidence labels, and the evidence for each. Show a rejected hypothesis only when it

@@ -460,7 +460,8 @@ class PackagedLifecycle(unittest.TestCase):
                         (root / "diagnostic_result.json").write_text(diagnostic_receipt)
                     if planning_recovery:
                         prior_id = run["run_id"]
-                        (root / "normalized_evidence.md").write_text("Incomplete prior evidence: trace-01 only\n")
+                        (root / "normalized_evidence.md").write_text(
+                            "Incomplete prior evidence: application trace 0123456789abcdef\n")
                         assignment = root / "prior_assignment.json"
                         assignment.write_text(json.dumps({"objective": "Inspect the synthetic issue"}))
                         guarded = json.loads(command("validate_worker_runtime.py", "--activation-packet-bundle",
@@ -624,7 +625,17 @@ class PackagedLifecycle(unittest.TestCase):
                             ])
                         child.write_text("\n".join(map(json.dumps, child_rows)) + "\n")
                         if worker == "evidence-topology":
-                            (root / "normalized_evidence.md").write_text(fixture["normalized_evidence"])
+                            evidence_path = root / "normalized_evidence.md"
+                            evidence_text = fixture["normalized_evidence"]
+                            if expected_state == "awaiting_input":
+                                evidence_text += "\nSelected event application trace 0123456789abcdef\n"
+                                evidence_path.write_text(evidence_text)
+                                missing = command("validate_library.py", "--normalized-evidence", evidence_path,
+                                                  expected=1)
+                                self.assertIn("application trace", missing)
+                                evidence_text += ("- Application trace 0123456789abcdef | inspected | "
+                                                  "Synthetic trace contained no matching spans.\n")
+                            evidence_path.write_text(evidence_text)
                         else:
                             (root / "fix_design_result.json").write_text(json.dumps(fix))
                         trace = root / (worker + "_trace.json")

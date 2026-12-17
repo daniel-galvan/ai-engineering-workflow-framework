@@ -53,6 +53,11 @@ In the existing sections, preserve the following with safe identifiers and evide
    unknown. Keep queued, delivered, and archived distinct, and do not infer a later state from an earlier one.
 
 If the matching trace could distinguish a material cause, inspect it with the correct Sentry or application trace ID.
+Sentry and application traces can have different IDs and sources: an empty Sentry trace does not establish that the
+application trace is empty or unavailable. For each application trace ID retained in the evidence, record one line:
+`- Application trace <ID> | inspected | <source, result and limits>`, `unavailable` with the reason, or `not_needed`
+with the reason it cannot change the investigation. Do not search an irrelevant trace merely to fill this line. On
+recovery, reuse a still-valid recorded observation to populate it; do not repeat an unchanged completed query.
 Use the configured connector first and an authorized browser route only if needed. On the first read, summarize spans,
 counts, timing, statuses, coverage and limits in memory; avoid printing the entire trace or repeating an unchanged query
 when its result is available. When retries use different correlation IDs, use an already known resource ID in a short
@@ -60,8 +65,10 @@ relevant-service query if it can establish nearby attempts or the durable outcom
 is a lead, not proof of the same request or cause.
 
 When coordination context could change the recommendation, search available related-work or discussion sources
-read-only for the exact issue, alert, or known resource. Record selected sources, timestamps, coverage and limits, and
-separate reported claims from verified observations. Empty or inaccessible optional sources do not block the run.
+read-only for the exact issue, alert, or known resource before asking for additional evidence. An assignee or related
+issue is a lead, not proof that a discussion exists. Record the result and limits, or why the check was not useful or
+available, and separate reported claims from verified observations. Empty or inaccessible optional sources do not block
+the run.
 
 If a material question remains, inspect the supplied repository and use relevant authorized read-only sources, such as
 database records or execution history, when a targeted check is feasible. Record the check and result or the specific

@@ -62,6 +62,16 @@ class PlanningCommandPath(unittest.TestCase):
             self.assertEqual(self.planning_revision, revision)
             self.assertEqual(self.planning_outcome, fresh)
 
+    def test_feature_observed_document_is_required_in_fresh_and_recovered_inventory(self):
+        with patch.dict(os.environ, {"GIT_AUTHOR_DATE": "2026-10-12T00:00:00Z",
+                                     "GIT_COMMITTER_DATE": "2026-10-12T00:00:00Z"}):
+            self.planning_path("feature_delivery", embedded_description_link=True, observed_required_asset=True)
+            fresh, revision = self.planning_outcome, self.planning_revision
+            self.planning_path("feature_delivery", embedded_description_link=True, observed_required_asset=True,
+                               planning_recovery=True)
+            self.assertEqual(self.planning_revision, revision)
+            self.assertEqual(self.planning_outcome, fresh)
+
     def test_opaque_design_dispatch_has_equivalent_fresh_and_recovered_plans(self):
         with patch.dict(os.environ, {"GIT_AUTHOR_DATE": "2026-10-12T00:00:00Z",
                                      "GIT_COMMITTER_DATE": "2026-10-12T00:00:00Z"}):
@@ -206,7 +216,8 @@ class PlanningCommandPath(unittest.TestCase):
                       parallel_integration=False, planning_recovery=False, plan_action="create", invalid_parent_batch=False,
                       rejected_handoff=False, unverified_handoff_dispatch=False, shared_layout=True,
                       observed_progress=False, unreviewed_asset=False, optional_discovered_link=False,
-                      embedded_description_link=False, candidate_input=False, candidate_after_failure=False, linked_source=False,
+                      embedded_description_link=False, observed_required_asset=False,
+                      candidate_input=False, candidate_after_failure=False, linked_source=False,
                       in_turn_evidence=False, publication_collision=False, opaque_planning_dispatch=False):
         with tempfile.TemporaryDirectory() as directory, ExitStack() as environment:
             package = packaging.PackagedLifecycle().package(directory)
@@ -305,6 +316,12 @@ class PlanningCommandPath(unittest.TestCase):
                 {"Input ID": "IN-003", "Input or artifact": "Development Guide", "Source or path": str(guide),
                  "Authority": "User-supplied context", "Classification": "engineering guidance",
                  "Status": "Readable; engineering outline identified; full content deferred"}]}))
+            if observed_required_asset:
+                input_data = json.loads(inputs.read_text())
+                input_data["inputs"].append({"Input ID": "IN-004", "Input or artifact": "Required document",
+                    "Source or path": "https://example.test/description-document", "Authority": "Jira description",
+                    "Classification": "supporting artifact", "Asset source": True, "Status": "Discovered"})
+                inputs.write_text(json.dumps(input_data))
             if not shared_layout:
                 (main_repository / ".thoughts" / "DEMO-1" / "runs").mkdir(parents=True)
             run = json.loads(command("prepare_run.py", "--execution-repository", repository, "--work-item", "DEMO-1",
@@ -794,7 +811,8 @@ class PlanningCommandPath(unittest.TestCase):
                                 "evidence_refs": ["E-FC-001"]})
                         if embedded_description_link:
                             url = "https://example.test/description-document"
-                            response_manifest["sources"].append({"source_id": "SRC-DOC", "input_id": "IN-002",
+                            response_manifest["sources"].append({"source_id": "SRC-DOC",
+                                "input_id": "IN-004" if observed_required_asset else "IN-002",
                                 "kind": "url", "locator": url, "requiredness": "required",
                                 "discovery_status": "complete", "discovery_method": "Jira issue description; read page",
                                 "limitation": "None", "asset_ids": ["ASSET-DOC"], "evidence_refs": ["E-FC-001"]})
@@ -831,6 +849,15 @@ class PlanningCommandPath(unittest.TestCase):
                         self.assertEqual(json.loads(preview), response)
                     if response_manifest is not None:
                         response["asset_manifest"] = response_manifest
+                        if observed_required_asset:
+                            missing = json.loads(json.dumps(response))
+                            missing["asset_manifest"]["sources"] = [row for row in response_manifest["sources"]
+                                                                     if row["source_id"] != "SRC-DOC"]
+                            missing["asset_manifest"]["assets"] = [row for row in response_manifest["assets"]
+                                                                    if row["asset_id"] != "ASSET-DOC"]
+                            rejected = command("prepare_worker_response.py", "--packet", packet_path,
+                                "--agent", role, "--response-stdin", stdin=json.dumps(missing), expected=2)
+                            self.assertIn("declared asset source input IN-004 is missing", rejected)
                         blocked = json.loads(json.dumps(response))
                         blocked["result"]["worker_result"]["Outcome"] = "blocked"
                         blocked["result"]["claims"][0]["Claim"] = "Asset review is unavailable."
@@ -839,12 +866,16 @@ class PlanningCommandPath(unittest.TestCase):
                         blocked_inventory["assets"] = []
                         blocked_inventory["sources"][0].update(discovery_status="unavailable", asset_ids=[],
                                                        limitation="Asset source is temporarily unavailable")
-                        if embedded_description_link:
+                        if observed_required_asset:
+                            blocked_inventory["sources"][-1].update(discovery_status="unavailable", asset_ids=[],
+                                limitation="The required document could not be read")
+                        elif embedded_description_link:
                             blocked_inventory["sources"] = [source for source in blocked_inventory["sources"]
                                                             if source["source_id"] != "SRC-DOC"]
                         blocked_inventory["gate"].update(inventory_complete=False, all_material_assets_linked=True,
                                                  all_available_assets_reviewed=True, unresolved_asset_ids=[],
-                                                 blocking_source_ids=["SRC-JIRA"])
+                                                 blocking_source_ids=["SRC-JIRA", "SRC-DOC"] if observed_required_asset
+                                                 else ["SRC-JIRA"])
                         preview = command("prepare_worker_response.py", "--packet", packet_path,
                             "--agent", role, "--response-stdin", stdin=json.dumps(blocked))
                         self.assertEqual(json.loads(preview), blocked)

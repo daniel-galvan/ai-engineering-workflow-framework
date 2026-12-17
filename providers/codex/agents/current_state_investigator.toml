@@ -98,8 +98,9 @@ attachment within the playbook-selected issue scope, separately query remote lin
 the remote-link status and method, and disposition each linked source. Empty
 `issuelinks` does not mean remote links are empty. A separate remote-link result
 does not include links embedded in the issue description or selected comments.
-For those URL sources, use the Jira input ID and record `Jira` or `issue` and `description` or `comment` in the
-discovery method. Do not add them to the remote-link inventory unless that separate query returned them.
+For those URL sources, use their separately registered asset input ID when available; otherwise use the Jira input ID.
+Record `Jira` or `issue` and `description` or `comment` in the discovery method. Do not add them to the remote-link
+inventory unless that separate query returned them.
 Inventory links needed to answer the question; record optional links as not
 selected with a reason rather than making them required assets. Do not follow
 incidental or unrelated links. Include every declared file,
