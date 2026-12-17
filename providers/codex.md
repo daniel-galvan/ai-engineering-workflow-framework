@@ -312,30 +312,32 @@ python3 <collector> --provider-session <current-parent-rollout.jsonl> \
 ```
 
 Use `runtime_evidence.run_started_at` as the prepared run start. The collector verifies the parent identity,
-extracts exact spawn/follow-up/message timestamps, preserves live
-inventory responses unchanged and maps child UUIDs from `SubAgentActivity` metadata. Earlier bound fragments supply
-current-run dispatch and status metadata across reopening; a Coordinator does not need to assemble that history.
-Use those UUIDs for targeted
-`read_thread`/`wait_threads` calls when live inventory omits a child. A metadata mapping proves identity, not current
-completion. Sync after every dispatch and fresh inventory read; copy `Last dispatch at` from the latest matching
-event, never from an earlier clock sample. Use the canonical binding key as the collector's `--agent` value, such as
-`sentry_current_state_investigator`; use the role key from the binding. After completion, call `list_agents`. When the
-worker is omitted or has no fresh terminal observation, run the run skill's single-target `wait_threads` projection
-before exporting. Export with `--worker-session` or `--worker-thread-id`, plus `--agent` and `--trace`. Omit
-`--observation` so the collector derives the receipt from the native inventory or targeted read. It rejects missing,
-active, or stale status. Use the provider observation time and actual binding evidence.
+extracts exact spawn/follow-up/message timestamps, preserves live inventory responses unchanged and maps child UUIDs
+from `SubAgentActivity` metadata. Earlier bound fragments supply current-run dispatch and status metadata across
+reopening; a Coordinator does not need to assemble that history.
+
+Use those UUIDs for targeted `read_thread`/`wait_threads` calls when live inventory omits a child. A metadata mapping
+proves identity, not current completion. Sync after every dispatch and fresh inventory read; copy `Last dispatch at`
+from the latest matching event, never from an earlier clock sample. Use the canonical binding key as the
+collector's `--agent` value, such as `sentry_current_state_investigator`; use the role key from the binding.
+After completion, call `list_agents`. When the worker is omitted or has no fresh terminal observation, run the run
+skill's single-target `wait_threads` projection before exporting. Export with `--worker-session` or
+`--worker-thread-id`, plus `--agent` and `--trace`. Omit `--observation` so the collector derives the receipt from the
+native inventory or targeted read. It rejects missing, active, or stale status. Use the provider observation time and
+actual binding evidence.
+
 `--worker-session` is the absolute native worker JSONL path, not the child UUID or collaboration handle. Locate
 only filenames matching the verified `thread_mappings` UUID under `$CODEX_HOME/sessions` (default
 `~/.codex/sessions`); select the record for the dispatched turn, not an older fragment. Do not read unrelated records
 or guess the rollout timestamp. The exporter verifies the record's thread identity and dispatch-scoped turn.
- The collector fills an omitted `Last dispatch at` from its verified
-ledger, rejects a conflicting value, and authenticates delivery through a paired read of the complete dispatch file.
+The collector fills an omitted `Last dispatch at` from its verified ledger, rejects a conflicting value, and
+authenticates delivery through a paired read of the complete dispatch file.
 A missing or malformed export is a collection failure, not proof that the worker failed. Before replacement, reconcile
 metadata once through this collector without repeating analysis; preserve prior rejected traces and use a new trace
 path. If collection still fails, report the framework blocker promptly instead of starting another analytical worker.
-The finalizer compares audits with current provider events and rejects
-stale or edited ledgers. If this provider event route is unavailable, record that concrete capability failure once;
-do not substitute invented times, shortened messages labeled raw, or historical completion for fresh closure.
+The finalizer compares audits with current provider events and rejects stale or edited ledgers. If this provider event
+route is unavailable, record that concrete capability failure once; do not substitute invented times, shortened
+messages labeled raw, or historical completion for fresh closure.
 
 For every follow-up, preserve the actual provider event time in the Coordinator dispatch ledger. That ledger
 owns Last dispatch at in worker audits and closure observations. Invalidate the affected prior status/trace observation
@@ -380,10 +382,10 @@ the normalized result rather than the connector payload.
 
 On Rovo, use `mcp__codex_apps__atlassian_rovo_searchjiraissuesusingjql` for bounded identity resolution and direct-child
 enumeration when collection coverage is required, even when the Epic key is known. On other connectors, use the bound
-route's equivalent. Query by exact
-parent key (or the Jira instance's Epic-link field), bound the page size, and follow pagination until the collection
-is complete or record `partial`. Do not substitute an unbounded project/board scan or natural-language cross-product
-search. `cloudId` must come from configured provider context and must never be hardcoded or guessed.
+route's equivalent. Query by exact parent key (or the Jira instance's Epic-link field), bound the page size, and follow
+pagination until the collection is complete or record `partial`. Do not substitute an unbounded project/board scan or
+natural-language cross-product search. `cloudId` must come from configured provider context and must never be hardcoded
+or guessed.
 
 If the connector is unavailable, use authoritative supplied context when present; otherwise return the shared
 `unavailable` state. Preserve `not_found`, `empty`, `permission_denied`, `partial`, `stale`, and `conflict` rather than
@@ -393,9 +395,8 @@ or other write operations; approved writes use a separate capability and gate.
 When attachment inventory is selected or required by the playbook, return an explicit complete, empty, partial,
 unavailable, or permission-denied collection. For comments/changelog-only history, retain the normalized assets list
 and record attachment inventory as not requested; do not imply an empty collection. Do not report a screenshot as
-consumed from its filename,
-description, or attachment count; the downstream asset manifest requires the stable locator and review result for each
-available attachment.
+consumed from its filename, description, or attachment count; the downstream asset manifest requires the stable locator
+and review result for each available attachment.
 
 Reference mapping from framework skills to Codex capabilities.
 
