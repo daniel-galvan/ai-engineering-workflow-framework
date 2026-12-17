@@ -62,6 +62,19 @@ class PlanningCommandPath(unittest.TestCase):
             self.assertEqual(self.planning_revision, revision)
             self.assertEqual(self.planning_outcome, fresh)
 
+    def test_opaque_design_dispatch_has_equivalent_fresh_and_recovered_plans(self):
+        with patch.dict(os.environ, {"GIT_AUTHOR_DATE": "2026-10-12T00:00:00Z",
+                                     "GIT_COMMITTER_DATE": "2026-10-12T00:00:00Z"}):
+            for playbook in ("feature_delivery", "techops_issue_remediation"):
+                with self.subTest(playbook=playbook):
+                    self.planning_path(playbook, opaque_planning_dispatch=True)
+                    fresh, revision, source_revision = (self.planning_outcome, self.planning_revision,
+                                                        self.planning_source_revision)
+                    self.planning_path(playbook, opaque_planning_dispatch=True, planning_recovery=True)
+                    self.assertEqual(self.planning_revision, revision)
+                    self.assertEqual(self.planning_source_revision, source_revision)
+                    self.assertEqual(self.planning_outcome, fresh)
+
     def test_rejected_documenter_packet_recovers_for_fresh_and_recovered_planning(self):
         for playbook in ("feature_delivery", "techops_issue_remediation"):
             with self.subTest(playbook=playbook):
@@ -194,7 +207,7 @@ class PlanningCommandPath(unittest.TestCase):
                       rejected_handoff=False, unverified_handoff_dispatch=False, shared_layout=True,
                       observed_progress=False, unreviewed_asset=False, optional_discovered_link=False,
                       embedded_description_link=False, candidate_input=False, candidate_after_failure=False, linked_source=False,
-                      in_turn_evidence=False, publication_collision=False):
+                      in_turn_evidence=False, publication_collision=False, opaque_planning_dispatch=False):
         with tempfile.TemporaryDirectory() as directory, ExitStack() as environment:
             package = packaging.PackagedLifecycle().package(directory)
             repository = Path(directory) / "repository"
@@ -221,6 +234,8 @@ class PlanningCommandPath(unittest.TestCase):
                                check=True, capture_output=True)
                 source = repository / source.relative_to(main_repository)
                 instructions = source.parent / "AGENTS.md"
+            self.planning_source_revision = subprocess.check_output(
+                ["git", "-C", str(repository), "rev-parse", "HEAD"], text=True).strip()
             source_hash = hashlib.sha256(source.read_bytes()).hexdigest()
             parent_id, turn_id = str(UUID(int=1)), str(UUID(int=2))
             provider = Path(directory) / ("native/sessions" if native_continuation else
@@ -451,7 +466,8 @@ class PlanningCommandPath(unittest.TestCase):
                 handle, child_id = "/root/" + worker.replace("-", "_"), str(UUID(int=index + 100))
                 append(parent, "response_item", type="function_call", namespace="collaboration", name="spawn_agent",
                        call_id="spawn-" + worker, arguments=json.dumps({"task_name": worker.replace("-", "_"),
-                       "message": guarded["activation_message"], **guarded["launch_arguments"]}))
+                       "message": "opaque" if opaque_planning_dispatch and worker in {"feature-design", "fix-design"}
+                                  else guarded["activation_message"], **guarded["launch_arguments"]}))
                 append(parent, "event_msg", item={"type": "SubAgentActivity", "kind": "started",
                        "agent_path": handle, "agent_thread_id": child_id})
                 active[handle] = child_id
@@ -983,6 +999,10 @@ class PlanningCommandPath(unittest.TestCase):
                            output=json.dumps(status))
                 trace = root / (worker + "-trace.json")
                 command("worker_runtime_evidence.py", *collector, "--worker-session", child, "--agent", role, "--trace", trace)
+                if opaque_planning_dispatch and role == "solution_architect":
+                    observed = json.loads(trace.read_text())
+                    self.assertEqual(observed["audit"]["status"], "passed")
+                    self.assertEqual(observed["spawn"]["dispatch_proof_source"], "provider_instruction_read")
                 if linked_source and worker == "feature-context":
                     observed = json.loads(trace.read_text())
                     self.assertEqual(context_trace_errors(observed), [])

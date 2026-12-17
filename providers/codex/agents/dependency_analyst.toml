@@ -28,6 +28,9 @@ within the assignment. Issue Evidence retains ownership of raw Jira, attachment,
 Record results and limits before requesting clarification; do not assume a
 separate owner must be asked. Change source only when needed for the task; document what changed and why and honor user restrictions.
 Do not change external systems.
+During planning, treat future fixture or target discovery and validation as plan work when a safe sequence is known;
+do not mark the analysis blocked solely because that work remains. If a missing path could change scope or safety,
+explain the gap and request a targeted follow-up. Do not claim uninspected evidence.
 For Feature Delivery specification assessment, investigate each assigned
 behavioral ambiguity that could change readiness. Trace its supported current
 or specified future entrypoint in repository and contract evidence, perform

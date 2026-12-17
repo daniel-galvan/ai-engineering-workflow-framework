@@ -119,10 +119,12 @@ Before each spawn, run the manifest's `worker_runtime_guard` against that worker
 `worker_activation_packets.json` hashed bundle and require an allowed result immediately before the spawn call. Do not
 batch guards after dispatching workers. A late guard does not satisfy the activation barrier: stop further dispatch,
 record `activation_sequence_nonconformant`, set `profile_status: blocked` and `Workflow outcome: blocked`, and reconcile
-workers already started while preserving any established engineering result. Begin the worker message with
-`Coordinator initialization: complete`,
-include that complete role envelope unchanged, then append only the typed assignment and current-run input manifest.
-When the in-task spawn API does not expose `agent_role` or `agent_path`, the exact envelope is the binding-delivery
+workers already started while preserving any established engineering result. Send the guard's compact activation
+message unchanged; the worker verifies and reads the complete role envelope and typed assignment from its dispatch file.
+When launch text is opaque, a passed audit of that complete paired read proves instruction delivery, not the exact
+launch text. Do not claim a mismatch without evidence or ignore an unresolved concrete contradiction; a provider-proven
+mismatch still requires the shared repair path.
+When the in-task spawn API does not expose `agent_role` or `agent_path`, the verified envelope is the binding-delivery
 mechanism and validated envelope fallback; missing fields alone do not invalidate the worker. Verify the dispatch
 matches the prepared model mode
 and fresh-context setting. Record observed metadata when available; do not compare an inherited model to the role

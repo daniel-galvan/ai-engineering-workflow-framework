@@ -56,6 +56,8 @@ Build an accurate dependency and impact model for the work item.
 * Assess change impact.
 * Highlight technical constraints.
 * Produce a dependency model.
+* During planning, distinguish a missing scope or safety decision from fixture discovery and validation that can be
+  planned. Request a targeted follow-up when an unverified path could change the safe scope.
 
 ---
 

@@ -32,8 +32,14 @@ invocation: run package preflight first, then the required status projection, be
 
 For guarded worker delivery, use the launcher's file-backed dispatch mode: save the complete guarded contract to an
 immutable current-root dispatch file and send the compact returned message verbatim. Workers verify its hash and read
-it in full. A shortened message rejects that result; stop downstream work and use the latest audited-rejection guard
-for one recorded role repair, rather than restarting accepted analysis. Do not invent a recovery timebox or goals.
+it in full. A provider-proven mismatch rejects that result; pause downstream work and use the audited-rejection guard
+for one role repair, rather than restarting accepted analysis. If launch text is opaque, a passed audit of the complete
+dispatch read establishes instruction delivery, not the exact launch text. Do not claim a mismatch without evidence or
+ignore an unresolved concrete contradiction.
+Do not invent a recovery timebox or goals.
+
+When a blocked analytical result requests an in-scope follow-up, route the specific check to its owner before treating
+the result as complete or the plan as ready. Continue independent work and preserve the limitation if it cannot be resolved.
 
 On each follow-up, reconcile the current packet, lifecycle and accepted decisions. An approved request to implement
 a framework plan must use the selected playbook's remediation re-entry and independent delivery graph. The playbook

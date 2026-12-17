@@ -759,7 +759,7 @@ after initialization.
    assignment; do not overwrite an existing dispatch file. Never reconstruct or summarize either delivery form.
    The guard serializes the complete envelope and assignment once and returns their SHA-256. When validating a saved
    outbound message, also pass `--activation-message <path>`; any difference is `activation_message_mismatch`.
-   The validated payload must be the exact value submitted to the provider; a bundle hash alone proves no delivery.
+   Submit the exact emitted message; a bundle hash alone proves no delivery.
    Immediately after activation, deliver the exact provider handle to workers whose result requires it, before other
    coordination work. Workers must read metadata by exact current-run filename, never search `.thoughts` contents
    recursively or discover handles in prior records; name-only discovery remains permitted.
@@ -768,11 +768,16 @@ after initialization.
    incomplete envelope to the Coordinator before doing analytical work.
    When spawn metadata does not expose `agent_role` or `agent_path`, this
    exact envelope is the binding-delivery mechanism; missing metadata alone is not a reason to discard the worker.
-   If delivery differs, stop downstream dispatch and preserve the rejected outputs. Record the expected and actual
-   provider-observed message SHA256 values and `activation_message_conformance: failed` in the canonical trace's
-   Binding evidence. Obtain the actual submitted message through the exact worker's provider history; never invent a
-   delivery receipt. Export and audit the latest completed result with the prepared collector. One activation repair
-   per bound role is permitted in this invocation: use the complete corrected-activation command above with the
+   If the provider hides the compact launch text, a passed trace with a paired complete read of the matching dispatch
+   proves the instruction delivery, not the exact launch text. Record that visibility limit. Without contrary evidence,
+   do not report a mismatch based on opacity or an unverified suspicion; continue through the normal gates. Preserve an
+   unresolved concrete contradiction as a control limitation and keep the affected result unaccepted; do not invent
+   proof.
+   If a provider-observed message differs, pause downstream dispatch and preserve the rejected outputs. Record the
+   expected and actual provider-observed message SHA256 values and `activation_message_conformance: failed` in the
+   trace's Binding evidence. Obtain the actual submitted message through the exact worker's provider history; never
+   invent a delivery receipt. Export and audit the latest completed result with the prepared collector. One activation
+   repair per bound role is permitted in this invocation: use the complete corrected-activation command above with the
    latest observed handle, dispatch, rejected trace and fresh terminal status for either correction or replacement.
    Only corrected activation reserves that role's repair in `activation_repairs`; another attempt is rejected.
    Send the emitted guarded assignment, audit the new turn, and merge only its accepted result.

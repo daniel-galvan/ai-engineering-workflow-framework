@@ -173,7 +173,8 @@ If the session runs in a managed worktree, use that worktree for source operatio
 - Every activation packet must include each assigned Input ID's short value, source, authority, and expected use. An ID
   without its value is not a delivered input; reconcile all assigned IDs with `inputs_consumed`.
 - Use the exact hashed role envelope and `worker_runtime_guard` paths emitted in `role_bindings.json`. Validate the
-  envelope before spawn, include it unchanged before the typed assignment, and run the guard before interrupt, close,
+  envelope before spawn, include it unchanged before the typed assignment in the dispatch file, send the guard's
+  compact message unchanged, and run the guard before interrupt, close,
   replacement, or fan-in. A running worker must remain active; elapsed time alone never authorizes interruption.
 - Pass every explicit current-run skill or plugin enable/disable directive to every worker and correction turn. A
   disabled skill or plugin must not be loaded, invoked, or reactivated.

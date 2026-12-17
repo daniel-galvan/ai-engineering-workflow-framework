@@ -109,6 +109,15 @@ class ActivationDelivery(unittest.TestCase):
                     self.assertIn("explicit Sentry Fix Design handle-delivery protocol", message)
                     self.assertIn("Every later message remains a dispatch requiring fresh consumption evidence", message)
 
+    def test_dependency_analyst_receives_planning_readiness_guidance(self):
+        for index, playbook in enumerate(("feature_delivery", "techops_issue_remediation")):
+            run = prepare.prepare_run(self.root, f"READINESS-{index}", playbook, None, False,
+                                      input_manifest=self.root / "inputs.json")
+            packets = json.loads(Path(run["activation_packet_bundle"]["path"]).read_text())["packets"]
+            instructions = packets["dependency_analyst"]["developer_instructions"]
+            self.assertIn("do not mark the analysis blocked solely because that work remains", instructions)
+            self.assertIn("If a missing path could change scope or safety", instructions)
+
     def test_planning_documenter_receives_auditable_artifact_write_policy(self):
         packet = json.loads(Path(self.bundle["path"]).read_text())["packets"]["documenter"]
         message = runtime.activation_message(packet, {"objective": "Write the assigned planning artifacts"})
@@ -296,7 +305,8 @@ class ActivationDelivery(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "dispatch_unresolved"):
             runtime._documenter_recovery_snapshot(self.artifacts, trace)
 
-    def instruction_trace(self, locator=ARCHIVE, authorization=None, objective="Verify current source findings"):
+    def instruction_trace(self, locator=ARCHIVE, authorization=None, objective="Verify current source findings",
+                          binding_evidence=None):
         bundle_path = Path(self.bundle["path"])
         bundle = json.loads(bundle_path.read_text())
         packet = bundle["packets"]["current_state_investigator"]
@@ -328,6 +338,8 @@ class ActivationDelivery(unittest.TestCase):
             "Last dispatch at": DISPATCH, "Observed at": "2026-10-12T20:02:00Z", "Status source": "read_thread",
             "Latest turn started at": "2026-10-12T20:01:02Z", "Latest turn completed at": "2026-10-12T20:01:03Z",
             "Latest turn status": "completed", "Thread status": "idle"}
+        if binding_evidence is not None:
+            observation["Binding evidence"] = binding_evidence
         source = self.root / "child.jsonl"
         rows = [{"timestamp": DISPATCH, "type": "session_meta", "payload": {"id": CHILD}},
             {"timestamp": "2026-10-12T20:01:00Z", "type": "response_item", "payload": {
@@ -376,6 +388,22 @@ class ActivationDelivery(unittest.TestCase):
         changed["objective"] = "A different assignment"
         (self.root / "assignment.json").write_text(json.dumps(changed))
         self.assertIn("activation_dispatch_receipt_conflict", self.command(*args).stdout)
+
+    def test_opaque_launch_requires_complete_read_and_does_not_override_proven_mismatch(self):
+        trace = self.instruction_trace()
+        self.assertEqual(trace["audit"]["status"], "passed")
+        self.assertEqual(trace["spawn"]["dispatch_proof_source"], "provider_instruction_read")
+        self.assertEqual(runtime.trace_errors(trace, require_freshness=True), [])
+        incomplete = json.loads(json.dumps(trace))
+        incomplete["tool_trace"] = [row for row in incomplete["tool_trace"]
+                                    if not (row.get("type") == "custom_tool_call_output"
+                                            and row.get("call_id") == "read-contract")]
+        self.assertIn("provider_binding_not_delivered", runtime.trace_errors(incomplete, require_freshness=True))
+        mismatch = self.instruction_trace(binding_evidence={"activation_message_conformance": "failed",
+            "expected_message_sha256": hashlib.sha256(b"Expected message").hexdigest(),
+            "observed_message_sha256": hashlib.sha256(b"Different observed message").hexdigest()})
+        self.assertEqual(mismatch["audit"]["status"], "rejected")
+        self.assertIn("activation_message_mismatch", mismatch["audit"]["errors"])
 
     def test_corrected_trace_requires_the_authorized_dispatch_read(self):
         original = self.instruction_trace()

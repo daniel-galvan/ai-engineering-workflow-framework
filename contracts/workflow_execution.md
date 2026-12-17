@@ -879,10 +879,11 @@ guard and spawn are an ordered pair: a guard run after dispatch does not satisfy
 starts first, record `activation_sequence_nonconformant`, stop further dispatch, set `profile_status: blocked` and
 `Workflow outcome: blocked`, and reconcile the already-started worker without claiming that its activation was
 validated. Preserve a ready plan as `Engineering outcome: plan_only`; runtime closure remains an independent status.
-Validate the exact outbound activation payload; a correct stored bundle does not prove that the dispatched message
-matches it. A delivery mismatch stops new dispatch and must retain a canonical terminal failure report. It does not
-waive reconciliation or require discarding accepted analysis. Use `finalize_work_record.py --workflow-failure` when
-Documenter or activation cannot complete; never end with only a status paragraph and an unfinished skeleton.
+Send the exact guarded activation message; a correct stored bundle alone does not prove delivery. A proven delivery
+mismatch pauses downstream dispatch and follows
+[Guarded Activation Delivery and Repair](#guarded-activation-delivery-and-repair).
+Preserve accepted analysis. Use `finalize_work_record.py --workflow-failure` when Documenter or activation cannot
+complete after applicable reconciliation and repair; never end with only a status paragraph and an unfinished skeleton.
 A completed provider turn may return a task error or request correction; record both facts separately.
 
 ## Clarification Framing
@@ -2014,10 +2015,17 @@ chats and exact sources the current user authorized; a work-item key or task lin
 A short launch notice is not a replacement for the role contract. Modified instructions require a new file and a fresh
 guarded dispatch.
 
-A provider-proven shortened message rejects that result, not all previously accepted work. Preserve the trace and
-actual/expected message hashes, stop downstream dispatch, and reserve one repair for that bound role using the existing
-rejected-result guard. Only completed workers may be corrected or replaced. Audit the corrected turn before fan-in;
-another repair for the same role is blocked. Name-only file discovery does not constitute reading archived analysis.
+A provider may hide the compact launch message. In that case, a passed runtime audit with a paired, complete read of
+the matching immutable dispatch proves the worker received its instructions; it does not prove the exact launch text.
+Do not call an opaque message or an unverified suspicion a proven mismatch. Without contrary evidence, continue only
+after the usual status, result, and other gates pass, and preserve the visibility limit. If a concrete contradiction
+cannot be verified or resolved, keep the affected result unaccepted and report the limitation without inventing proof.
+
+A provider-proven message mismatch rejects that result, not all previously accepted work. Preserve the trace and
+actual/expected message hashes, pause downstream dispatch, and reserve one repair for that bound role using the existing
+rejected-result guard. A complete file read does not override a proven mismatch. Only completed workers may be
+corrected or replaced. Audit the corrected turn before fan-in; another repair for the same role is blocked. Name-only
+file discovery does not constitute reading archived analysis.
 Unknown tool operations and actual archive content reads retain the context gate.
 
 Do not edit exported launch errors or audit outcomes to manufacture a rejected trace. Recovery rechecks launch errors
