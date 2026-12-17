@@ -46,7 +46,7 @@ def stage(packet_path: Path, *, coordinator_model_effort: str, prompt_conformanc
             row.get("Worker") == "validate" and row.get("Outcome") == "blocked"
             for row in packet.get("worker_results", []))
         state = "blocked" if engineering_outcome == "blocked" or blocked_validation else "handoff"
-        engineering_state = "blocked" if state == "blocked" else "implemented"
+        engineering_state = "unknown" if engineering_outcome == "blocked" else "implemented"
         workflow_outcome = "blocked" if state == "blocked" else "in_progress"
     elif playbook == "techops_issue_remediation":
         if engineering_outcome is not None:

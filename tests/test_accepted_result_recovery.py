@@ -159,7 +159,9 @@ class AcceptedResultRecovery(unittest.TestCase):
                 result = stage(packet_path, coordinator_model_effort="test", prompt_conformance="pass",
                                engineering_outcome="partially_solved")
                 self.assertEqual(result["state"], "blocked")
-                self.assertEqual(self.read(packet_path.name)["identity"]["Engineering outcome"], "partially_solved")
+                identity = self.read(packet_path.name)["identity"]
+                self.assertEqual(identity["Engineering state"], "implemented")
+                self.assertEqual(identity["Engineering outcome"], "partially_solved")
 
     def test_authorizes_only_terminal_bound_accepted_result_once(self):
         grant = self.authorize()
