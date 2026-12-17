@@ -45,16 +45,8 @@ engineering value.
 
 ## Affected Tests
 
-One row per behavior and affected target, using the exact Behavior Review names. Discover targets from changed
-contracts, actual callers, existing tests/SQL mocks/fixtures, owning build definitions and repository-native dependency
-queries or CI selection. Unchanged consumers and tests remain in scope. Include the discovery command/source evidence;
-file location alone cannot justify excluding a target. Use a concrete source/manual check for documentation-only work.
-Reviewer must independently verify completeness and each exclusion, recording `Reviewer:` with the traced evidence.
-For excluded targets, record non-impact proof and `Not executed: reviewed exclusion` as execution evidence. A source
-review may use deferred with its planned command and Tester owner; final validation cannot defer runnable work.
-Results: pass, fail, blocked, deferred, excluded. Pass requires exact execution receipt; compilation is not execution.
-Honor user test-scope limits. Record supported file/case selectors in the command, or a concrete Reviewer reason for
-broader execution. Report actual file/case counts when available and distinguish cached results from executed tests.
+Use the shared [affected test rules](../contracts/code_review.md#affected-test-discovery). Fill in one row per
+behavior and target using the exact Behavior Review names.
 
 | Changed behavior / contract | Caller / existing tests | Test target / command | Discovery evidence | Result | Execution evidence | Reason / reviewer |
 | --- | --- | --- | --- | --- | --- | --- |

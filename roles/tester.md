@@ -132,9 +132,7 @@ Optional
 
 ## Define the Validation Strategy
 
-Select focused checks for the affected behavior and callers. Do not run a full project, subproject, or test-category
-suite unless the user specifically requested it, even when a repository instruction or older plan lists it. Record
-skipped full-suite checks and the resulting limits; a general request for tests is not a request for a full suite.
+Select and report validation checks under the shared [Test Scope](../contracts/workflow_execution.md#test-scope) rule.
 
 Select the appropriate level of validation:
 

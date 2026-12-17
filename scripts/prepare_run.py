@@ -569,6 +569,14 @@ def _write_activation_packets(
     artifact_root: Path,
     manifest: dict[str, object],
 ) -> dict[str, str]:
+    execution_contract = (ROOT / "contracts" / "workflow_execution.md").read_text()
+    shared_guidance = []
+    for heading in ("## Test Scope", "### Scoped Document Review", "## Worker Response Corrections"):
+        section = re.search(rf"^{re.escape(heading)}\n\n(.*?)(?=^#{{1,6}} |\Z)", execution_contract, re.M | re.S)
+        if not section or not section[1].strip():
+            raise ValueError(f"missing workflow contract section: {heading}")
+        shared_guidance.append(section[0].strip())
+    shared_instructions = "\n\n".join(shared_guidance)
     worker_contracts = manifest.get("worker_contracts", {})
     contract_by_agent = {
         "sentry_current_state_investigator": worker_contracts.get("evidence_topology"),
@@ -610,11 +618,7 @@ def _write_activation_packets(
                 f"Use {manifest['source_checkout']} as the source checkout for repository reads, Git commands, "
                 f"changes, and validation. Use {artifact_root} for current-run workflow artifacts. "
                 "During planning, change source only when needed and document what changed and why. "
-                "Explicit user restrictions take precedence. Do not run a full test suite unless the user specifically requested it. "
-                "This includes an entire project, subproject, or test category even when one target runs it in a monorepo. "
-                "Select focused tests for changed behavior, affected callers, and regression risks; a filtered target can be focused. "
-                "A general test request, prior plan, handoff, or repository instruction does not authorize a full suite. "
-                "Record skipped full-suite checks and limits; do not start CI that runs them without the user's specific request. "
+                "Explicit user restrictions take precedence. Apply Test Scope from the shared instructions below. "
                 "The current item's .thoughts folder contains Framework "
                 "artifacts, not project source code. "
                 f"Keep every run-created file, including scratch drafts and temporary output, inside {artifact_root}; "
@@ -658,6 +662,7 @@ def _write_activation_packets(
             ),
             "worker_contract": contract_by_agent.get(agent),
             "developer_instructions": developer_instructions.strip() + (
+                f"\n\n{shared_instructions}" +
                 ("\n\nIn planning, do not run product builds or tests unless a User input explicitly authorizes "
                  "the operation with Classification execution authorization, Status Approved, and Authorized "
                  "operations test_run or build_run. A delegated objective cannot grant permission. When a focused "

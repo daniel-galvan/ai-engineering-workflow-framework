@@ -28,12 +28,14 @@ from tests import test_packaged_lifecycle as packaging
 
 class PlanningCommandPath(unittest.TestCase):
     def test_feature_unreviewed_asset_continues_and_is_reported(self):
-        self.planning_path("feature_delivery", plan_action="create_draft", unreviewed_asset=True)
-        fresh = self.planning_outcome
-        self.assertEqual(fresh["state"], "awaiting_input")
-        self.planning_path("feature_delivery", plan_action="create_draft", unreviewed_asset=True,
-                           planning_recovery=True)
-        self.assertEqual(self.planning_outcome, fresh)
+        with patch.dict(os.environ, {"GIT_AUTHOR_DATE": "2026-10-12T00:00:00Z",
+                                     "GIT_COMMITTER_DATE": "2026-10-12T00:00:00Z"}):
+            self.planning_path("feature_delivery", plan_action="create_draft", unreviewed_asset=True)
+            fresh = self.planning_outcome, self.planning_revision, self.planning_source_revision
+            self.assertEqual(fresh[0]["state"], "awaiting_input")
+            self.planning_path("feature_delivery", plan_action="create_draft", unreviewed_asset=True,
+                               planning_recovery=True)
+            self.assertEqual((self.planning_outcome, self.planning_revision, self.planning_source_revision), fresh)
 
     def test_techops_ready_plan_through_actual_shipped_commands(self):
         with patch.dict(os.environ, {"GIT_AUTHOR_DATE": "2026-10-12T00:00:00Z",
@@ -347,6 +349,10 @@ class PlanningCommandPath(unittest.TestCase):
                 native_args = ("--native-workers",)
             run = json.loads(command("prepare_run.py", "--execution-repository", repository, "--work-item", "DEMO-1",
                 "--playbook", playbook, "--input-manifest", inputs, *parent_option, *native_args, "--lifecycle", "planning"))
+            bundle = json.loads(Path(run["activation_packet_bundle"]["path"]).read_text())
+            correction_guidance = bundle["packets"]["current_state_investigator"]["developer_instructions"]
+            self.assertIn("## Worker Response Corrections", correction_guidance)
+            self.assertIn("### Scoped Document Review", correction_guidance)
             if native_workers:
                 self.assertEqual(Path(run["provider_runtime_configuration"]), agents.resolve())
                 self.assertFalse((repository / ".codex/agents").exists())
@@ -414,6 +420,9 @@ class PlanningCommandPath(unittest.TestCase):
                     "--work-item", "DEMO-1", "--playbook", playbook, "--continuation", "--planning-recovery",
                     "--approval-reference", "Current user requests planning recovery", "--input-manifest", inputs,
                     *parent_option, *native_args))
+                bundle = json.loads(Path(run["activation_packet_bundle"]["path"]).read_text())
+                self.assertEqual(bundle["packets"]["current_state_investigator"]["developer_instructions"],
+                                 correction_guidance)
                 self.assertNotEqual(run["run_id"], original_id)
                 if shared_layout:
                     self.assertEqual(Path(run["artifact_root"]), root)

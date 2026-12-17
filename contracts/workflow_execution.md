@@ -68,12 +68,14 @@ Do not invent flags or transfer options between helpers.
 
 Select tests for the changed behavior, affected callers, and identified regression risks. Do not run a full test suite
 for a repository, project, subproject, or test category unless the user specifically requested that full suite. A target
-that runs every unit or integration test in a subproject is a full suite even in a monorepo. A target filtered to
-affected tests is not. A general request to test, implement a plan, or follow repository guidance is not a specific
+that runs an entire test category in a subproject is a full suite even in a monorepo. A target filtered to affected
+tests is not. A general request to test, implement a plan, or follow repository guidance is not a specific
 request for a full suite. This rule applies to planning, implementation, review, validation, continuation, and recovery.
 A current user restriction overrides a conflicting repository instruction, older plan, or handoff. Record excluded
 full-suite checks and their limits without presenting them as passed or treating them as an unresolved approval. Do not
 start CI that would run a full suite without the user's specific request; observing existing CI results is separate.
+
+## Coordinator and Worker Initialization
 
 The Coordinator alone performs execution preflight and run preparation. It MUST activate delegated workers with fresh
 provider context, and every activation packet MUST begin with `Coordinator initialization: complete`.
@@ -177,7 +179,7 @@ the source of truth.
 | `INV-39` | Native dispatch MUST prove the configured model and effort; record provider-observed values or an explicit unavailable marker. | [Profile Execution Semantics](#profile-execution-semantics) |
 | `INV-40` | Delegated workers MUST start in fresh context and MUST NOT repeat Coordinator initialization. | [Worker Contract](#worker-contract) |
 | `INV-41` | Explicit current-run skill or plugin enable/disable directives MUST be propagated to every worker and correction turn. | [Authoritative Run Inputs](#authoritative-run-inputs) |
-| `INV-42` | Feature Delivery MUST inventory and review Jira attachments and every declared asset source before planning readiness. | [Feature Delivery Asset Gate](#feature-delivery-asset-gate) |
+| `INV-42` | Feature Delivery MUST inventory and review Jira attachments and every declared asset source before planning readiness. | [Feature Delivery Asset Gate](../playbooks/feature_delivery.md#asset-inventory-and-review-gate) |
 | `INV-43` | Every Jira-backed run MUST reconcile related-work and attachment coverage before downstream analysis or fan-in. | [Work-Item Read Contract](#work-item-read-contract) |
 
 ---
@@ -315,39 +317,15 @@ relevant sections; reuse complete sections already in that worker's context. Iss
 deferred with that disposition. Documenter consumes accepted findings and references unless its task needs a section.
 Do not copy a whole guide into each payload or claim deferred content was reviewed. This applies to every playbook.
 
-## Feature Delivery Asset Gate
-
-Feature Delivery treats Jira attachments from the supplied and selected related issues, plus explicitly declared
-supporting artifact sources, as first-class current-run inputs. Code scopes are not supporting asset sources. Before
-downstream planning workers are activated, `feature-context` MUST create `asset_manifest.json` under the
-active run root. The manifest MUST contain one source row for the Jira attachment inventory, even when it is explicitly
-empty, and one row for each declared supporting source. The Jira source row may group associated issue attachments,
-but each attachment locator must identify its owning issue. Reconcile direct product and specification inputs and
-explicitly marked sources against the current-run input manifest. A declared
-supporting directory source MUST enumerate every file and symlink recursively, including hidden entries; an empty
-filtered search is not a complete inventory. Code-scope directories MUST NOT be entered in the asset manifest.
-Feature Delivery MUST use an explicit `run_inputs.json`; a generated-minimum input manifest cannot prove that all
-additional sources were declared.
 A previous session or workflow backup may be used for decision history only when the current user identifies and
 authorizes that exact source. Register it as `Classification: decision continuity`, not a product asset source by
 default. Preserve its Input ID and selected-source provenance in the continuity ledger.
-Do not inventory every historical receipt or trace. Register selected material product/specification assets separately;
-an explicit `Asset source: true` still requires inventory.
 
-Each discovered asset MUST have a stable locator, availability, observation, review method, review status, relevance,
-disposition, and evidence references. Available visual assets require visual inspection or rendered reading. A material
-asset MUST be consumed by feature design or planning review, linked to a claim, and named in the implementation plan.
-An unavailable, permission-denied, redacted, conflicting, or unreviewed asset is an explicit unresolved input. It may
-produce `awaiting_input`, but it MUST NOT be converted to an empty or non-material result by inference.
+### Scoped Document Review
 
-The pre-fanout asset gate also permits a complete inventory with available assets marked `not_reviewed` and manifest
-status `awaiting_input`. Preserve their limitations, continue independent planning, and disclose them in the handoff;
-never claim their contents were reviewed. Missing or incomplete source inventories still block the gate. Material
-assets retain their `material` classification and evidence references even when `all_material_assets_linked: false`
-before design. The terminal validator additionally requires every reviewed material asset to reach design or planning
-review, link into a claim, and appear in the selected terminal artifact. A ready Feature Delivery plan and terminal work
-record MUST register and link `asset_manifest.json`; the work record MUST preserve the source inventory and asset
-review table.
+When an input identifies a document section, review that section and its relevant visual content. Images elsewhere on
+the page do not by themselves make the selected section unreviewed. Record the section reviewed and any material
+uncertainty. Review independently supplied or relevant images and report the scope actually reviewed.
 
 ## Input Delivery and Consumption Gate
 
@@ -390,6 +368,7 @@ material that appears in an artifact, citation, claim, hypothesis, decision, or 
 evidence and remains quarantined; if it influences a worker result, fail `context_conformance`.
 A forbidden read in the provider trace requires a fresh worker: a same-worker correction cannot erase its context.
 For an output or envelope mistake without a forbidden read, return the same worker once for current-run reverification.
+Apply [Worker Response Corrections](#worker-response-corrections) to the corrected assignment and result.
 A provider-completed task
 with a rejected result is eligible for one replacement when clean isolation requires it: use the worker-runtime
 guard's activation mode with its saved rejected trace and a fresh native terminal status observation.
@@ -432,6 +411,12 @@ the input and the worker records the concrete reason it could not use it.
 When an input names a relative framework artifact, the activation packet MUST preserve that user-supplied reference and
 also include its verified canonical resolved path. A worker must not report the relative reference unavailable when the
 resolved artifact was delivered.
+
+## Worker Response Corrections
+
+For a response-format correction, finish the remaining authorized work from the original assignment. Reuse valid
+completed work, avoid repeating completed side effects, and report any genuine blocker. A valid response alone does
+not establish task completion.
 
 ## Evidence-to-Hypothesis Gate
 
@@ -1203,6 +1188,8 @@ Pause for a new user decision only when new evidence invalidates the approved sc
 that scope, an unapproved external or irreversible action is required, or a genuine environment, permission, or
 validation blocker prevents progress. Ordinary remaining plan steps, worker handoffs, and focused per-slice checks are
 not approval gates.
+When new evidence invalidates the approved plan or expands its scope, use the selected playbook's required planning
+workers to reassess the change before implementation resumes.
 
 ## Continuous Worker Progress
 

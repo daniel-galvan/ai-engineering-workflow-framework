@@ -65,9 +65,8 @@ common words and define unfamiliar terms when they first matter. Keep the techni
 | Last updated | |
 
 Keep this status as `Draft` while preparing and validating the handoff. The validated handoff establishes readiness;
-the file alone does not. Treat the engineer running the workflow as the task owner. Plan repository inspection, the
-normal development path, and any needed isolated fixture before requesting outside help. Ask another person only for
-a specific decision, access, or evidence that is unavailable and necessary to proceed.
+the file alone does not. Use the shared [evidence rules](../contracts/workflow_execution.md#evidence-to-hypothesis-gate)
+when assigning next actions.
 
 # Portable Handoff
 

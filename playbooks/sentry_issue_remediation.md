@@ -182,9 +182,8 @@ activation. The lifecycle controls how far the run may proceed.
 | `standard`        | Default for Sentry issue remediation                                                                                    | Runs Orchestrator, latest-event-first Sentry evidence, bounded diagnosis and solution design, and continuous documentation; Repository Integrator remains conditional. |
 | `deep`            | Cross-repository uncertainty, unclear causality, concurrency, data or security risk, high impact, or disputed ownership | Adds independent failure-topology analysis, requires Repository Integrator, and produces stronger competing-hypothesis and validation planning. |
 
-`standard` is the default and covers normal triage as well as remediation planning. There is no separate `triage`
-profile. The requested profile is immutable for the run. A different profile requires a new explicit user request;
-uncertainty may increase one worker's effort without changing the run profile.
+`standard` is the default for normal triage and remediation planning. Apply the shared
+[profile rules](../contracts/workflow_execution.md#execution-profiles-and-lifecycle).
 
 | Lifecycle     | Behavior                                                                                                         |
 | ------------- | ---------------------------------------------------------------------------------------------------------------- |
@@ -196,54 +195,19 @@ A remediation lifecycle never bypasses approval, validation, fan-in, or external
 
 ## Continuation and Lifecycle Re-entry
 
-The selected lifecycle is immutable for one run. Follow-up questions do not convert a planning run into remediation, and
-a planning conversation must not invoke a generic implementation workflow.
-
-When implementation is requested after a planning handoff, the Orchestrator must perform an explicit remediation
-re-entry:
-
-1. preserve the existing work record and implementation plan;
-2. record explicit implementation approval;
-3. start or record a new run with the same profile and `lifecycle: remediation`;
-4. re-read this playbook, the work record, and the implementation plan;
-5. record `profile_status: requested` for the remediation run;
-6. reuse completed planning artifacts, prepare all roles, and activate `implement` before source changes; activate
-   `review` and `validate` in order after accepting their upstream results;
-7. wait for every required result envelope and complete fan-in before closing the remediation stage; and
-8. activate final `handoff` after delivery fan-in;
-9. complete the shared worker-runtime closure barrier before closing the prior run or starting another lifecycle run;
-   and
-10. report the remediation run's lifecycle, worker activation, fan-in, and runtime-closure status.
-
-If new evidence contradicts or expands the approved plan, reactivate the profile's required planning workers before
-implementation. If approval is missing, stop with state `awaiting_input` and reason `approval_required`. If remediation
-lifecycle or required worker activation is missing, stop with state `blocked` and reason `remediation_not_activated`.
+Follow [lifecycle re-entry](../contracts/workflow_execution.md#lifecycle-continuation-and-re-entry)
+and [delivery barrier](../contracts/workflow_execution.md#delivery-activation-and-completion-barrier). Use this
+playbook's remediation worker graph. Record [runtime closure](../contracts/workflow_execution.md#worker-runtime-closure)
+before closing the prior run or starting the next lifecycle.
 
 ## Interrupted Profile and Fan-In Recovery
 
-If a required worker stops, is unavailable, or its result envelope is missing, the run is incomplete. Continue with the
-canonical run prompt using `Interrupted profile recovery`:
-
-A provider wait timeout or `pending_init`/`running` status is not proof that the worker stopped. Keep that worker
-active, continue waiting or request graceful finalization when supported, and do not close it or start a replacement
-from the timeout alone. Run the prepared `worker_runtime_guard` before interrupt, close, replacement, or fan-in; its
-blocked transition result is authoritative. Apply the shared [worker wait
-rules](../contracts/workflow_execution.md#worker-wait-and-termination-semantics) before starting recovery.
-
-1. preserve the same work record, profile, lifecycle, and completed artifacts;
-2. record the completed and missing workers plus the recovery reason;
-3. reuse completed Sentry evidence unless a specific discrepancy requires a new query;
-4. activate every incomplete required worker for the selected profile;
-5. wait for all result envelopes and complete fan-in; and
-6. report the recovered profile status and next gate.
+Follow shared [interrupted profile recovery](../contracts/workflow_execution.md#interrupted-profile-recovery) and
+[worker wait rules](../contracts/workflow_execution.md#worker-wait-and-termination-semantics).
+Reuse completed Sentry evidence unless a recorded discrepancy requires a new check.
 
 After a terminal planning failure, use the launcher's authorized planning recovery instead. It preserves the failed
 run and starts a new planning identity; fresh workers recheck the current inputs and do not accept old outputs as proof.
-
-The missing implementation approval blocks delivery workers only. It must not block the remaining planning workers
-required to complete deep diagnosis and fix design. If the required graph cannot start, stop as `not_executed`. If it
-starts but required activation or fan-in remains incomplete, stop as `blocked`; do not use a generic workflow or claim
-successful profile execution.
 
 Required worker sets are explicit:
 
@@ -286,7 +250,7 @@ Integrator remains conditional for standard.
 The delivery profile is `implement` ↔ `review` → `validate`. No additional discovery workers are started after approval
 unless new evidence contradicts the diagnosis or expands the approved scope.
 
-The Coordinator performs initialization directly; never activate or delegate an `initialize` worker.
+Follow the shared [initialization rules](../contracts/workflow_execution.md#coordinator-and-worker-initialization).
 
 This delivery sequence is valid only inside an explicitly activated `remediation` run. The presence of an existing
 `implementation_plan.md` is not evidence that remediation workers ran in the current run.
@@ -510,11 +474,9 @@ search for the exact issue, alert, or known resource in available related-work o
 matched thread when accessible. Record the source, time, coverage, and limits; distinguish reports from independently
 verified observations. Unavailable or empty optional searches do not block the run. Never post or alter the source.
 
-If a material question remains, inspect the supplied repository and use relevant authorized read-only sources, such as
-database records or execution history, when a targeted check is feasible. Record the result or the specific reason a
-check cannot be performed. If evidence remains unavailable, request the smallest useful code path, identifier, access,
-or data and explain how to obtain it when known. Do not assume the user needs to ask a separate service owner. Skip the
-log search when no correlation or trace ID is available; record any resulting material uncertainty.
+If a material question remains, apply the shared
+[Evidence-to-Hypothesis Gate](../contracts/workflow_execution.md#evidence-to-hypothesis-gate). Skip the log search when
+no correlation or trace ID is available and record any resulting material uncertainty.
 
 Use an older representative event only when the latest event is insufficient, inconsistent, or the symptom may vary by
 occurrence. Do not inspect every event in a high-volume issue by default. Record the selected event IDs and the reason
@@ -713,7 +675,7 @@ refactoring and preserve existing behavior outside the confirmed cause.
 
 Follow the plan's review and validation steps. Review the diff independently, then run focused tests, static checks,
 and smoke or operational checks appropriate to the risk. Use the planned entry-point checks or their documented focused
-equivalents and record the observed outcomes. Run a full suite only when specifically requested by the user.
+equivalents and record the observed outcomes. Follow [Test Scope](../contracts/workflow_execution.md#test-scope).
 
 In-scope review findings return to `implement` and are re-reviewed before validation. Reopen planning only when evidence
 invalidates the confirmed cause or approved fix boundary.

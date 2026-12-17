@@ -1,15 +1,38 @@
 """Verify every playbook resolves and enforces the shared worker model policy."""
 
+import json
 import tempfile
 import unittest
 from pathlib import Path
 
-from scripts.prepare_run import BUNDLED_AGENTS, resolve_bindings
+from scripts.prepare_run import BUNDLED_AGENTS, _write_activation_packets, resolve_bindings
 from scripts.provider_runtime import worker_launch_errors
 from scripts.validation.provider_policy import validate_provider_policy
 
 
 class WorkerModelPolicy(unittest.TestCase):
+    def test_workers_receive_canonical_guidance_in_every_playbook(self):
+        contract = (BUNDLED_AGENTS.parents[2] / "contracts" / "workflow_execution.md").read_text()
+        headings = ("## Test Scope", "### Scoped Document Review", "## Worker Response Corrections")
+        sections = [heading + "\n\n" + contract.split(heading + "\n\n", 1)[1].split("\n\n#", 1)[0].strip()
+                    for heading in headings]
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for playbook in ("feature_delivery", "techops_issue_remediation", "sentry_issue_remediation",
+                             "technical_spike", "vulnerability_investigation"):
+                with self.subTest(playbook=playbook):
+                    manifest = resolve_bindings(playbook, None)
+                    manifest.update(playbook=playbook, framework_package={}, run_id="fixture", lifecycle="planning",
+                                    execution_profile="standard", provider_tool_mapping={}, run_input_manifest={},
+                                    source_checkout=str(root))
+                    receipt = _write_activation_packets(root, manifest)
+                    bundle = json.loads(Path(receipt["path"]).read_text())
+                    self.assertTrue(bundle["packets"])
+                    for packet in bundle["packets"].values():
+                        instructions = packet["developer_instructions"]
+                        for section in sections:
+                            self.assertEqual(instructions.count(section), 1)
+
     def test_each_playbook_uses_policy_bindings_for_all_delegated_roles(self):
         policy = validate_provider_policy()
         for playbook in ("feature_delivery", "techops_issue_remediation", "sentry_issue_remediation",

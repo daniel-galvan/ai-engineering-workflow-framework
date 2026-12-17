@@ -87,15 +87,16 @@ confirmed independent work supports a partial Draft under Stage 3.
 
 ## Asset Inventory and Review Gate
 
-Every Feature Delivery run MUST create `asset_manifest.json` before downstream planning fan-in. The `feature-context`
-worker MUST return its inventory in the `asset_manifest` key of its final JSON response; the Coordinator's validated
-result merger materializes the file before the packaged gate. The worker MUST inventory the complete Jira
+Every Feature Delivery run MUST create `asset_manifest.json` before activating downstream planning workers.
+The `feature-context` worker MUST return its inventory in the `asset_manifest` key of its final JSON response.
+The validated merger materializes the file before the packaged gate. The worker MUST inventory the complete Jira
 attachment collections of the supplied issue and selected related issues, and separately query Jira remote links
 for each selected issue. Record the remote-link collection as `empty`,
 `complete`, or an explicit retrieval limitation in the Jira source's `remote_link_inventory`.
 Use exactly one `jira_issue_attachments` source tied to the supplied work-item input; aggregate
-the selected issues' attachment and remote-link inventories in that source. Every discovered remote link
-needs a supporting source and disposition even when non-material. A remote-link source may use the same input ID as
+the selected issues' attachment and remote-link inventories in that source. Each attachment locator must identify
+its owning issue. Every discovered remote link needs a supporting source and disposition even when non-material.
+A remote-link source may use the same input ID as
 the Jira source when its locator is recorded in that source's remote-link inventory. For a discovered optional link
 that is not selected, record a supporting URL source with `discovery_status: not_selected`, an empty `asset_ids` list,
 and the reason in `limitation`; this does not claim that the linked content was reviewed. Required or explicitly
@@ -112,10 +113,14 @@ including hidden entries and symlinks; an empty filtered search is not a complet
 `complete`, `empty`, `unavailable`, `permission_denied`, `partial`, or `conflict` explicitly; the discovered optional
 URL case above may instead use `not_selected`.
 
+Apply [Scoped Document Review](../contracts/workflow_execution.md#scoped-document-review) to linked sections.
+
 References explicitly supplied for code, tests, builds, infrastructure or repository work are `engineering guidance`
 under the shared input contract. Register and snapshot them without requiring early asset review. Read only relevant
 sections when an assigned engineering question needs them, including code investigation during planning. Product
 requirements, specifications and acceptance evidence retain the complete asset inventory and review gate.
+Classify prior records and selected product evidence under
+[Supporting Materials](../contracts/workflow_execution.md#repository-code-scope-and-supporting-materials).
 
 Feature Delivery requires an explicit current-run `run_inputs.json`; a generated-minimum manifest cannot establish the
 complete set of additional asset sources and therefore cannot reach planning readiness.
@@ -126,10 +131,12 @@ screenshots, diagrams, and other visual assets require visual inspection or rend
 review. Material assets must reach `feature-design` (or `planning-review` in `deep`), influence evidence and claims,
 and appear in the selected terminal artifact. A Jira description mentioning screenshots does not prove that attachments
 were retrieved or reviewed.
+Treat unavailable, permission-denied, redacted, conflicting, or unreviewed assets as unresolved inputs. Never infer
+that they are empty or non-material.
 
 The pre-fanout command checks source inventory and asset review, not future design or claim links. If an available
 asset cannot be reviewed, record `not_reviewed`, its limitation and `awaiting_input`, then continue independent
-planning. Report the unreviewed asset and its effect in the final handoff; do not claim its content was consumed. A
+planning if the other context checks are complete. Report the unreviewed asset and its effect in the final handoff. A
 reviewed material asset may pass this first gate with `all_material_assets_linked: false`; keep its relevance and
 evidence references. Feature Design includes each material asset in its `Asset Baseline` table with evidence,
 observation, and planning consequence. For a complete design, its validated merger records `used_by` and the linkage
@@ -139,8 +146,8 @@ relabel a material asset `non_material` merely to pass the early gate.
 Before merging feature-context, validate the staged asset manifest identified in its worker trace. When a blocked
 inventory or a missing context-owned check can be resolved, keep the original response as history and ask the owner
 to update the full response, including findings that changed. Merge the corrected response and require a complete
-context outcome before starting dependent workers. If context or its inventory remains blocked, merge the blocked
-response for handoff and do not start dependent workers.
+context outcome before starting dependent workers. An unresolved inventory or context blocker stops dependent workers.
+Preserve the blocked response for handoff. Keep the plan unready while required evidence remains unreviewed.
 After a complete result is accepted, an asset-only correction may preserve its result unchanged only when its findings
 remain valid; otherwise revalidate the affected context and dependent findings through supported recovery.
 For an implementation plan, give each material asset its own Asset Baseline row with evidence, observation, and an
@@ -150,6 +157,8 @@ matching IDs alone is not proof of use.
 If the Jira attachment inventory or a declared supporting source cannot be retrieved, the run records the limitation in
 the manifest and returns `awaiting_input`; it MUST NOT create an implementation plan. `ready_for_implementation` is
 permitted only when the manifest status is `passed` and every asset gate is true.
+A ready plan and terminal work record must register and link `asset_manifest.json`. Preserve the source inventory
+and asset review table in the work record.
 An assessment may still return `awaiting_input` with a passed asset manifest when the assets were reviewed but a
 material specification decision or Story gap remains.
 
@@ -205,7 +214,7 @@ worker-runtime closure.
 
 ## Worker Graph
 
-The Coordinator performs initialization directly; never activate or delegate an `initialize` worker.
+Follow the shared [initialization rules](../contracts/workflow_execution.md#coordinator-and-worker-initialization).
 Activate one final Documenter after analytical fan-in.
 
 | Worker | Role | Skills | Tools | Activation / dependency |
@@ -389,9 +398,7 @@ workers return terminal envelopes and fan-in passes, the Documenter creates the 
 The plan is not authorization to make changes. If context remains `clarification_required`, hand off `awaiting_input`
 with the Clarification Brief. A partial Draft plan may accompany it under the disposition above.
 
-Apply the shared [planning-readiness rule][planning-readiness]. Remaining code, dependency, configuration, test,
-environment, operational, rollout, or validation work belongs in the plan when a feasible sequence exists; it is not a
-planning blocker by itself.
+Apply the shared [planning-readiness rule][planning-readiness].
 
 For `specification_assessment`, create `specification_assessment.md` for either readiness result. Map each requested
 outcome and acceptance criterion to the proposed work, verified behavior and evidence, uncovered work, dependencies,

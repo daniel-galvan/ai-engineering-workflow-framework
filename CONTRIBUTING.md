@@ -28,6 +28,9 @@ For architecture and building blocks, see the [README](README.md); for run proce
 8. Record verified facts, hypotheses, unknowns, blockers, and limitations separately.
 9. Keep plugin packaging thin: launcher and metadata files may route into the framework, but must not redefine
    contracts, playbooks, templates, roles, skills, or provider policy.
+10. Before changing a rule, check which playbooks and runtime instructions it applies to. Define a generic rule once
+    in the shared component that owns it. Link to that rule from consumers, or include its canonical text when a
+    worker needs self-contained instructions. Keep scenario requirements in the relevant playbook or integration.
 
 ## Adding a playbook
 

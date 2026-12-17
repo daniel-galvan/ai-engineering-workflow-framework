@@ -96,7 +96,7 @@ run. Add only relevant user-known context or an explicit override.
 
 ## Worker Graph
 
-The Coordinator performs initialization directly; never activate or delegate an `initialize` worker.
+Follow the shared [initialization rules](../contracts/workflow_execution.md#coordinator-and-worker-initialization).
 Activate one final Documenter after analytical fan-in.
 
 | Worker | Role | Skills | Tools | Activation / dependency |
@@ -191,15 +191,11 @@ inputs or access. Apply the Evidence-to-Hypothesis Gate to decide which checks t
 A passing check of expected behavior does not confirm the reported failure. Source inspection alone is not an
 executable reproduction.
 
-Before returning `needs_input` or `blocked`, execute the smallest authorized safe
-reproduction or source check and record its command, symbol, inputs, and result
-in `checks_performed`. When relevant, use authorized read-only logs, database
-records, or execution history for a targeted check, or request a follow-up from
-the worker assigned to that source. For an original rule, text, and reachable
-Python path, use the repository-native activity or an authorized focused test before requesting a production trace when
-it can resolve the question. Request missing test authorization when its need arises; continue independent evidence
-collection while waiting. Record unavailable checks and their reasons in
-`checks_remaining`; do not stop with only “more investigation is needed.”
+Before returning `needs_input` or `blocked`, apply the shared
+[Evidence-to-Hypothesis Gate](../contracts/workflow_execution.md#evidence-to-hypothesis-gate). Request targeted runtime
+evidence from the worker assigned to that source when needed. For an original rule, text, and reachable Python path,
+use the repository-native activity or an authorized focused test when it can answer the question before requesting a
+production trace.
 
 When supplied production input reproduces the symptom in the reachable current
 code path, treat it as the actionable diagnosis for the code being fixed. Do
@@ -266,9 +262,7 @@ It is not authorization to make changes.
 Before publishing a ready plan, validate its behavior applicability, design justification, and complete solution
 with the same applicability check used for remediation re-entry. Return errors to the Documenter for correction.
 
-Apply the shared [planning-readiness rule][planning-readiness]. Remaining code, dependency, configuration, test,
-environment, operational, rollout, or validation work belongs in the plan when a feasible sequence exists; it is not a
-planning blocker by itself.
+Apply the shared [planning-readiness rule][planning-readiness].
 
 ### Stage 5 — Approved Remediation
 

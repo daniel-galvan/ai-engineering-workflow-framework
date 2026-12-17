@@ -38,12 +38,8 @@ invocation: run package preflight first, then the required status projection, be
 
 ## Test scope
 
-For every playbook and stage, including continuation and recovery, select focused tests for changed behavior, affected
-callers, and regression risk. Do not run a full repository, project, subproject, or test-category suite unless the user
-specifically requests that full suite. An entire subproject unit or browser suite counts even when it is one target;
-filtering a target to affected tests can be focused. A general test request, older plan, handoff, or repository rule is
-not a specific request. A current user restriction takes precedence. Record skipped full-suite checks and their limits;
-do not start CI that runs a full suite without the user's specific request. Pass this rule to every worker.
+After package preflight, apply the shared [Test Scope](../../contracts/workflow_execution.md#test-scope) rule before
+selecting or authorizing tests. Run preparation includes that rule in each worker packet.
 
 ## Browser Access
 
@@ -453,11 +449,8 @@ reads. Do not use the in-app browser, including for previews and hidden tabs. Fo
    Require complete coverage only for selected collections and playbook-required gates;
    unselected scopes are not empty collections. Reconcile selected issue and asset read states before downstream work;
    return resolvable omissions for correction.
-   For Feature Delivery, validate the context worker's staged asset manifest from its trace before merging its result.
-   If missing evidence can be obtained, ask the owner to update the full response before merging and starting dependent
-   workers. Preserve the original response. Merge an unresolved blocked result only for an honest blocked handoff.
-   An asset-only correction after complete result acceptance is valid only while its findings remain accurate.
-   Unavailable or unreviewed material stays explicit and prevents a false claim of complete context or readiness.
+   Before merging Feature Delivery context, apply its
+   [asset review gate](../../playbooks/feature_delivery.md#asset-inventory-and-review-gate).
    When the request explicitly names Feature Delivery `specification_assessment`, treat that as the compatible
    `specification_assessment + specification_assessment` pair even without labeled prompt fields. Include the exact
    `RUN-GOAL-001` row below when this or another requested outcome is explicit; change only the outcome value.
@@ -734,6 +727,8 @@ reads. Do not use the in-app browser, including for previews and hidden tabs. Fo
    Retain the original assigned inputs alongside the correction inputs so the full worker trace remains auditable;
    follow up on the same worker, then collect and validate its latest trace and repeat the failed check. Keep the
    applicable check and pre-release correction limits; never fabricate a rejection receipt.
+   Apply [Worker Response Corrections](../../contracts/workflow_execution.md#worker-response-corrections) when
+   preparing the corrected assignment. The worker packet includes the same rule.
    Refresh native worker status, then include `--rejected-trace` with the ordinary activation bundle, corrected
    assignment and a new dispatch file. Let the guard resolve the handle, dispatch and status from current-run evidence.
    It blocks if that evidence is absent or stale. This checks the one recovery allowance and binds it to the emitted

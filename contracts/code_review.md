@@ -81,12 +81,21 @@ non-applicability reason. Do not execute irrelevant technology checklists or rep
 
 ## Affected test discovery
 
-Require the Affected Tests table in code_review.md and independently trace every changed contract to existing callers,
-SQL expectations, mocks, fixtures and owning test targets. Check repository-native dependency/CI discovery against the
-source trace; candidate file location and unchanged consumer files are not non-impact evidence. Record `Reviewer:`
-verification for required targets and each exclusion. Source review can defer execution to Tester with a concrete
-command and owner; validation must reconcile the same targets/discovery/exclusions and their execution evidence.
-Matching behavior inventories do not independently establish test-scope completeness.
+Use one Affected Tests row per behavior and target, using the exact Behavior Review names. Trace each changed contract
+to actual callers, existing tests, SQL expectations, mocks, fixtures, and owning build definitions. Check repository
+dependency queries or CI selection against the source trace and record discovery evidence. Unchanged consumers remain
+in scope. File location and matching behavior inventories alone do not establish completeness or non-impact. For
+documentation-only work, record a concrete source or manual check.
+
+Reviewer verifies completeness and each exclusion independently and records `Reviewer:` with the traced evidence.
+For exclusions, give non-impact proof and use `Not executed: reviewed exclusion` as execution evidence. Use `pass`,
+`fail`, `blocked`, `deferred`, or `excluded`. Pass requires an execution receipt. Compilation alone does not count.
+Source review may defer execution to Tester with a command and owner. Final validation reconciles the same targets,
+discovery evidence, and exclusions and cannot defer runnable work.
+
+Apply the shared [Test Scope](workflow_execution.md#test-scope). Record supported file or case selectors, or the
+Reviewer's concrete reason for broader execution. Report actual file or case counts where available and distinguish
+cached results from executed tests.
 
 ## Finding validity
 

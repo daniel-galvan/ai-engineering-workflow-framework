@@ -68,7 +68,7 @@ contract and selected playbook own lifecycle, worker activation, recovery, fan-i
 
 ## Worker Graph
 
-The Coordinator performs initialization directly; never activate or delegate an `initialize` worker.
+Follow the shared [initialization rules](../contracts/workflow_execution.md#coordinator-and-worker-initialization).
 Activate one final Documenter after analytical fan-in.
 
 | Worker | Role | Skills | Tools | Activation / dependency |

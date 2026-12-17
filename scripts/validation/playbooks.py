@@ -642,8 +642,8 @@ def validate_worker_graphs() -> None:
             fail(f"{path.relative_to(ROOT)} is missing the canonical human-readable handoff")
         if "in parallel" not in text or not re.search(r"recorded\s+discrepancy", text):
             fail(f"{path.relative_to(ROOT)} is missing Deep parallelism or non-duplication rules")
-        if "never activate or delegate an `initialize` worker" not in text:
-            fail(f"{path.relative_to(ROOT)} delegates Coordinator initialization")
+        if "../contracts/workflow_execution.md#coordinator-and-worker-initialization)" not in text:
+            fail(f"{path.relative_to(ROOT)} is missing the shared initialization reference")
         final_documenter = re.search(r"Activate\s+one final Documenter after analytical fan-in", text)
         deterministic_sentry = (
             path.stem == "sentry_issue_remediation"
@@ -849,7 +849,7 @@ def validate_bounded_vulnerability_route() -> None:
         "shared `change_set_id`",
         "pilot soft target",
         "Routine dependency updates, upgrades, patches, and lockfile refreshes remain `standard`",
-        "requested profile is immutable for the run",
+        "../contracts/workflow_execution.md#execution-profiles-and-lifecycle)",
         "without changing the worker's policy model or reasoning effort",
         "investigation does not activate the `deep` graph",
         "this route uses three delegated workers",
@@ -891,8 +891,8 @@ def validate_bounded_vulnerability_route() -> None:
 
 def validate_sentry_execution() -> None:
     sentry_playbook = (ROOT / "playbooks" / "sentry_issue_remediation.md").read_text()
-    if "requested profile is immutable for the run" not in sentry_playbook:
-        fail("playbooks/sentry_issue_remediation.md is missing immutable-profile control")
+    if "../contracts/workflow_execution.md#execution-profiles-and-lifecycle)" not in sentry_playbook:
+        fail("playbooks/sentry_issue_remediation.md is missing the shared profile reference")
     for phrase in (
         "pilot target is 10-12 minutes",
         "15-17 minutes when cross-repository analysis",
@@ -917,7 +917,6 @@ def validate_sentry_execution() -> None:
         "run_already_active",
         "event emitter, comparison owner, baseline producer",
         "initialization is limited",
-        "never activate or delegate an `initialize` worker",
         "resolve that issue directly before any project or issue",
         "three Sentry data queries total",
         "30 seconds",

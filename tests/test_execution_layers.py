@@ -14,8 +14,7 @@ class ExecutionLayers(unittest.TestCase):
         self.assertIn("Treat the engineer running the workflow as the task owner", contract)
         self.assertIn("Do not ask who owns the code or hand off engineering work solely", contract)
         self.assertIn("Task ownership does not establish repository access or authorize restricted operations", contract)
-        self.assertIn("Treat the engineer running the workflow as the task owner", plan)
-        self.assertIn("a specific decision, access, or evidence that is unavailable and necessary to proceed", plan)
+        self.assertIn("../contracts/workflow_execution.md#evidence-to-hypothesis-gate", plan)
 
     def test_compaction_preserves_the_prepared_run_without_bootstrap_discovery(self):
         for path in ("skills/run/SKILL.md", "providers/codex.md", "providers/codex/agents/orchestrator.toml"):
