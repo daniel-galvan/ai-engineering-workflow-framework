@@ -367,11 +367,15 @@ after initialization.
    already in context. Keep all framework reads in the verified package; do not also load checkout copies.
    Use the documented command forms and prepared script paths. Before using an unfamiliar CLI form, read that script's
    `--help` once. Do not infer flags from prose labels, reuse options from another helper, or invent aliases.
-   Invoking this skill requests in-task delegation with the policy model and effort for each selected worker.
+   This skill explicitly requests in-task delegation. For each selected worker, set `fork_turns: "none"` and pass
+   the exact `model` and `reasoning_effort` from the prepared policy binding to `spawn_agent`.
+   When the host accepts explicit skill instructions for model and effort, this request satisfies that condition.
+   Proceed without asking the user to repeat it. If the host requires a direct user request, check the user's
+   instructions for that authorization. If missing, ask once for the required permission before preparation.
    Before `prepare_run.py`, check that the current task exposes its in-task collaboration tool. If the tool is absent
    or a higher-priority instruction prohibits the required delegation, stop with `worker_runtime_unavailable` and name
-   the missing tool or exact restriction. If the host prohibits a required worker model or effort, stop with
-   `provider_configuration_unavailable` and report the restriction; never substitute parent settings.
+   the missing tool or exact restriction. If the host prohibits or rejects a required worker setting, stop with
+   `provider_configuration_unavailable` and quote the restriction or rejection. Never inherit worker settings.
 7. Before preparation, create a run-specific JSON input manifest from every material detail in the current request:
    explicit decisions and constraints, unanswered material user questions, observed reports, hypotheses, and repository
    paths, plus named supporting artifacts. When a fresh run is launched from an active conversation, carry each explicit

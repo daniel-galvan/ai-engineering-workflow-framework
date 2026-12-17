@@ -164,6 +164,8 @@ def validate_runtime_mapping() -> None:
         "fork_context: false",
         "Coordinator initialization: complete",
         "worker_runtime_unavailable",
+        "When the host accepts explicit skill instructions for model and effort, this request satisfies that condition.",
+        "If the host requires a direct user request",
         "`spawn_agent`",
         "Never use",
         "`create_thread`",
