@@ -440,14 +440,12 @@ class ActivationDelivery(unittest.TestCase):
         large = runtime.dispatch_notice({"required_prefix": "Coordinator initialization: complete",
             "agent": "current_state_investigator", "model": "model", "effort": "high", "run_id": "ITEM-1"},
             "x" * 13001, path)
-        lines = large.split("separate functions.exec call:\n", 1)[1].split("\nUse separate tool calls", 1)[0].splitlines()
-        commands = []
-        for line in lines:
-            [(tool, arguments)] = runtime_checks._tool_operations({"type": "custom_tool_call", "name": "exec",
-                                                                   "input": line})
-            self.assertEqual(tool, "exec_command")
-            self.assertEqual(arguments["max_output_tokens"], 6000)
-            commands.append(arguments["cmd"])
+        self.assertIn("Read all 13001 characters", large)
+        self.assertIn("end the last slice at the stated length", large)
+        initial_command = large.split("Start with this command:\n", 1)[1].splitlines()[0]
+        self.assertEqual(large.count(".read()["), 1)
+        commands = [initial_command, initial_command.replace("[0:6000]", "[6000:12000]"),
+                    initial_command.replace("[0:6000]", "[12000:13001]")]
         self.assertEqual([runtime_checks._dispatch_segment(command)[1:] for command in commands],
                          [(0, 6000), (6000, 12000), (12000, 13001)])
         self.assertTrue(all(runtime_checks._read_targets(command) == [str(path.resolve())] for command in commands))

@@ -332,16 +332,15 @@ def dispatch_message(packet: dict, message: str, path: Path, *, packet_snapshot_
 def dispatch_notice(packet: dict, message: str, path: Path) -> str:
     digest = hashlib.sha256(message.encode()).hexdigest()
     if len(message) > 12000:
-        reads = []
         literal_path = json.dumps(str(path.resolve()), ensure_ascii=False)
-        for start in range(0, len(message), 6000):
-            code = f'print(open({literal_path}).read()[{start}:{min(start + 6000, len(message))}],end="")'
-            arguments = json.dumps({"cmd": shlex.join([sys.executable, "-c", code]), "max_output_tokens": 6000})
-            reads.append(f"text((await tools.exec_command({arguments})).output);")
-        reading = ("Read the complete file before reading task inputs or writing outputs. "
-                   "If a read is truncated, use smaller literal slices and cover the full range. "
-                   "Run each line verbatim as a separate functions.exec call:\n"
-                   + "\n".join(reads) + "\n")
+        code = f'print(open({literal_path}).read()[0:6000],end="")'
+        first_read = shlex.join([sys.executable, "-c", code])
+        reading = (f"Read all {len(message)} characters in order using separate literal commands. "
+                   "Set max_output_tokens to 6000 for each read. Start with this command:\n"
+                   f"{first_read}\n"
+                   "Repeat with only the slice bounds changed. Start each slice at the previous end, "
+                   "read at most 6000 characters, and end the last slice at the stated length. "
+                   "If output is truncated, use smaller slices before starting the assignment.\n")
     else:
         reading = (f"Read it with this separate literal command: {shlex.join(['cat', str(path.resolve())])}\n"
                    f"Set max_output_tokens to at least {len(message.encode())}; truncated output is not delivery.\n")
