@@ -1963,13 +1963,13 @@ Feature Delivery recovery preserves a closed failed/completed planning invocatio
 terminal workflow failure with a hash-verified packet snapshot and Run ID; a `blocked` packet state alone is not proof
 that the invocation ended. Both paths preserve the prior invocation, including its attempt counters, before starting a
 new planning identity in the same chat. Reconcile actual prior workers and current provider closure before preparation.
-Historical executions are provenance, not current worker or runtime rows. Recover accepted findings as named inputs and
-reverify applicability; do not restart discovery without a material gap.
+Use the accepted findings carried into the new run's `finalization_packet.json`. Include the relevant findings and
+their evidence IDs in the current worker assignment. Historical worker results and archive paths belong to run history.
+Workers recheck applicability and investigate changed inputs or concrete gaps using current sources.
 Recovery archives use `archive_manifest.json`: each original relative path maps to a SHA256-verified snapshot.
 Distinct bytes are stored once in `runs/_objects/`; the packet, work record, failure receipt, and closure remain
-readable in the prior run folder, along with the published work-record snapshot. Resolve other files through the
-manifest, and assign specific snapshots
-before a worker reads them. A matching archive can be reused on retry; a conflicting archive must be preserved.
+readable in the prior run folder, along with the published work-record snapshot. Use the manifest to resolve other files
+for historical review. A matching archive can be reused on retry; a conflicting archive must be preserved.
 
 An `awaiting_input` planning handoff may preserve a structurally validated partial Draft plan with owned unresolved
 decisions and its Clarification Brief. It grants neither full-ticket readiness nor implementation approval. Only a

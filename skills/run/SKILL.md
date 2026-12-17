@@ -569,8 +569,8 @@ reads. Do not use the in-app browser, including for previews and hidden tabs. Fo
    with `--artifact-root`, `--current-run-id` and `--prior-run-id`, first with `--check-only`. Run the write operation
    only in the original chat. It verifies the archive hashes and absence of dispatches, preserves the unused recovery,
    and restores the prior artifact bytes. Then rebind through ordinary `--continuation`; never edit Run IDs by hand.
-   Supply accepted prior findings as named current inputs; recovery workers check their applicability and investigate
-   only changed inputs or concrete gaps. Do not repeat completed discovery merely because execution identity changed.
+   For Feature Delivery and TechOps, use retained findings as directed in the
+   [shared recovery contract](../../contracts/workflow_execution.md#feature-delivery-and-techops-planning-recovery).
    On every follow-up in a selected playbook, read its current packet and saved decisions before choosing an action.
    A request to implement an existing plan, including after a terminal planning handoff, enters the re-entry path
    above; it must not silently invoke a generic single-agent implementation skill. Selecting the playbook requests its
