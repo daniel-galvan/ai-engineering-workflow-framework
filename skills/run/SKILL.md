@@ -534,6 +534,8 @@ reads. Do not use the in-app browser, including for previews and hidden tabs. Fo
    `Status: Approved`. Identify the approval in `Source or path`. Feature Delivery and TechOps support this input.
    A failed delivery may re-enter after preparation verifies the terminal failure, closed workers, approved plan,
    rejection receipts, and current checkout. Prior delivery results remain history. Reuse verified planning evidence.
+   If the only worker result is an audited, blocked Implementer result, preparation can preserve the exact guarded
+   edits as unaccepted input. Keep the validation gap open and recheck the candidate under the approved plan.
    Require a new implementation assessment, independent review, and focused validation. Different explicit approval
    references in successive reentries are valid when they bind the same verified plan. Never accept a rejected result.
    If the completed planning run's package cache was removed, preparation verifies its native preflight and retrieves
@@ -823,8 +825,9 @@ reads. Do not use the in-app browser, including for previews and hidden tabs. Fo
    runtime. Never use `create_thread`, `fork_thread`, or `send_message_to_thread` for workers.
    For TechOps and Feature Delivery planning, the Coordinator runs the prepared `scripts/stage_documenter_packet.py`
    transition after analytical fan-in and before Documenter activation.
-   Before staging, put the verified current work-item title in the packet when available; keep its source in the input
-   or accepted evidence. Do not infer a title from an identifier or overwrite a preserved verified title.
+   When the packet lacks a verified title, pass `--work-item-title` with the exact title from registered current inputs
+   or accepted evidence. Feature Delivery requires a verified title before handoff. Reuse a verified title already in
+   the packet and keep its source in the input register or accepted evidence.
    For TechOps planning: After issue-evidence is accepted, assess the conditional integration trigger immediately
    using that accepted evidence. When it establishes an independent repository, service, deployment, ownership, or
    contract seam, activate both independent workers before waiting for either: `failure-path` and

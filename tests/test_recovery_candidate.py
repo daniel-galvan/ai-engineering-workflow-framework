@@ -135,7 +135,7 @@ class CandidateRecoveryTest(unittest.TestCase):
              patch("scripts.worker_runtime_evidence.dispatch_audit_errors", return_value=[]), \
              patch("scripts.worker_runtime_evidence._native_terminal_observations", return_value=observations), \
              patch.object(prepare, "_verified_recovery_planning", return_value=planning):
-            candidate, restored = prepare._recover_user_candidate(root, prior, {"terminal_observations": observations}, self.repo)
+            candidate, restored = prepare._recover_checkout_candidate(root, prior, closure, self.repo, user_source_candidate=True)
             self.assertEqual(candidate["provenance"], "user-provided")
             self.assertEqual(candidate["status"], "unaccepted")
             self.assertEqual(restored, planning)
@@ -150,17 +150,47 @@ class CandidateRecoveryTest(unittest.TestCase):
                 self.assertEqual(resumed["claims"], planning["claims"])
             trace_path.write_text("tampered")
             with self.assertRaisesRegex(ValueError, "worker_rejection_receipt_invalid"):
-                prepare._recover_user_candidate(root, prior, {"terminal_observations": observations}, self.repo)
+                prepare._recover_checkout_candidate(root, prior, closure, self.repo, user_source_candidate=True)
             trace_path.write_text(json.dumps(trace))
             ledger["timing"]["open_worker_intervals"] = 1
             (root / "runtime_dispatches.json").write_text(json.dumps(ledger))
             with self.assertRaisesRegex(ValueError, "remediation_recovery_evidence_unverified"):
-                prepare._recover_user_candidate(root, prior, {"terminal_observations": observations}, self.repo)
+                prepare._recover_checkout_candidate(root, prior, closure, self.repo, user_source_candidate=True)
             ledger["timing"]["open_worker_intervals"] = 0
             (root / "runtime_dispatches.json").write_text(json.dumps(ledger))
             plan.write_text("changed")
             with self.assertRaisesRegex(ValueError, "remediation_recovery_evidence_unverified"):
-                prepare._recover_user_candidate(root, prior, {"terminal_observations": observations}, self.repo)
+                prepare._recover_checkout_candidate(root, prior, closure, self.repo, user_source_candidate=True)
+
+            plan.write_text("approved plan")
+            audit = {"Worker": "implement", "Provider status": "completed", "Provider handle": handle,
+                     "Thread ID": "worker", "Last dispatch at": dispatch, "Trace path": str(trace_path)}
+            prior.update(worker_results=[{"Worker": "implement", "Outcome": "blocked"}], runtime_audits=[audit])
+            packet = json.dumps(prior).encode()
+            (root / "finalization_packet.json").write_bytes(packet)
+            (root / "snapshot.json").write_bytes(packet)
+            digest = hashlib.sha256(packet).hexdigest()
+            failure.update(snapshot_sha256=digest, packet_sha256=digest)
+            (root / "finalization_failure.json").write_text(json.dumps(failure))
+            ledger["thread_mappings"][handle] = "worker"
+            ledger.pop("rejected_results")
+            (root / "runtime_dispatches.json").write_text(json.dumps(ledger))
+            (root / "role_bindings.json").write_text(json.dumps({"run_id": "delivery", "worker_runtime_guard": "guard"}))
+            trace.update(thread_id="worker", status_observation={**audit, "Provider status": "idle"},
+                         audit={"status": "passed"}, trace_retrieval=str(self.session))
+            trace_path.write_text(json.dumps(trace))
+            with patch("scripts.runtime_checks.trace_errors", return_value=[]), \
+                 patch("scripts.merge_techops_result.merged_result_errors", return_value=[]), \
+                 patch("scripts.recovery_candidate.verify_edit_authorization") as authorization:
+                candidate, restored = prepare._recover_checkout_candidate(root, prior, closure, self.repo,
+                                                                           user_source_candidate=False)
+                self.assertEqual(candidate["status"], "unaccepted")
+                self.assertEqual(candidate["files"], self.verify())
+                self.assertEqual(restored, planning)
+                authorization.assert_called_once()
+                (self.repo / "tracked.txt").write_text("changed outside the worker\n")
+                with self.assertRaisesRegex(ValueError, "candidate_content_changed"):
+                    prepare._recover_checkout_candidate(root, prior, closure, self.repo, user_source_candidate=False)
 
     def test_user_candidate_can_start_from_a_validated_planning_run(self):
         (self.repo / ".git/info/exclude").write_text(".thoughts/\n")

@@ -1117,9 +1117,12 @@ def _recover_candidate_archive(artifact_root: Path, prior: dict, source_checkout
                 or implement_observation.get("Last dispatch at") != implement_audit.get("Last dispatch at")):
             raise ValueError("candidate_recovery_archive_evidence_invalid")
         archived_dispatch_packet(trace, "implementer")
+    blocked_edit = candidate.get("source_already_present") is True and _blocked_implementer_trace_matches(
+        _blocked_implementer_audit(original_packet), trace, run_id, trace_names[0])
     if (trace.get("run_id") != run_id or trace.get("worker") not in {"implementer", "implement"}
             or trace.get("audit", {}).get("status") not in (
-                {"rejected", "passed"} if candidate.get("base_candidate") or reviewed_checkout_candidate else {"rejected"})
+                {"rejected", "passed"} if candidate.get("base_candidate") or reviewed_checkout_candidate or blocked_edit
+                else {"rejected"})
             or original_packet.get("identity", {}).get("Run ID") != run_id
             or original_packet.get("reentry", {}).get("Approved plan SHA256") != prior["reentry"]["Approved plan SHA256"]
             or common == "Unknown" or common != _git(source_checkout, "rev-parse", "--path-format=absolute", "--git-common-dir")):
@@ -2377,19 +2380,45 @@ def _recover_failed_remediation(artifact_root: Path, prior: dict, closure: dict,
         raise ValueError("remediation_recovery_checkout_changed")
 
 
-def _recover_user_candidate(artifact_root: Path, prior: dict, closure: dict,
-                            source_checkout: Path) -> tuple[dict, dict]:
-    """Carry a user-provided diff as unaccepted input after a verified terminal failure."""
+def _blocked_implementer_audit(packet: dict) -> dict:
+    results = packet.get("worker_results", [])
+    audits = packet.get("runtime_audits", [])
+    if (len(results) == len(audits) == 1 and results[0].get("Worker") == "implement"
+            and results[0].get("Outcome") == "blocked" and audits[0].get("Worker") == "implement"):
+        return audits[0]
+    return {}
+
+
+def _blocked_implementer_trace_matches(audit: dict, trace: dict, run_id: str, trace_name: str) -> bool:
+    observation = trace.get("status_observation", {})
+    return (bool(audit) and Path(audit.get("Trace path", "")).name == trace_name
+            and trace.get("run_id") == run_id and trace.get("worker") == "implementer"
+            and trace.get("audit", {}).get("status") == "passed"
+            and audit.get("Provider status") in {"completed", "idle"}
+            and audit.get("Provider handle") == trace.get("spawn", {}).get("provider_handle")
+            and audit.get("Thread ID") == trace.get("thread_id")
+            and audit.get("Last dispatch at") == trace.get("last_dispatch_at")
+            and all(observation.get(field) == audit.get(field) for field in
+                    ("Provider handle", "Thread ID", "Last dispatch at")))
+
+
+def _recover_checkout_candidate(artifact_root: Path, prior: dict, closure: dict, source_checkout: Path,
+                                *, user_source_candidate: bool) -> tuple[dict, dict]:
+    """Preserve a user-supplied or guarded partial edit as unaccepted recovery input."""
     try:
+        from merge_techops_result import merged_result_errors
         from planning_contracts import terminal_closure_dispatch_errors
         from provider_runtime import latest_worker_dispatch, worker_binding
-        from recovery_candidate import user_candidate
+        from recovery_candidate import user_candidate, verify_candidate, verify_edit_authorization
+        from runtime_checks import trace_errors
         from validate_worker_runtime import _pending_rejections
         from worker_runtime_evidence import dispatch_audit_errors, _native_terminal_observations
     except ModuleNotFoundError:
+        from scripts.merge_techops_result import merged_result_errors
         from scripts.planning_contracts import terminal_closure_dispatch_errors
         from scripts.provider_runtime import latest_worker_dispatch, worker_binding
-        from scripts.recovery_candidate import user_candidate
+        from scripts.recovery_candidate import user_candidate, verify_candidate, verify_edit_authorization
+        from scripts.runtime_checks import trace_errors
         from scripts.validate_worker_runtime import _pending_rejections
         from scripts.worker_runtime_evidence import dispatch_audit_errors, _native_terminal_observations
     root = artifact_root.resolve()
@@ -2420,7 +2449,8 @@ def _recover_user_candidate(artifact_root: Path, prior: dict, closure: dict,
                 and not dispatch_audit_errors({"runtime_audits": []}, packet_path, closure_only=True, historical_recovery=True)
                 and (not handles or _native_terminal_observations(ledger, handles, require_terminal=False) == observations)):
             raise ValueError("remediation_recovery_evidence_unverified")
-        for role, receipt in _pending_rejections(root).items():
+        pending = _pending_rejections(root)
+        for role, receipt in pending.items():
             path = Path(receipt["trace"])
             if path.is_symlink():
                 raise ValueError("worker_rejection_receipt_invalid")
@@ -2436,7 +2466,30 @@ def _recover_user_candidate(artifact_root: Path, prior: dict, closure: dict,
         if len(repositories) != 1 or Path(repositories[0]["Resolved path"]).resolve() != source_checkout.resolve():
             raise ValueError("candidate_recovery_source_checkout_invalid")
         planning = _verified_recovery_planning(root, prior)
-        candidate = user_candidate(source_checkout, repositories[0]["Full revision"], prior["identity"]["Run ID"])
+        revision, run_id = repositories[0]["Full revision"], prior["identity"]["Run ID"]
+        if user_source_candidate:
+            return user_candidate(source_checkout, revision, run_id), planning
+        audit = _blocked_implementer_audit(prior)
+        if not audit or pending or handles != [audit.get("Provider handle")]:
+            raise ValueError("remediation_recovery_evidence_unverified")
+        path = Path(audit["Trace path"])
+        path = path if path.is_absolute() else root / path
+        if path.is_symlink() or path.resolve().parent != root:
+            raise ValueError("remediation_recovery_evidence_unverified")
+        raw = path.read_bytes()
+        trace = json.loads(raw)
+        if (not _blocked_implementer_trace_matches(audit, trace, run_id, path.name)
+                or trace_errors(trace, require_freshness=True)
+                or dispatch_audit_errors(prior, packet_path, closure_only=True, historical_recovery=True)
+                or merged_result_errors(prior, bindings, root)):
+            raise ValueError("remediation_recovery_evidence_unverified")
+        paths = list(user_candidate(source_checkout, revision, run_id)["files"])
+        session, thread = Path(trace["trace_retrieval"]), trace["thread_id"]
+        verify_edit_authorization(bindings, session, thread, Path(bindings["worker_runtime_guard"]), packet_path,
+                                  audit["Provider handle"], source_checkout, paths)
+        hashes = verify_candidate(source_checkout, revision, session, thread, paths)
+        candidate = {"prior_run_id": run_id, "status": "unaccepted", "trace_sha256": hashlib.sha256(raw).hexdigest(),
+                     "baseline_revision": revision, "files": hashes, "source_already_present": True}
         return candidate, planning
     except (OSError, KeyError, TypeError, AttributeError, json.JSONDecodeError) as error:
         raise ValueError("remediation_recovery_evidence_unverified") from error
@@ -2618,10 +2671,11 @@ def _reentry_source(
                                         for error in failure.get("errors", [])))
             rejected_implementer = (not prior.get("workers") and not prior.get("worker_results")
                 and "implementer" in json.loads((artifact_root / "runtime_dispatches.json").read_text()).get("rejected_results", {}))
-            if user_source_candidate:
+            if user_source_candidate or _blocked_implementer_audit(prior):
                 if source_checkout is None:
                     raise ValueError("candidate_recovery_source_checkout_invalid")
-                candidate, planning_source = _recover_user_candidate(artifact_root, prior, closure, source_checkout)
+                candidate, planning_source = _recover_checkout_candidate(
+                    artifact_root, prior, closure, source_checkout, user_source_candidate=user_source_candidate)
             elif stopped_bootstrap and json.loads((artifact_root / "role_bindings.json").read_text()).get("recovered_candidate"):
                 if source_checkout is None:
                     raise ValueError("candidate_recovery_source_checkout_invalid")

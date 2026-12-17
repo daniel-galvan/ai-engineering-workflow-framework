@@ -13,6 +13,7 @@ from pathlib import Path
 
 def stage(packet_path: Path, *, coordinator_model_effort: str, prompt_conformance: str,
           state: str | None = None, engineering_outcome: str | None = None,
+          work_item_title: str | None = None,
           context_details: list | None = None) -> dict[str, object]:
     root = packet_path.resolve().parent
     try:
@@ -96,6 +97,20 @@ def stage(packet_path: Path, *, coordinator_model_effort: str, prompt_conformanc
         raise ValueError("prompt_conformance_identity_invalid")
 
     candidate = json.loads(json.dumps(packet))
+    if lifecycle == "planning":
+        item = candidate["work_item"]
+        saved_title = str(item.get("Title", "")).strip()
+        if work_item_title is not None:
+            title = work_item_title.strip()
+            if not title or title.lower().startswith("unknown"):
+                raise ValueError("verified_work_item_title_required")
+            if saved_title and not saved_title.lower().startswith("unknown") and title != saved_title:
+                raise ValueError("verified_work_item_title_conflicts_with_packet")
+            item["Title"] = title
+        elif playbook == "feature_delivery" and (not saved_title or saved_title.lower().startswith("unknown")):
+            raise ValueError("verified_work_item_title_required: pass --work-item-title from current evidence")
+    elif work_item_title is not None:
+        raise ValueError("work_item_title_staging_requires_planning")
     candidate_identity = candidate["identity"]
     candidate_identity.update({
         "Activated profile": profile,
@@ -315,12 +330,14 @@ def main() -> int:
                         help="TechOps planning only; Feature planning derives state from the accepted design")
     parser.add_argument("--engineering-outcome", choices=("solved", "partially_solved", "blocked"),
                         help="Remediation only; planning derives its engineering outcome")
+    parser.add_argument("--work-item-title", help="Verified work-item title from a registered planning source")
     args = parser.parse_args()
     context_details = []
     try:
         result = stage(args.packet, coordinator_model_effort=args.coordinator_model_effort,
                        prompt_conformance=args.prompt_conformance, state=args.state,
-                       engineering_outcome=args.engineering_outcome, context_details=context_details)
+                       engineering_outcome=args.engineering_outcome, work_item_title=args.work_item_title,
+                       context_details=context_details)
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
         receipt = {"status": "blocked", "reason": str(error)}
         if context_details:

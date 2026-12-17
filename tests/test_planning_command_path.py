@@ -543,6 +543,14 @@ class PlanningCommandPath(unittest.TestCase):
                 if worker == "handoff":
                     stage_args = ["--packet", packet_path, "--coordinator-model-effort", "Not exposed / Not exposed",
                                   "--prompt-conformance", "pass"]
+                    title = "Correct the counter increment"
+                    before = packet_path.read_bytes()
+                    if not json.loads(before)["work_item"].get("Title"):
+                        if playbook == "feature_delivery" and parallel_integration:
+                            self.assertIn("verified_work_item_title_required",
+                                          command("stage_documenter_packet.py", *stage_args, expected=2))
+                            self.assertEqual(packet_path.read_bytes(), before)
+                        stage_args.extend(["--work-item-title", title])
                     if playbook == "techops_issue_remediation":
                         stage_args.extend(["--state", "ready_for_implementation"])
                     staged = json.loads(command("stage_documenter_packet.py", *stage_args))
@@ -550,6 +558,7 @@ class PlanningCommandPath(unittest.TestCase):
                     if staged["proposed_state"] == "ready_for_implementation":
                         self.assertEqual(staged["state"], "handoff")
                     packet = json.loads(packet_path.read_text())
+                    self.assertEqual(packet["work_item"]["Title"], title)
                     self.assertEqual(packet["identity"]["State"], staged["state"])
                     coordinator_handoff_identity = {key: packet["identity"][key] for key in (
                         "Activated profile", "Executed profile", "Profile status", "State", "Engineering state",
