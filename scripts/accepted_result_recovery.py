@@ -14,6 +14,7 @@ OBJECTIVE = ("Review all messages and follow-ups received after your previously 
              "appending this sentence to the output after two newlines: " + ATTESTATION + " "
              "If you cannot verify that, return a blocked result instead. Do not investigate, edit, test or build.")
 ROLES = {"current_state_investigator", "dependency_analyst", "repository_integrator", "solution_architect", "reviewer"}
+CANDIDATE_SOURCE_GUARD_FAILURE = "delivery_activation_runtime_invalid:recovered_candidate_source_checkout_changed"
 
 
 def digest(path: Path) -> str:
@@ -104,9 +105,44 @@ def terminal_handoff_recovery_reason(errors: list) -> str:
     if not isinstance(errors, list) or len(errors) != 1 or not isinstance(errors[0], str):
         return ""
     reason = errors[0].split(";", 1)[0]
-    if reason.startswith("worker_result_source_missing:") or reason == "feature_delivery_worker_not_complete:validate":
+    if reason.startswith("worker_result_source_missing:") or reason in {
+            "feature_delivery_worker_not_complete:validate", CANDIDATE_SOURCE_GUARD_FAILURE}:
         return reason
     return ""
+
+
+def _candidate_guard_finalizer(packet_path: Path, packet: dict, bindings: dict, ledger: dict, observed_at: str) -> Path:
+    """Prove this terminal failure was a lost first-edit receipt after a refresh."""
+    try:
+        from merge_techops_result import merged_result_errors
+        from runtime_checks import _candidate_source_guard_already_allowed, _verified_dispatch_content, trace_identity_errors
+    except ModuleNotFoundError:
+        from scripts.merge_techops_result import merged_result_errors
+        from scripts.runtime_checks import _candidate_source_guard_already_allowed, _verified_dispatch_content, trace_identity_errors
+
+    root = packet_path.parent
+    error = "terminal_candidate_source_guard_unverified"
+    audits = [row for row in packet["runtime_audits"] if row.get("Worker") == "implement"]
+    results = [row for row in packet["worker_results"] if row.get("Worker") == "implement"]
+    if (bindings.get("lifecycle") != "remediation" or len(audits) != 1 or len(results) != 1
+            or results[0].get("Outcome") != "blocked" or merged_result_errors(packet, bindings, root)):
+        raise ValueError(error)
+    audit = audits[0]
+    trace_path = Path(audit["Trace path"])
+    if trace_path.is_symlink() or trace_path.resolve().parent != root:
+        raise ValueError(error)
+    trace = json.loads(trace_path.read_text())
+    handle = audit["Provider handle"]
+    if (trace.get("audit", {}).get("status") != "passed" or ledger["thread_mappings"].get(handle) != audit["Thread ID"]
+            or trace_identity_errors(trace, root, "implementer", handle, audit["Thread ID"], validation_packet=packet)):
+        raise ValueError(error)
+    content = _verified_dispatch_content(trace)
+    if not content:
+        raise ValueError(error)
+    activation = json.loads(content.split("\n", 2)[1])
+    if not _candidate_source_guard_already_allowed(packet_path, ledger, handle, activation, observed_at):
+        raise ValueError(error)
+    return Path(activation["worker_contract"]["before_source_change_guard"]).with_name("finalize_work_record.py")
 
 
 def terminal_handoff_recovery(root: Path) -> dict:
@@ -134,13 +170,22 @@ def terminal_handoff_recovery(root: Path) -> dict:
         observations = closure["terminal_observations"]
         errors = failure.get("errors", [])
         reason = terminal_handoff_recovery_reason(errors)
+        if snapshot.is_symlink() or snapshot.resolve().parent != root or not snapshot.is_file():
+            raise ValueError("accepted_artifact_failure_unverified")
+        snapshot_bytes = snapshot.read_bytes()
+        source_guard_recovery = reason == CANDIDATE_SOURCE_GUARD_FAILURE
+        if source_guard_recovery:
+            recorded = json.loads(snapshot_bytes)
+            for key in ("Framework commit / status", "Plugin package / version"):
+                recorded["identity"][key] = packet["identity"][key]
+            packet_matches = recorded == packet
+        else:
+            packet_matches = snapshot_bytes == packet_bytes
         if not (failure.get("status") == "failed" and failure.get("stage") == "workflow"
                 and failure.get("reported_by") == "Coordinator" and failure.get("runtime_closure") == "terminal"
                 and failure.get("run_id") == bindings.get("run_id") == packet["identity"]["Run ID"]
-                and reason
-                and not snapshot.is_symlink() and snapshot.resolve().parent == root
-                and snapshot.read_bytes() == packet_bytes
-                and digest(snapshot) == failure.get("snapshot_sha256") == failure.get("packet_sha256")
+                and reason and packet_matches
+                and hashlib.sha256(snapshot_bytes).hexdigest() == failure.get("snapshot_sha256") == failure.get("packet_sha256")
                 and handles and not ledger.get("rejected_results") and ledger.get("timing", {}).get("open_worker_intervals") == 0
                 and len(observations) == len(handles)
                 and not terminal_closure_dispatch_errors(packet_path, observations, historical_recovery=True)
@@ -150,6 +195,8 @@ def terminal_handoff_recovery(root: Path) -> dict:
         parent = bindings["parent_context"]
         session = Path(parent["provider_session"])
         expected_script = Path(bindings["framework_package"]["root"]) / "scripts/finalize_work_record.py"
+        if source_guard_recovery:
+            expected_script = _candidate_guard_finalizer(packet_path, packet, bindings, ledger, failure["observed_at"])
         events, turn = [], None
         with session.open() as source:
             header = json.loads(next(source))
@@ -162,7 +209,7 @@ def terminal_handoff_recovery(root: Path) -> dict:
                     turn = payload.get("turn_id")
                 item = payload.get("item", {})
                 command = item.get("command", [])
-                if (turn != parent["turn_id"] or row.get("type") != "event_msg"
+                if ((not source_guard_recovery and turn != parent["turn_id"]) or row.get("type") != "event_msg"
                         or payload.get("type") != "item_completed" or item.get("type") != "CommandExecution"
                         or item.get("status") != "failed" or item.get("exit_code") != 2
                         or not isinstance(command, list) or len(command) != 3 or command[1] not in {"-c", "-lc"}):
@@ -179,7 +226,9 @@ def terminal_handoff_recovery(root: Path) -> dict:
                     continue
         if len(events) != 1:
             raise ValueError("accepted_artifact_failure_unverified")
-        if reason == "feature_delivery_worker_not_complete:validate":
+        if source_guard_recovery:
+            artifacts = {}
+        elif reason == "feature_delivery_worker_not_complete:validate":
             try:
                 from merge_techops_result import merged_result_errors
                 from review_evidence import validation_report_errors

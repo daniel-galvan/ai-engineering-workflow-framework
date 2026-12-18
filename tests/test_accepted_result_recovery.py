@@ -163,6 +163,49 @@ class AcceptedResultRecovery(unittest.TestCase):
                 self.assertEqual(identity["Engineering state"], "implemented")
                 self.assertEqual(identity["Engineering outcome"], "partially_solved")
 
+    def test_recovery_reopens_source_guard_failure_only_after_matching_package_refresh(self):
+        packet = self.read("finalization_packet.json")
+        packet["identity"].update({"Lifecycle": "remediation", "Framework commit / status": "old / Clean",
+                                   "Plugin package / version": "framework / old"})
+        self.write("snapshot.json", packet)
+        digest = recovery.digest(self.root / "snapshot.json")
+        reason = recovery.CANDIDATE_SOURCE_GUARD_FAILURE + "; source change was blocked"
+        failure = self.read("finalization_failure.json")
+        failure.update(errors=[reason], observed_at=self.new_time, snapshot_sha256=digest, packet_sha256=digest)
+        self.write("finalization_failure.json", failure)
+        packet["identity"].update({"Framework commit / status": "new / Clean", "Plugin package / version": "framework / new"})
+        self.write("finalization_packet.json", packet)
+        parent = self.root / "parent.jsonl"
+        old_finalizer = self.root / "old" / "scripts" / "finalize_work_record.py"
+        command = ["bash", "-lc", shlex.join(["python3", str(old_finalizer), "--packet",
+                   str((self.root / "finalization_packet.json").resolve()), "--workflow-failure", reason])]
+        rows = [{"type": "session_meta", "payload": {"id": "parent"}},
+                {"type": "turn_context", "payload": {"turn_id": "failed-turn"}},
+                {"type": "event_msg", "timestamp": "2026-11-02T20:00:01Z", "payload": {"type": "item_completed",
+                 "item": {"type": "CommandExecution", "command": command, "status": "failed", "exit_code": 2}}}]
+        parent.write_text("".join(json.dumps(row) + "\n" for row in rows))
+        self.write("role_bindings.json", {"run_id": "ITEM-1", "lifecycle": "remediation",
+                   "parent_context": {"provider_session": str(parent), "parent_thread_id": "parent", "turn_id": "resumed-turn"},
+                   "framework_package": {"root": str(self.root / "new")}})
+        ledger = self.read("runtime_dispatches.json")
+        ledger["timing"] = {"open_worker_intervals": 0}
+        self.write("runtime_dispatches.json", ledger)
+        observations = self.read("runtime_closure.json")["terminal_observations"]
+        with patch("scripts.worker_runtime_evidence._native_terminal_observations", return_value=observations), \
+             patch.object(recovery, "_candidate_guard_finalizer", return_value=old_finalizer) as verify:
+            result = recovery.terminal_handoff_recovery(self.root)
+            self.assertEqual(result["terminal_at"], "2026-11-02T20:00:01Z")
+            self.assertEqual(json.loads(result["failure_bytes"]), failure)
+            packet["identity"]["Lifecycle"] = "planning"
+            self.write("finalization_packet.json", packet)
+            with self.assertRaisesRegex(ValueError, "accepted_artifact_failure_unverified"):
+                recovery.terminal_handoff_recovery(self.root)
+            packet["identity"]["Lifecycle"] = "remediation"
+            self.write("finalization_packet.json", packet)
+            verify.side_effect = ValueError("terminal_candidate_source_guard_unverified")
+            with self.assertRaisesRegex(ValueError, "terminal_candidate_source_guard_unverified"):
+                recovery.terminal_handoff_recovery(self.root)
+
     def test_authorizes_only_terminal_bound_accepted_result_once(self):
         grant = self.authorize()
         self.assertEqual(grant["handle"], self.handle)
