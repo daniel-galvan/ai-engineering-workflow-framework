@@ -259,6 +259,53 @@ class AcceptedResultRecovery(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "terminal_registered_binding_unverified"):
                 recovery._verify_registered_binding(self.root.resolve(), packet, bindings, ledger, role)
 
+    def test_planned_outcome_recovery_requires_the_recorded_failed_stage_and_packet(self):
+        reason = "complete solution required outcome remains planned in row 1"
+        workflow_failure = "delivery staging failed: " + reason
+        parent = self.root / "parent.jsonl"
+        package = self.root / "package" / "scripts"
+        packet_path = (self.root / "finalization_packet.json").resolve()
+        packet = self.read(packet_path.name)
+        packet["identity"].update({"Title": "Delivery – local evidence",
+                                   "Framework commit / status": "test / Clean", "Plugin package / version": "test / 1"})
+        self.write("snapshot.json", packet)
+        packet_path.write_text(json.dumps(packet, ensure_ascii=False) + "\n")
+        bindings = self.read("role_bindings.json")
+        bindings.update(run_id="ITEM-1", framework_package={"root": str(package.parent)},
+                        parent_context={"provider_session": str(parent), "parent_thread_id": "parent", "turn_id": "turn"})
+        self.write("role_bindings.json", bindings)
+        failure = self.read("finalization_failure.json")
+        failure.update(errors=[workflow_failure], observed_at=self.new_time,
+                       snapshot_sha256=recovery.digest(self.root / "snapshot.json"), packet_sha256=recovery.digest(packet_path))
+        self.write("finalization_failure.json", failure)
+        ledger = self.read("runtime_dispatches.json")
+        ledger["timing"] = {"open_worker_intervals": 0}
+        self.write("runtime_dispatches.json", ledger)
+        rows = [{"type": "session_meta", "payload": {"id": "parent"}},
+                {"type": "turn_context", "payload": {"turn_id": "turn"}}]
+
+        def failed_command(tool, at, arguments, output=""):
+            command = shlex.join(["python3", str(package / tool), "--packet", str(packet_path), *arguments])
+            return {"type": "event_msg", "timestamp": at, "payload": {"type": "item_completed",
+                "item": {"type": "CommandExecution", "command": ["bash", "-lc", command], "status": "failed",
+                         "exit_code": 2, "aggregated_output": output}}}
+
+        rows += [failed_command("stage_documenter_packet.py", "2026-11-02T19:59:58Z",
+                                ["--coordinator-model-effort", "fixture", "--prompt-conformance", "pass",
+                                 "--engineering-outcome", "solved"], json.dumps({"status": "blocked", "reason": reason})),
+                 failed_command("finalize_work_record.py", "2026-11-02T20:00:01Z",
+                                ["--workflow-failure", workflow_failure])]
+        parent.write_text("".join(json.dumps(row) + "\n" for row in rows))
+        observations = self.read("runtime_closure.json")["terminal_observations"]
+        with patch.object(recovery, "_verify_planned_outcome_staging") as verify, \
+             patch("scripts.worker_runtime_evidence._native_terminal_observations", return_value=observations):
+            self.assertEqual(recovery.terminal_handoff_recovery(self.root)["terminal_at"], "2026-11-02T20:00:01Z")
+            self.assertEqual(verify.call_args.args[-1], [reason])
+            rows[-2]["payload"]["item"]["aggregated_output"] = json.dumps({"status": "blocked", "reason": "unrelated"})
+            parent.write_text("".join(json.dumps(row) + "\n" for row in rows))
+            with self.assertRaisesRegex(ValueError, "accepted_artifact_failure_unverified"):
+                recovery.terminal_handoff_recovery(self.root)
+
     def test_authorizes_only_terminal_bound_accepted_result_once(self):
         grant = self.authorize()
         self.assertEqual(grant["handle"], self.handle)

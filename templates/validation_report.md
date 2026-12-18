@@ -43,6 +43,17 @@ engineering value.
 | --- | --- | --- | --- | --- | --- |
 | | | | | | |
 
+## Complete Solution Verification
+
+For each outcome marked `required_for_completion` and still unverified in the approved plan's Complete Solution table,
+copy the exact component and required outcome below. Link them to a passing Behavior Coverage criterion that proves the
+outcome. Add a row for each needed criterion. Keep the approved plan unchanged. Omit this section when no such outcomes
+exist. Record live checks under Release Follow-up.
+
+| Component / boundary | Required outcome | Passed coverage criterion |
+| --- | --- | --- |
+| | | |
+
 ## Affected Tests
 
 Use the shared [affected test rules](../contracts/code_review.md#affected-test-discovery). Fill in one row per

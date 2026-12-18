@@ -846,21 +846,30 @@ def _feature_delivery_remediation_errors(
         errors.append("feature_delivery_coordinator_fan_in_required")
     root = packet_path.parent
     try:
-        errors.extend(plan_design_errors((root / "implementation_plan.md").read_text(),
-                                        require_complete=identity.get("Engineering outcome") == "solved"))
+        validation_text = (root / "validation_report.md").read_text()
     except OSError:
+        validation_text = ""
+    try:
+        plan = root / "implementation_plan.md"
+        plan_bytes = plan.read_bytes()
+        plan_text = plan_bytes.decode()
+        if reentry := packet.get("reentry"):
+            if (reentry.get("Approved plan") != str(plan.resolve())
+                    or reentry.get("Approved plan SHA256") != hashlib.sha256(plan_bytes).hexdigest()):
+                errors.append("feature_delivery_approved_plan_changed")
+        errors.extend(plan_design_errors(plan_text, require_complete=identity.get("Engineering outcome") == "solved",
+                                         validation_text=validation_text))
+    except OSError:
+        plan_text = ""
         errors.append("feature_delivery_approved_plan_required")
     try:
         review_text = (root / "code_review.md").read_text()
         errors.extend(review_report_errors(review_text, require_accepted=identity.get("State") != "blocked"))
-        errors.extend(plan_review_coverage_errors((root / "implementation_plan.md").read_text(), review_text))
+        if plan_text:
+            errors.extend(plan_review_coverage_errors(plan_text, review_text))
     except OSError:
         review_text = ""
         errors.append("feature_delivery_code_review_required")
-    try:
-        validation_text = (root / "validation_report.md").read_text()
-    except OSError:
-        validation_text = ""
     if not validation_text.strip():
         errors.append("feature_delivery_validation_report_required")
     else:

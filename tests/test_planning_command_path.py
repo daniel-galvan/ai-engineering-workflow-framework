@@ -1716,12 +1716,6 @@ class PlanningCommandPath(unittest.TestCase):
                             "    assert increment(2) == 3\n"
                             "    assert increment(0) == 1\n"
                             "    assert increment(-2) == -1\n")
-                        plan_text = (root / "implementation_plan.md").read_text()
-                        plan_text = plan_text.replace(
-                            "| Counter function and regression fixture | Increment all supported numeric values | planned |",
-                            "| Counter function and regression fixture | Increment all supported numeric values | verified |",
-                        )
-                        (root / "implementation_plan.md").write_text(plan_text)
                         tested = subprocess.run([sys.executable, "-c",
                             "import sys; sys.path.insert(0, " + repr(str(source.parent)) + "); "
                             "from counter import increment; assert increment(2)==3 and increment(0)==1 and increment(-2)==-1"],
@@ -1765,6 +1759,9 @@ class PlanningCommandPath(unittest.TestCase):
                         validation_text = ("# Validation Report\n## Candidate\n" + candidate_fields +
                             "## Behavior Coverage\n" + render_table(COVERAGE_COLUMNS, [behavior, test_command, "pass",
                                 candidate, "No remaining local behavior gap", "Service owner: release through normal checks"]) +
+                            "## Complete Solution Verification\n" + render_table(
+                                (*SOLUTION_COLUMNS[:2], "Passed coverage criterion"),
+                                ["Counter function and regression fixture", "Increment all supported numeric values", behavior]) +
                             "## Affected Tests\n" + render_table(AFFECTED_TEST_COLUMNS, affected_values) +
                             "## Release Follow-up\nNo release checks required.\n")
                         summary_text = "Passed all three candidate assertions for positive, zero, and negative inputs."
@@ -1816,6 +1813,7 @@ class PlanningCommandPath(unittest.TestCase):
                     "--coordinator-model-effort", "Not exposed / Not exposed", "--prompt-conformance", "pass",
                     "--engineering-outcome", "solved"))
                 self.assertEqual(staged["state"], "handoff")
+                self.assertEqual((root / "implementation_plan.md").read_bytes(), approved_plan)
                 doc_assignment = root / "documenter-assignment.json"
                 doc_assignment.write_text(json.dumps({"objective": "Complete the accepted implementation handoff",
                     "input_paths": [str(packet_path), str(root / "implementation_plan.md"),

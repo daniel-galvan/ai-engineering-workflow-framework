@@ -105,7 +105,7 @@ def draft_plan_errors(text: str) -> list[str]:
     return errors
 
 
-def plan_design_errors(text: str, *, require_complete: bool = False) -> list[str]:
+def plan_design_errors(text: str, *, require_complete: bool = False, validation_text: str = "") -> list[str]:
     """Check recorded design choices and dependencies; independent review establishes their truth."""
     errors = _heading_errors(text, ("# Design Justification", "# Complete Solution"))
     for heading, columns in (("# Design Justification", DESIGN_COLUMNS), ("# Complete Solution", SOLUTION_COLUMNS)):
@@ -120,8 +120,35 @@ def plan_design_errors(text: str, *, require_complete: bool = False) -> list[str
                     errors.append(f"complete solution row {index} has invalid status; use verified, planned, assumed, unverified, or not_applicable")
                 if row[5] not in {"required_for_completion", "release_only", "follow_up", "none"}:
                     errors.append(f"complete solution row {index} has invalid completion effect")
-                if require_complete and row[5] == "required_for_completion" and row[2] != "verified":
-                    errors.append(f"complete solution required outcome remains {row[2]} in row {index}")
+        if require_complete and heading == "# Complete Solution":
+            errors.extend(_solution_completion_errors(rows, validation_text))
+    return errors
+
+
+def _solution_completion_errors(plan_rows: list[list[str]], validation_text: str) -> list[str]:
+    """Check unfinished outcomes against passed criteria in the accepted validation report."""
+    required = {(row[0], row[1]): (index, row[2]) for index, row in enumerate(plan_rows, 1)
+                if row[5] == "required_for_completion" and row[2] != "verified"}
+    if not required:
+        return []
+    heading = "## Complete Solution Verification"
+    errors, covered = [], set()
+    if re.search(rf"^{re.escape(heading)}\s*$", validation_text, re.M):
+        errors.extend(_heading_errors(validation_text, (heading,)))
+        mappings, table_errors = _rows(validation_text, heading, (*SOLUTION_COLUMNS[:2], "Passed coverage criterion"))
+        coverage, coverage_errors = _rows(validation_text, "## Behavior Coverage", COVERAGE_COLUMNS)
+        errors.extend(table_errors + coverage_errors)
+        passed = {row[0] for row in coverage if row[2] == "pass"}
+        for component, outcome, criterion in mappings:
+            key = (component, outcome)
+            if key not in required:
+                errors.append(f"complete solution verification has an unrecognized required outcome: {component} / {outcome}")
+            elif criterion not in passed:
+                errors.append(f"complete solution verification requires a passed coverage criterion: {criterion}")
+            else:
+                covered.add(key)
+    errors.extend(f"complete solution required outcome remains {status} in row {index}"
+                  for key, (index, status) in required.items() if key not in covered)
     return errors
 
 

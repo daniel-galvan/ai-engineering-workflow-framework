@@ -66,6 +66,23 @@ class DeliveryDesignGuards(unittest.TestCase):
             self.assertEqual(plan_design_errors(scoped, require_complete=True), [])
         self.assertTrue(plan_design_errors(assumed.replace("required_for_completion", "Ignore")))
 
+    def test_required_outcome_uses_passed_coverage_without_rewriting_the_plan(self):
+        _, _, report = delivery_evidence_fixture(self.root)
+        plan = PLAN_FIXTURE.replace("| verified |", "| planned |")
+        plan += ("| Warehouse | Verify live rows | unverified | Requires deployment | "
+                 "Check after release | release_only |\n")
+        mapping = ("\n## Complete Solution Verification\n"
+                   "| Component / boundary | Required outcome | Passed coverage criterion |\n"
+                   "| --- | --- | --- |\n"
+                   "| Asset consumer | Observe changed version | Asset-only edit preserves publication |\n")
+        self.assertEqual(plan_design_errors(plan, require_complete=True, validation_text=report + mapping), [])
+        for changed in (report, report.replace("| pass |", "| blocked |") + mapping,
+                        report + mapping.replace("Observe changed version", "Other outcome"),
+                        report + mapping.replace("Asset-only edit preserves publication", "Future release check")):
+            with self.subTest(report=changed[-330:]):
+                self.assertIn("complete solution required outcome remains planned in row 1",
+                              plan_design_errors(plan, require_complete=True, validation_text=changed))
+
     def test_review_cannot_omit_a_required_or_conditional_plan_behavior(self):
         self.assertEqual(plan_review_coverage_errors(PLAN_FIXTURE, REVIEW_FIXTURE), [])
         for disposition in ("required", "conditional"):

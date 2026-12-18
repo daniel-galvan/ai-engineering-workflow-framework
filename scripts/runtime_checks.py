@@ -497,11 +497,11 @@ def _candidate_source_guard_already_allowed(path: Path, ledger: dict, handle: st
     guard = contract["before_source_change_guard"]
     observed = timestamp(inventory_at)
 
-    def allowed_at(guard_path: str) -> bool:
+    def allowed_at(guard_path: str, *, before: datetime | None = None) -> bool:
         observations = source_guard_observations(Path(ledger["provider_session"]), ledger["parent_thread_id"],
             ledger["run_started_at"], Path(guard_path), path, handle=handle,
             identity_sessions=tuple(map(Path, ledger["identity_sessions"])))
-        return any(result and at < observed for at, result in observations)
+        return any(result and (before is None or at < before) for at, result in observations)
 
     if allowed_at(guard):
         return True
@@ -524,7 +524,7 @@ def _candidate_source_guard_already_allowed(path: Path, ledger: dict, handle: st
         old_guard = previous.get("before_source_change_guard")
         if (old_guard and old_guard != guard and previous.get("recovered_candidate") == contract["recovered_candidate"]
                 and earlier["coordinator_execution"]["source_checkout"] == activation["coordinator_execution"]["source_checkout"]
-                and allowed_at(old_guard)):
+                and allowed_at(old_guard, before=observed)):
             return True
     return False
 

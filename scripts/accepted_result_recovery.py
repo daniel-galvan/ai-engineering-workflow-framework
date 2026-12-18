@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import re
 import shlex
 from pathlib import Path
 
@@ -111,9 +112,22 @@ def _registered_binding_role(reason: str) -> str:
     return role if separator and role.isidentifier() and error == "provider_binding_not_delivered" else ""
 
 
+PLANNED_OUTCOME_STAGING_PREFIX = "delivery staging failed: "
+
+
+def _planned_outcome_staging_errors(reason: str) -> list[str]:
+    if not reason.startswith(PLANNED_OUTCOME_STAGING_PREFIX):
+        return []
+    errors = reason.removeprefix(PLANNED_OUTCOME_STAGING_PREFIX).split(";")
+    return errors if all(re.fullmatch(r"complete solution required outcome remains planned in row [1-9]\d*", error)
+                         for error in errors) else []
+
+
 def terminal_handoff_recovery_reason(errors: list) -> str:
     if not isinstance(errors, list) or len(errors) != 1 or not isinstance(errors[0], str):
         return ""
+    if _planned_outcome_staging_errors(errors[0]):
+        return errors[0]
     reason = errors[0].split(";", 1)[0]
     if (_submission_role(reason) or _registered_binding_role(reason)
             or reason.startswith("worker_result_source_missing:") or reason in {
@@ -216,6 +230,45 @@ def _verify_registered_binding(root: Path, packet: dict, bindings: dict, ledger:
         raise ValueError("terminal_registered_binding_unverified")
 
 
+def _verify_planned_outcome_staging(root: Path, packet: dict, bindings: dict, staging_errors: list[str]) -> None:
+    try:
+        from merge_techops_result import FEATURE_REMEDIATION_WORKERS, merged_result_errors
+        from review_evidence import plan_design_errors, validation_report_errors
+    except ModuleNotFoundError:
+        from scripts.merge_techops_result import FEATURE_REMEDIATION_WORKERS, merged_result_errors
+        from scripts.review_evidence import plan_design_errors, validation_report_errors
+
+    error = "terminal_planned_outcome_staging_unverified"
+    plan = root / "implementation_plan.md"
+    reentry = packet["reentry"]
+    expected = {worker: "complete" for worker, _ in FEATURE_REMEDIATION_WORKERS.values()}
+    observed = packet["worker_results"]
+    if (bindings.get("playbook") not in {"feature_delivery", "techops_issue_remediation"}
+            or bindings.get("lifecycle") != "remediation" or not reentry.get("Approval reference")
+            or plan.is_symlink() or reentry.get("Approved plan") != str(plan)
+            or digest(plan) != reentry.get("Approved plan SHA256")
+            or plan_design_errors(plan.read_text(), require_complete=True) != staging_errors
+            or len(observed) != len(expected) or {row["Worker"]: row["Outcome"] for row in observed} != expected
+            or merged_result_errors(packet, bindings, root)):
+        raise ValueError(error)
+    for role in ("reviewer", "tester"):
+        worker, _ = FEATURE_REMEDIATION_WORKERS[role]
+        audit, = [row for row in packet["runtime_audits"] if row.get("Worker") == worker]
+        trace_path = Path(audit["Trace path"])
+        expected_output = Path(bindings["worker_contracts"][role]["output"])
+        if (trace_path.is_symlink() or trace_path.resolve().parent != root
+                or expected_output.is_symlink() or expected_output.resolve().parent != root):
+            raise ValueError(error)
+        trace = json.loads(trace_path.read_text())
+        if (trace.get("run_id") != bindings["run_id"] or trace.get("audit", {}).get("status") != "passed"
+                or trace.get("last_dispatch_at") != audit["Last dispatch at"]
+                or digest(expected_output) != trace["result_artifact"]["output_sha256"]):
+            raise ValueError(error)
+    if validation_report_errors((root / "validation_report.md").read_text(), (root / "code_review.md").read_text(),
+                                require_solved=True, expected_repository=Path(bindings["source_checkout"])):
+        raise ValueError(error)
+
+
 def terminal_handoff_recovery(root: Path) -> dict:
     """Verify a terminal handoff failure before resuming with accepted worker results."""
     try:
@@ -243,11 +296,12 @@ def terminal_handoff_recovery(root: Path) -> dict:
         reason = terminal_handoff_recovery_reason(errors)
         submission_role = _submission_role(reason)
         registered_role = _registered_binding_role(reason)
+        staging_errors = _planned_outcome_staging_errors(reason)
         if snapshot.is_symlink() or snapshot.resolve().parent != root or not snapshot.is_file():
             raise ValueError("accepted_artifact_failure_unverified")
         snapshot_bytes = snapshot.read_bytes()
         source_guard_recovery = reason == CANDIDATE_SOURCE_GUARD_FAILURE
-        refreshed_recovery = bool(source_guard_recovery or submission_role or registered_role)
+        refreshed_recovery = bool(source_guard_recovery or submission_role or registered_role or staging_errors)
         if refreshed_recovery:
             recorded = json.loads(snapshot_bytes)
             for key in ("Framework commit / status", "Plugin package / version"):
@@ -255,11 +309,13 @@ def terminal_handoff_recovery(root: Path) -> dict:
             packet_matches = recorded == packet
         else:
             packet_matches = snapshot_bytes == packet_bytes
+        snapshot_hash = hashlib.sha256(snapshot_bytes).hexdigest()
+        packet_hash = hashlib.sha256(packet_bytes).hexdigest() if staging_errors else snapshot_hash
         if not (failure.get("status") == "failed" and failure.get("stage") == "workflow"
                 and failure.get("reported_by") == "Coordinator" and failure.get("runtime_closure") == "terminal"
                 and failure.get("run_id") == bindings.get("run_id") == packet["identity"]["Run ID"]
                 and reason and packet_matches
-                and hashlib.sha256(snapshot_bytes).hexdigest() == failure.get("snapshot_sha256") == failure.get("packet_sha256")
+                and snapshot_hash == failure.get("snapshot_sha256") and packet_hash == failure.get("packet_sha256")
                 and handles and set(ledger.get("rejected_results", {})) == ({submission_role} if submission_role else set())
                 and ledger.get("timing", {}).get("open_worker_intervals") == 0
                 and len(observations) == len(handles)
@@ -276,7 +332,9 @@ def terminal_handoff_recovery(root: Path) -> dict:
             expected_script = _rejected_submission_finalizer(packet_path, submission_role, ledger)
         elif registered_role:
             _verify_registered_binding(root, packet, bindings, ledger, registered_role)
-        events, turn = [], None
+        elif staging_errors:
+            _verify_planned_outcome_staging(root, packet, bindings, staging_errors)
+        events, failed_staging_turns, turn = [], set(), None
         with session.open() as source:
             header = json.loads(next(source))
             if header.get("type") != "session_meta" or header.get("payload", {}).get("id") != parent["parent_thread_id"]:
@@ -296,7 +354,15 @@ def terminal_handoff_recovery(root: Path) -> dict:
                 try:
                     args = shlex.split(command[2])
                     observed, finished = timestamp(failure["observed_at"]), timestamp(row["timestamp"])
-                    if (len(args) == 6 and Path(args[0]).name in {"python", "python3"}
+                    if (staging_errors and len(args) == 10 and Path(args[0]).name in {"python", "python3"}
+                            and Path(args[1]) == expected_script.with_name("stage_documenter_packet.py")
+                            and args[2:5] == ["--packet", str(packet_path), "--coordinator-model-effort"]
+                            and args[6:] == ["--prompt-conformance", "pass", "--engineering-outcome", "solved"]
+                            and finished < observed and json.loads(item["aggregated_output"]) == {
+                                "status": "blocked", "reason": ";".join(staging_errors)}):
+                        failed_staging_turns.add(turn)
+                    if (len(args) == 6 and (not staging_errors or turn in failed_staging_turns)
+                            and Path(args[0]).name in {"python", "python3"}
                             and Path(args[1]) == expected_script and args[2:4] == ["--packet", str(packet_path)]
                             and args[4:] == ["--workflow-failure", errors[0]]
                             and 0 <= (finished - observed).total_seconds() <= 60):
