@@ -11,6 +11,13 @@ CHILD = "00000000-0000-0000-0000-000000000102"
 _DISPATCH_COUNTS = {}
 
 
+def shared_test_scope():
+    contract = Path(__file__).resolve().parents[1] / "contracts" / "workflow_execution.md"
+    heading = "\n## Test Scope\n\n"
+    section = contract.read_text().split(heading, 1)[1].split("\n## ", 1)[0]
+    return heading.strip() + "\n\n" + section.strip()
+
+
 def stage_worker_response(run, role, result, output="Synthetic worker response.", *,
                           provider_handle="/root/worker", child_thread_id=CHILD, include_runtime_configuration=True):
     """Build a fresh provider trace around one final response for merger tests."""

@@ -10,6 +10,7 @@ from pathlib import Path
 
 from scripts import asset_manifest, prepare_run
 from scripts.validate_worker_runtime import activation_message, context_trace_errors, dispatch_message
+from tests.worker_response_support import shared_test_scope
 
 
 class EngineeringGuidance(unittest.TestCase):
@@ -33,6 +34,7 @@ class EngineeringGuidance(unittest.TestCase):
             self.assertEqual(result["Status"], "Readable; checked")
 
     def test_all_playbooks_deliver_snapshot_references_and_defer_guidance_contents(self):
+        test_scope = shared_test_scope()
         with tempfile.TemporaryDirectory() as directory:
             repository = Path(directory).resolve()
             guide = repository / "engineering.md"
@@ -64,8 +66,8 @@ class EngineeringGuidance(unittest.TestCase):
                                              if item["Input ID"] == "GUIDE")
                             self.assertEqual(delivered, row)
                             message = activation_message(packet, {"objective": "Inspect assigned scope"})
-                            self.assertIn("Do not run a full test suite unless the user specifically requested it", message)
-                            self.assertIn("prior plan, handoff, or repository instruction does not authorize", message)
+                            activation = json.loads(message.splitlines()[1])
+                            self.assertIn(test_scope, activation["developer_instructions"])
                             contract = packet.get("worker_contract") or {}
                             if contract.get("result_response") == "strict_json_final_answer":
                                 self.assertIn("A pending audit alone does not make", contract["result_instructions"])

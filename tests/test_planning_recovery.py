@@ -18,7 +18,7 @@ from scripts.merge_techops_result import merge_result
 from scripts.review_evidence import PLAN_FIXTURE, draft_plan_errors
 from scripts.validation.work_records import _plan_handoff_linked
 from scripts.worker_runtime_evidence import read_runtime_events, terminal_closure
-from tests.worker_response_support import stage_worker_response
+from tests.worker_response_support import shared_test_scope, stage_worker_response
 
 
 PARENT = "00000000-0000-0000-0000-000000000001"
@@ -79,6 +79,7 @@ class PlanningRecovery(unittest.TestCase):
             preparation.prepare_run(self.root, 'ITEM-NEW', 'feature_delivery', None, False)
 
     def test_feature_planning_recovery_reuses_recorded_inputs(self):
+        test_scope = shared_test_scope()
         fresh_contract = self.prepared['worker_contracts']['current_state_investigator']['instructions']
         fresh_packets = json.loads(Path(self.prepared['activation_packet_bundle']['path']).read_text())['packets']
         decision = {'Input ID': 'DECISION-1', 'Input or artifact': 'Include both supported entry points',
@@ -102,8 +103,7 @@ class PlanningRecovery(unittest.TestCase):
             self.assertIn('Finish reachable checks owned by context before returning', contract)
         for packets in (fresh_packets, recovered_packets):
             for packet in packets.values():
-                self.assertIn('Do not run a full test suite unless the user specifically requested it',
-                              packet['repository_instructions'])
+                self.assertIn(test_scope, packet['developer_instructions'])
             context = packets['current_state_investigator']
             source = next(row for row in context['run_input_manifest']['inputs'] if row['Input ID'] == 'IN-001')
             self.assertEqual(source['Source access observation'], self.gate_observation)
