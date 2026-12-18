@@ -1115,6 +1115,34 @@ class ContextOperationAudit(unittest.TestCase):
         other["tool_trace"][-2]["input"] = other["tool_trace"][-2]["input"].replace(str(packet_path), str(self.root / "runs" / "prior" / "finalization_packet.json"))
         self.assertIn("forbidden_context_reference:archived_artifact", runtime.trace_errors(other))
 
+    def test_batched_reentry_projection_checks_only_the_current_packet_pointer(self):
+        trace = self.instruction_read_trace()
+        packet_path = self.root / "finalization_packet.json"
+        packet = json.loads(packet_path.read_text())
+        history = self.root / "archive" / "prior"
+        packet["reentry"] = {"Prior artifacts": str(history), "Approved plan SHA256": "plan"}
+        packet_path.write_text(json.dumps(packet))
+        package = Path(json.loads((self.root / "role_bindings.json").read_text())["framework_package"]["root"])
+        template = package / "templates" / "validation_report.md"
+        command = f"cat {template} | head -58; jq '.reentry' {packet_path.relative_to(self.repository.resolve())}"
+        calls = (r"const r=await Promise.allSettled([tools.exec_command({cmd:`rg -n 'Open\\(' source.go`}),"
+                 + 'tools.exec_command(' + json.dumps({"cmd": command}) + ')]); text(r[1].value.output);')
+        prefix = "# Validation\n\n---\n"
+        printed = prefix + json.dumps(packet["reentry"], indent=2) + "\n"
+        trace["tool_trace"].extend(self.paired(calls, [{"type": "input_text", "text": printed}]))
+        self.assertEqual(runtime.trace_errors(trace), [])
+
+        for operation, output in (
+                (calls.replace(str(template), str(history / "secret.md")), printed),
+                (calls, str(history / "secret.md") + "\n" + printed),
+                (calls, printed + str(history / "secret.md")),
+                (calls, printed.replace('"plan"', '"another plan"')),
+        ):
+            with self.subTest(operation=operation, output=output):
+                trace["tool_trace"][-2]["input"] = operation
+                trace["tool_trace"][-1]["output"][0]["text"] = output
+                self.assertIn("forbidden_context_reference:archived_artifact", runtime.trace_errors(trace))
+
     def test_current_packet_slice_and_mixed_read_preserve_archive_boundary(self):
         trace = self.instruction_read_trace()
         packet_path = self.root / "finalization_packet.json"

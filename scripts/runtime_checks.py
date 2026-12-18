@@ -1241,6 +1241,10 @@ def _literal_templates(source: str) -> str:
         if end < 0:
             raise ValueError("unterminated template")
         raw = source[start + 1:end]
+        if "\\" in raw and "${" not in raw and re.fullmatch(r"(?:[^\\]|\\\\)*", raw):
+            # Static JavaScript templates may escape backslashes in shell regexes.
+            source = source[:start] + repr(raw.replace("\\\\", "\\")) + source[end + 1:]
+            continue
         output_template = (re.search(r"(?<![\w.])text\s*\(\s*$", source[:start]) is not None
                            and re.match(r"\s*\)", source[end + 1:]) is not None)
         if "\\" in raw and (not output_template or re.search(r"\\(?!n)", raw)):
@@ -1902,6 +1906,30 @@ def _pretty_packet_reads(trace: dict, root: Path | None) -> dict[str, dict]:
         return result
     if not isinstance(reentry, dict) or not isinstance(reentry.get("Prior artifacts"), str):
         return result
+
+    def literal_reentry_projection(args: dict) -> bool:
+        command = args.get("cmd", "")
+        if not isinstance(command, str) or any(char in command for char in "$`<>"):
+            return False
+        lexer = shlex.shlex(command, posix=True, punctuation_chars=";&|\n")
+        lexer.whitespace, lexer.whitespace_split, lexer.commenters = " \t\r", True, ""
+        tokens = list(lexer)
+        if len(tokens) < 3 or tokens[-3:-1] != ["jq", ".reentry"]:
+            return False
+        cwd = Path(args.get("workdir") or item_root(root).parent.parent)
+        packet = cwd / tokens[-1]
+        if packet.is_symlink() or packet.resolve() != path.resolve():
+            return False
+        if len(tokens) == 3:
+            return True
+        if tokens[-4] not in {";", "&&", "\n"}:
+            return False
+        # A framework read may prefix the projection. Its output remains subject to the normal audit.
+        targets = _read_targets(shlex.join(tokens[:-4]))
+        package = Path(json.loads((root / "role_bindings.json").read_text())["framework_package"]["root"]).resolve()
+        return bool(targets) and all(not target.is_symlink() and target.resolve().is_relative_to(package)
+                                     for target in (cwd / name for name in targets))
+
     for row in trace.get("tool_trace", []):
         if not isinstance(row, dict):
             continue
@@ -1910,6 +1938,9 @@ def _pretty_packet_reads(trace: dict, root: Path | None) -> dict[str, dict]:
         if not row.get("call_id") or not operations:
             continue
         try:
+            if sum(name == "exec_command" and literal_reentry_projection(args) for name, args in operations) == 1:
+                result[row["call_id"]] = reentry
+                continue
             if len(operations) > 1:
                 # A literal cat can share an output block with other reads. Leave every other
                 # command and output reference subject to the normal context checks.
@@ -1940,24 +1971,25 @@ def _pretty_packet_reads(trace: dict, root: Path | None) -> dict[str, dict]:
                            p.resolve() != path.resolve() and not p.resolve().is_relative_to(package) for p in paths)):
                 continue
             result[row["call_id"]] = reentry
-        except (OSError, ValueError, TypeError, SyntaxError):
+        except (OSError, ValueError, KeyError, TypeError, SyntaxError):
             continue
     return result
 
 
 def _without_pretty_reentry_reference(text: str, expected: dict) -> str:
     """Mask only the archive-pointer value in a matching current reentry dictionary."""
-    for match in re.finditer(r'"reentry"\s*:\s*(\{)', text):
+    for match in re.finditer(r'(?m)("reentry"\s*:\s*|^[ \t]*)(\{)', text):
         try:
-            value, length = json.JSONDecoder().raw_decode(text[match.start(1):])
-            if value != expected:
+            start = match.start(2)
+            value, length = json.JSONDecoder().raw_decode(text[start:])
+            end = start + length
+            if value != expected or (not match[1].strip() and text[end:].strip()):
                 continue
-            end = match.start(1) + length
-            fragment = text[match.start(1):end]
+            fragment = text[start:end]
             reference = json.dumps(expected["Prior artifacts"], ensure_ascii=False)
             fragment = re.sub(r'("Prior artifacts"\s*:\s*)' + re.escape(reference),
                               r'\1"[current packet archive reference]"', fragment, count=1)
-            return text[:match.start(1)] + fragment + text[end:]
+            return text[:start] + fragment + text[end:]
         except (ValueError, TypeError, KeyError):
             continue
     stack, replacements = [], []
