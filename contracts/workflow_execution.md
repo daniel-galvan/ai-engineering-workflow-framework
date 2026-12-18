@@ -66,6 +66,16 @@ Do not invent flags or transfer options between helpers.
 
 ## Test Scope
 
+Choose the smallest reliable check for each required outcome. Reuse an affected test, fixture, or normal repository
+command when it provides that evidence. An authorized manual smoke check is sufficient when it directly verifies the
+outcome, can be repeated with recorded inputs and results, and no applicable requirement calls for automation.
+
+Before adding a permanent test or its supporting files, identify the material regression it catches, the closest
+repository pattern, and why a simpler check or extension of existing coverage is insufficient. Record that decision
+in the existing plan or conformance record. During review, return unjustified additions for removal. Apply the same
+check on recovery before retaining or expanding earlier test additions. Keep required checks that depend on an
+unavailable environment open and state which outcomes any local checks actually verified.
+
 Select tests for the changed behavior, affected callers, and identified regression risks. Do not run a full test suite
 for a repository, project, subproject, or test category unless the user specifically requested that full suite. A target
 that runs an entire test category in a subproject is a full suite even in a monorepo. A target filtered to affected
