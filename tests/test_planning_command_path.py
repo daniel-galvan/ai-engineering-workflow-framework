@@ -1489,7 +1489,10 @@ class PlanningCommandPath(unittest.TestCase):
                         instructions = resumed["worker_contracts"]["implementer"]["instructions"]
                         self.assertIn("Inspect the candidate via the source checkout and Git diff", instructions)
                         self.assertIn("activation guard verifies the snapshot hashes", instructions)
-                        assignment.write_text(json.dumps({"objective": "Assess the approved candidate"}))
+                        candidate_assignment = {"objective": "Assess the approved candidate"}
+                        if design := resumed["worker_contracts"]["implementer"].get("accepted_design"):
+                            candidate_assignment["input_paths"] = [design["path"]]
+                        assignment.write_text(json.dumps(candidate_assignment))
                         bundle = resumed["activation_packet_bundle"]
                         guard = ("--activation-packet-bundle", bundle["path"], "--expected-bundle-sha256",
                                  bundle["sha256"], "--expected-agent", "implementer", "--assignment", assignment)
@@ -1588,8 +1591,11 @@ class PlanningCommandPath(unittest.TestCase):
                     Path(run["runtime_evidence"]["ledger"]).unlink(missing_ok=True)
                     for index, agent in enumerate(("implementer",), 1):
                         assignment = root / ("stopped-" + agent + "-assignment.json")
+                        assigned_inputs = [str(root / "implementation_plan.md")]
+                        if design := run["worker_contracts"][agent].get("accepted_design"):
+                            assigned_inputs.append(design["path"])
                         assignment.write_text(json.dumps({"objective": "Guarded pre-edit worker",
-                                                          "input_paths": [str(root / "implementation_plan.md")]}))
+                                                          "input_paths": assigned_inputs}))
                         activation = root / ("stopped-" + agent + "-activation.txt")
                         guarded = json.loads(command("validate_worker_runtime.py", "--activation-packet-bundle",
                             run["activation_packet_bundle"]["path"], "--expected-agent", agent,
@@ -1637,6 +1643,8 @@ class PlanningCommandPath(unittest.TestCase):
                     assignment = root / (worker + "-assignment.json")
                     assigned_inputs = [str(root / "implementation_plan.md"), str(source),
                                        str(source.parent / "test_counter.py")]
+                    if design := run["worker_contracts"][agent].get("accepted_design"):
+                        assigned_inputs.append(design["path"])
                     if agent == "tester":
                         assigned_inputs.extend([str(root / "code_review.md"), str(root / "implementation_plan.md")])
                     assignment.write_text(json.dumps({"objective": "Complete the approved counter remediation role",
