@@ -2264,9 +2264,90 @@ def _recover_terminal_accepted_remediation(artifact_root: Path, prior: dict, clo
         raise ValueError("remediation_recovery_evidence_unverified") from error
 
 
+def _blocked_before_candidate(artifact_root: Path, ledger: dict, observations: list[dict]) -> bool:
+    """Verify that the only dispatched worker returned a blocked implementation result."""
+    try:
+        from runtime_checks import trace_errors, trace_identity_errors
+    except ModuleNotFoundError:
+        from scripts.runtime_checks import trace_errors, trace_identity_errors
+    handles = ledger["thread_mappings"]
+    if len(handles) != 1 or len(observations) != 1 or ledger.get("rejected_results"):
+        return False
+    bindings = json.loads((artifact_root / "role_bindings.json").read_text())
+    if not (bindings.get("runtime_evidence") and bindings.get("worker_contracts", {})
+            .get("implementer", {}).get("result_hash_required")):
+        return False
+    handle, thread = next(iter(handles.items()))
+    latest = observations[0]
+    for path in artifact_root.glob("*trace*.json"):
+        if path.is_symlink():
+            continue
+        try:
+            trace = json.loads(path.read_text())
+            if (trace.get("last_dispatch_at") != latest.get("Last dispatch at")
+                    or trace_errors(trace, require_freshness=True)
+                    or trace_identity_errors(trace, artifact_root, "implementer", handle, thread)):
+                continue
+            result = json.loads(Path(trace["result_artifact"]["path"]).read_text())
+            if (result.get("run_id") == trace.get("run_id")
+                    and result.get("worker_result", {}).get("Outcome") == "blocked"):
+                return True
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            continue
+    return False
+
+
+def _accepted_feature_design(root: Path, planning: dict, *, archived: bool = False) -> dict | None:
+    """Bind the active design to the planning result that was accepted."""
+    design = root / "feature_design.md"
+    if design.is_symlink() or not design.is_file():
+        return None
+    try:
+        audit, = [row for row in planning.get("runtime_audits", []) if row.get("Worker") == "feature-design"]
+        accepted, = [row for row in planning.get("worker_results", []) if row.get("Worker") == "feature-design"]
+        trace_path = Path(audit["Trace path"])
+        if trace_path.parent != root or trace_path.is_symlink() or accepted.get("Outcome") != "complete":
+            return None
+        trace_bytes = trace_path.read_bytes()
+        trace = json.loads(trace_bytes)
+        artifact = trace["result_artifact"]
+        result_path = Path(artifact["path"])
+        if result_path.is_symlink() or not result_path.resolve().is_relative_to(root / ".worker_responses"):
+            return None
+        result = result_path.read_bytes()
+        digest = hashlib.sha256(design.read_bytes()).hexdigest()
+        if (trace.get("run_id") != planning["identity"]["Run ID"] or trace.get("audit", {}).get("status") != "passed"
+                or trace.get("thread_id") != audit["Thread ID"] or trace.get("last_dispatch_at") != audit["Last dispatch at"]
+                or trace.get("spawn", {}).get("provider_handle") != audit["Provider handle"]
+                or hashlib.sha256(result).hexdigest() != artifact["sha256"]
+                or json.loads(result).get("worker_result") != accepted
+                or digest != artifact["output_sha256"]):
+            return None
+        if archived:
+            run_id = planning["identity"]["Run ID"]
+            if Path(run_id).name != run_id:
+                return None
+            manifest = json.loads((archive_root(root) / run_id / "archive_manifest.json").read_text())
+            files = {row["path"]: row["sha256"] for row in manifest["files"]}
+            if (manifest.get("run_id") != run_id or files.get(design.name) != digest
+                    or files.get(trace_path.name) != hashlib.sha256(trace_bytes).hexdigest()):
+                return None
+        else:
+            try:
+                from runtime_checks import trace_identity_errors
+            except ModuleNotFoundError:
+                from scripts.runtime_checks import trace_identity_errors
+            if trace_identity_errors(trace, root, "solution_architect", audit["Provider handle"], audit["Thread ID"],
+                                     validation_packet=planning):
+                return None
+        return {"path": str(design), "sha256": digest}
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return None
+
+
 def _recover_failed_remediation(artifact_root: Path, prior: dict, closure: dict,
                                 *, source_checkout: Path | None = None) -> dict | None:
-    """Verify a failed TechOps activation before starting a replacement delivery run."""
+    """Verify a failed delivery run before starting a replacement from its approved plan."""
     try:
         from planning_contracts import terminal_closure_dispatch_errors
         from worker_runtime_evidence import dispatch_audit_errors, _native_terminal_observations
@@ -2287,7 +2368,8 @@ def _recover_failed_remediation(artifact_root: Path, prior: dict, closure: dict,
     missing_mapping = (failure.get("errors") == ["techops_conformance_record_required"]
                        and not (artifact_root / "implementation_conformance.json").exists())
     context_error = "parent_context_nonconformant:forbidden_context_reference:archived_artifact"
-    context_recovery = failure.get("errors") == [context_error] and not handles
+    context_recovery = (failure.get("errors") == [context_error]
+                        and (not handles or _blocked_before_candidate(artifact_root, ledger, observations)))
     candidate_recovery = (source_checkout is not None and len(failure.get("errors", [])) == 1
                           and failure["errors"][0].startswith("parent_context_nonconformant:")
                           and any(str(error).startswith("worker_result_contract_invalid:implementer:")
@@ -2721,6 +2803,9 @@ def _reentry_source(
                     artifact_root, prior, closure, source_checkout)
             else:
                 candidate = _recover_failed_remediation(artifact_root, prior, closure, source_checkout=source_checkout)
+                if expected_playbook == "feature_delivery" and failure.get("errors") == [
+                        "parent_context_nonconformant:forbidden_context_reference:archived_artifact"]:
+                    planning_source = _verified_recovery_planning(artifact_root, prior)
         if failed_delivery and user_source_candidate and (not candidate or candidate.get("provenance") != "user-provided"):
             raise ValueError("user_source_candidate_not_pinned")
         if failed_delivery and candidate:
@@ -2828,6 +2913,10 @@ def _reentry_source(
                           "reproduction", "integration_decision", "playbook_selection"):
                 if field in planning_source:
                     prior[field] = planning_source[field]
+        if not planning_recovery and expected_playbook == "feature_delivery":
+            design = _accepted_feature_design(artifact_root, planning_source or prior, archived=planning_source is not None)
+            if design:
+                prior["_accepted_design"] = design
         return prior
     except (OSError, KeyError, TypeError, AttributeError, json.JSONDecodeError) as error:
         raise ValueError(f"remediation_reentry_artifact_invalid:{error}") from error
@@ -3821,6 +3910,8 @@ def prepare_run(
             },
         }
         if manifest["lifecycle"] == "remediation":
+            previous_implementer = saved_bindings.get("worker_contracts", {}).get("implementer", {})
+            design = prior.get("_accepted_design") if prior else previous_implementer.get("accepted_design")
             for agent in ("implementer", "reviewer", "tester", "documenter"):
                 manifest["worker_contracts"][agent] = {
                     "implementation_plan": str(artifact_root / "implementation_plan.md"),
@@ -3833,6 +3924,13 @@ def prepare_run(
                         "Review and validation stay independent and cover the exact candidate and every criterion."
                     ),
                 }
+                if design and agent != "documenter":
+                    contract = manifest["worker_contracts"][agent]
+                    contract["accepted_design"] = design
+                    contract["instructions"] += (
+                        " Read the assigned accepted design for details of the approved plan's cases. "
+                        "Keep implementation scope bound to the approved plan."
+                    )
             if recovered_candidate:
                 manifest["worker_contracts"]["implementer"]["recovered_candidate"] = recovered_candidate
             _configure_remediation_result_contracts(artifact_root, manifest["worker_contracts"])

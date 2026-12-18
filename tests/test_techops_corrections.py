@@ -722,6 +722,21 @@ class TechOpsCorrections(unittest.TestCase):
                 (archive / "finalization_packet.json").write_bytes(saved)
                 (archive / "archive_manifest.json").write_text(json.dumps({"run_id": "planning", "files": [{
                     "path": "finalization_packet.json", "sha256": hashlib.sha256(saved).hexdigest()}]}))
+                archive_error = "parent_context_nonconformant:forbidden_context_reference:archived_artifact"
+                snapshot.write_text(json.dumps(packet))
+                digest = hashlib.sha256(snapshot.read_bytes()).hexdigest()
+                (root / "finalization_failure.json").write_text(json.dumps({**failure, "errors": [archive_error],
+                    "snapshot_sha256": digest, "packet_sha256": digest}))
+                (root / "runtime_dispatches.json").write_text(json.dumps(ledger))
+                (root / "role_bindings.json").write_text("{}")
+                with self.assertRaisesRegex(ValueError, "remediation_recovery_evidence_unverified"):
+                    prepare._recover_failed_remediation(root, packet, closure, source_checkout=repository)
+                with patch.object(prepare, "_blocked_before_candidate", return_value=True):
+                    self.assertIsNone(prepare._recover_failed_remediation(root, packet, closure, source_checkout=repository))
+                    (repository / "source.txt").write_text("partial edit\n")
+                    with self.assertRaisesRegex(ValueError, "remediation_recovery_checkout_changed"):
+                        prepare._recover_failed_remediation(root, packet, closure, source_checkout=repository)
+                    (repository / "source.txt").write_text("original\n")
                 packet["runtime_audits"] = [{"Provider handle": "/root/implement"}]
                 snapshot.write_text(json.dumps(packet))
                 digest = hashlib.sha256(snapshot.read_bytes()).hexdigest()

@@ -581,6 +581,9 @@ reads. Do not use the in-app browser, including for previews and hidden tabs. Fo
    remediation use only `--continuation` and retain its delivery goal and Run ID.
    Re-entry uses the planned source checkout and revision, or an equivalent clean worktree at that revision. A
    mismatch blocks preparation before archival; reconcile changed source evidence before implementation.
+   If a delivery worker's prepared contract includes `accepted_design`, include its exact path in the typed assignment
+   alongside the approved plan. Use the design for details within the approved scope. Use the prepared active path for
+   this input and preserve the approval and plan hash.
 
    When the user has explicitly approved the existing checkout changes as an unaccepted candidate, include that
    approval in the new input JSON as `Authority: User`, `Classification: unaccepted source candidate`, and

@@ -23,6 +23,23 @@ from tests.worker_response_support import stage_worker_response
 
 
 class FeatureDeliveryContinuation(unittest.TestCase):
+    def test_delivery_assignment_requires_unchanged_accepted_design(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            design = root / "feature_design.md"
+            design.write_text("Approved validation details\n")
+            companion = {"path": str(design), "sha256": hashlib.sha256(design.read_bytes()).hexdigest()}
+            packet = {"required_prefix": "Coordinator initialization: complete",
+                      "finalization_packet": str(root / "finalization_packet.json"),
+                      "worker_contract": {"accepted_design": companion}}
+            assignment = {"objective": "Review the approved delivery", "input_paths": [str(design)]}
+            with self.assertRaisesRegex(ValueError, "accepted_design_assignment_required"):
+                runtime.activation_message(packet, {"objective": assignment["objective"]})
+            self.assertIn(str(design), runtime.activation_message(packet, assignment))
+            design.write_text("Changed design\n")
+            with self.assertRaisesRegex(ValueError, "accepted_design_changed"):
+                runtime.activation_message(packet, assignment)
+
     def test_dependent_workers_require_completed_context_and_asset_gate(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

@@ -250,7 +250,16 @@ def activation_message(packet: dict, assignment: dict, *, packet_snapshot_hash: 
             or not isinstance(assignment.get("input_paths", []), list)
             or not all(isinstance(path, str) and path.strip() for path in assignment.get("input_paths", []))):
         raise ValueError("expected objective and optional input_paths only")
-    candidate = (packet.get("worker_contract") or {}).get("recovered_candidate")
+    contract = packet.get("worker_contract") or {}
+    if design := contract.get("accepted_design"):
+        path = Path(design["path"])
+        root = Path(packet["finalization_packet"]).resolve().parent
+        if str(path) not in assignment.get("input_paths", []):
+            raise ValueError("accepted_design_assignment_required")
+        if (path.is_symlink() or path.resolve().parent != root or not path.is_file()
+                or hashlib.sha256(path.read_bytes()).hexdigest() != design["sha256"]):
+            raise ValueError("accepted_design_changed")
+    candidate = contract.get("recovered_candidate")
     if candidate:
         files = candidate.get("snapshot_files")
         source_already_present = candidate.get("source_already_present") is True
