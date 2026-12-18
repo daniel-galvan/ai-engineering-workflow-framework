@@ -1,5 +1,4 @@
 ---
-
 title: Work-Item Context
 version: 0.5.39
 status: Pilot
@@ -37,15 +36,18 @@ last_updated: 2026-12-14
 
 ## Source-Specific Recovery
 
-Apply the configured integration when source-specific retrieval is needed. For
-Jira-sourced work items, use the [Jira Integration](../integrations/jira.md).
-This skill owns normalized context outputs and context sufficiency; the
-integration owns source-specific retrieval, freshness, evidence states, and
-write rules. Preserve the normalized request/result pair in the context artifact before downstream workers consume it.
+Apply the configured integration when source-specific retrieval is needed. For Jira-sourced work items, use the
+[Jira Integration](../integrations/jira.md).
+
+This skill owns normalized context outputs and context sufficiency; the integration owns source-specific retrieval,
+freshness, evidence states, and write rules. Preserve the normalized request/result pair in the context artifact before
+downstream workers consume it.
+
 Read the parent when identified and accessible, and check related-work references for overlap or dependencies before
-assigning scope. Search and read
-plausible matches when the answer could change; record the search scope and limitations. Follow the shared contract for
-complete inventories, user decisions, and the validity of reused or recovered results.
+assigning scope. Search and read plausible matches when the answer could change; record the search scope and
+limitations. Follow the shared contract for complete inventories, user decisions, and the validity of reused or
+recovered results.
+
 For Jira, record the playbook's evidence question, selected scopes, selection reasons, and stop condition. Start with
 the exact issue; expand according to the integration only when the question or a playbook gate requires it. Preserve
 coverage for selected scopes in the context artifact. A complete primary issue read does not make an unqueried child,

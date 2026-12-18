@@ -1,5 +1,4 @@
 ---
-
 title: Generic Provider Adapter
 version: 0.5.39
 status: Pilot

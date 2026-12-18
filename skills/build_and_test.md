@@ -1,5 +1,4 @@
 ---
-
 title: Build and Test
 version: 0.5.39
 status: Pilot
@@ -50,6 +49,7 @@ criteria and material behavior. Return runnable gaps through Coordinator to Impl
 another approval; do not defer them to the user. A passing target is not proof that every required assertion exists.
 Check downstream arguments and forbidden side effects; mocks must expose writes rather than silently return unchanged
 data. Any source/test/fixture edit requires acceptance of the resulting candidate before final validation.
+
 Feature Delivery uses `templates/validation_report.md` and `scripts/review_evidence.py --validation` to reconcile the
 reviewed inventory, current candidate and execution evidence. Separate blocked local proof from deployment follow-up.
 

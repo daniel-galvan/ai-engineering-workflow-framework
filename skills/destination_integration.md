@@ -1,5 +1,4 @@
 ---
-
 title: Destination Integration
 version: 0.5.39
 status: Pilot
@@ -33,12 +32,11 @@ Optional inputs:
 
 ## Completion Criteria
 
-The destination has a clear location, build/test baseline or explicit absence,
-runtime path, ownership model, and rollback approach.
+The destination has a clear location, build/test baseline or explicit absence, runtime path, ownership model, and
+rollback approach.
 
-An unavailable or failing baseline is a planning input when its impact and
-establishment work can be described. Record it in the implementation and
-validation plan; do not treat it as a planning blocker by itself.
+An unavailable or failing baseline is a planning input when its impact and establishment work can be described.
+Record it in the implementation and validation plan; do not treat it as a planning blocker by itself.
 
 ## Safety
 
