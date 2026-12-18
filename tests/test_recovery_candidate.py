@@ -11,8 +11,10 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from scripts.recovery_candidate import (replay_candidate, replay_followup_candidate, snapshot_candidate, snapshot_replayed_candidate,
-                                        verify_candidate, verify_edit_authorization)
+from scripts.recovery_candidate import (
+    candidate_snapshot_files, candidate_snapshot_root, replay_candidate, replay_followup_candidate, snapshot_candidate,
+    snapshot_replayed_candidate, verify_candidate, verify_edit_authorization,
+)
 from scripts import prepare_run as prepare, recovery_candidate as recovery
 from scripts.prepare_run import _verify_rejected_delivery_candidate
 from scripts.runtime_checks import activation_message
@@ -468,7 +470,7 @@ class CandidateRecoveryTest(unittest.TestCase):
             snapshot_replayed_candidate(destination, hashes, bad)
         self.assertFalse(destination.exists())
         snapshot_replayed_candidate(destination, hashes, contents)
-        self.assertEqual((destination / "new.txt").read_bytes(), b"new\n")
+        self.assertEqual((destination / hashes["new.txt"]).read_bytes(), b"new\n")
         with self.assertRaisesRegex(ValueError, "candidate_worker_session_mismatch"):
             replay_candidate(worktree, self.revision, self.session, "other", self.repo, paths)
         with self.assertRaisesRegex(ValueError, "candidate_path_invalid"):
@@ -493,8 +495,9 @@ class CandidateRecoveryTest(unittest.TestCase):
         self.assertFalse(destination.exists())
         (self.repo / "new.txt").write_text("new\n")
         snapshot_candidate(self.repo, destination, hashes)
-        self.assertEqual((destination / "tracked.txt").read_bytes(), (self.repo / "tracked.txt").read_bytes())
-        self.assertEqual((destination / "new.txt").read_bytes(), (self.repo / "new.txt").read_bytes())
+        self.assertEqual((destination / hashes["tracked.txt"]).read_bytes(), (self.repo / "tracked.txt").read_bytes())
+        stored = destination / hashes["new.txt"]
+        self.assertEqual(stored.read_bytes(), (self.repo / "new.txt").read_bytes())
         with self.assertRaisesRegex(ValueError, "candidate_snapshot_destination_invalid"):
             snapshot_candidate(self.repo, destination, hashes)
         recovery.verify_existing_snapshot(destination, hashes)
@@ -502,13 +505,22 @@ class CandidateRecoveryTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "candidate_snapshot_destination_invalid"):
             recovery.verify_existing_snapshot(destination, hashes)
         (destination / "extra").unlink()
-        (destination / "new.txt").write_text("tampered")
+        stored.write_text("tampered")
         with self.assertRaisesRegex(ValueError, "candidate_snapshot_destination_invalid"):
             recovery.verify_existing_snapshot(destination, hashes)
-        (destination / "new.txt").unlink()
-        (destination / "new.txt").symlink_to(self.repo / "new.txt")
+        stored.unlink()
+        stored.symlink_to(self.repo / "new.txt")
         with self.assertRaisesRegex(ValueError, "candidate_snapshot_destination_invalid"):
             recovery.verify_existing_snapshot(destination, hashes)
+
+    def test_snapshot_does_not_publish_buildable_source_paths(self):
+        contents = {"pkg/new.go": b"package pkg\n", "pkg/BUILD.bazel": b"# build file\n"}
+        hashes = {name: hashlib.sha256(data).hexdigest() for name, data in contents.items()}
+        destination = candidate_snapshot_root(self.root, "delivery")
+        snapshot_replayed_candidate(destination, hashes, contents)
+        self.assertEqual({path.name for path in destination.rglob("*")}, set(hashes.values()))
+        for name, data in contents.items():
+            self.assertEqual((destination / hashes[name]).read_bytes(), data)
 
     def test_preserved_candidate_revalidates_binding_archive_and_snapshot(self):
         root = self.root / "artifacts"
@@ -518,7 +530,7 @@ class CandidateRecoveryTest(unittest.TestCase):
         contents = {"tracked.txt": b"one\nthree\n", "new.txt": b"new\n"}
         hashes = {name: hashlib.sha256(data).hexdigest() for name, data in contents.items()}
         previous = "prior-run"
-        snapshot_root = root / ("recovery_candidate." + previous)
+        snapshot_root = candidate_snapshot_root(root, previous)
         snapshot_replayed_candidate(snapshot_root, hashes, contents)
         archive = root / "runs" / previous
         archive.mkdir(parents=True)
@@ -537,7 +549,7 @@ class CandidateRecoveryTest(unittest.TestCase):
         (archive / "archive_manifest.json").write_text(json.dumps({"run_id": previous, "files": entries}))
         candidate = {"prior_run_id": previous, "status": "unaccepted", "trace_sha256": entries[0]["sha256"],
                      "baseline_revision": self.revision, "files": hashes,
-                     "snapshot_files": {str(snapshot_root / name): digest for name, digest in hashes.items()}}
+                     "snapshot_files": candidate_snapshot_files(snapshot_root, hashes)}
         packet = {"identity": {"Run ID": "current"}, "reentry": {"Approved plan SHA256": "plan"}}
         bundle_path = root / "worker_activation_packets.json"
         bundle_path.write_text(json.dumps({"packets": {"implementer": {"worker_contract": {"recovered_candidate": candidate}}}}))
@@ -557,10 +569,20 @@ class CandidateRecoveryTest(unittest.TestCase):
         with patch.object(recovery, "verify_edit_authorization"), patch.object(recovery, "replay_candidate", return_value=contents):
             result = prepare._recover_preserved_candidate(root, packet, worktree)
             self.assertEqual(result["_contents"], contents)
-            (snapshot_root / "new.txt").write_text("tampered")
+            (snapshot_root / hashes["new.txt"]).write_text("tampered")
             with self.assertRaisesRegex(ValueError, "candidate_recovery_snapshot_invalid"):
                 prepare._recover_preserved_candidate(root, packet, worktree)
-            (snapshot_root / "new.txt").write_bytes(contents["new.txt"])
+            (snapshot_root / hashes["new.txt"]).write_bytes(contents["new.txt"])
+            legacy_root = root / ("recovery_candidate." + previous)
+            legacy = {**candidate, "snapshot_files": {str(legacy_root / name): digest for name, digest in hashes.items()}}
+            for name, data in contents.items():
+                digest = hashes[name]
+                (archive / digest).write_bytes(data)
+                entries.append({"path": (legacy_root / name).relative_to(root).as_posix(),
+                                "snapshot": digest, "sha256": digest})
+            (archive / "archive_manifest.json").write_text(json.dumps({"run_id": previous, "files": entries}))
+            legacy_result = prepare._recover_candidate_archive(root, packet, worktree, legacy, visited=set(), check_checkout=True)
+            self.assertEqual(legacy_result["_contents"], contents)
             (archive / "trace_worker.json").write_text("tampered")
             with self.assertRaisesRegex(ValueError, "candidate_recovery_archive_evidence_invalid"):
                 prepare._recover_preserved_candidate(root, packet, worktree)
@@ -574,10 +596,10 @@ class CandidateRecoveryTest(unittest.TestCase):
             result = prepare._recover_preserved_candidate(root, packet, worktree)
             self.assertTrue(result["source_already_present"])
             self.assertEqual(result["_contents"], contents)
-            later_snapshot = root / "recovery_candidate.current"
+            later_snapshot = candidate_snapshot_root(root, "current")
             snapshot_replayed_candidate(later_snapshot, hashes, contents)
             candidate["snapshot_run_id"] = "current"
-            candidate["snapshot_files"] = {str(later_snapshot / name): digest for name, digest in hashes.items()}
+            candidate["snapshot_files"] = candidate_snapshot_files(later_snapshot, hashes)
             bundle_path.write_text(json.dumps({"packets": {"implementer": {"worker_contract": {"recovered_candidate": candidate}}}}))
             bindings["activation_packet_bundle"]["sha256"] = hashlib.sha256(bundle_path.read_bytes()).hexdigest()
             (root / "role_bindings.json").write_text(json.dumps(bindings))
@@ -602,9 +624,9 @@ class CandidateRecoveryTest(unittest.TestCase):
                 rows.append({"path": name, "snapshot": name, "sha256": hashlib.sha256(data).hexdigest()})
             (directory / "archive_manifest.json").write_text(json.dumps({"run_id": run, "files": rows}))
         def snapshot(run, values):
-            directory = root / ("recovery_candidate." + run)
+            directory = candidate_snapshot_root(root, run)
             snapshot_replayed_candidate(directory, hashes(values), values)
-            return {str(directory / name): digest for name, digest in hashes(values).items()}
+            return candidate_snapshot_files(directory, hashes(values))
         base_trace = {"run_id": "first", "worker": "implementer", "audit": {"status": "rejected"},
                       "trace_retrieval": str(self.session), "thread_id": "worker", "spawn": {"provider_handle": "/root/first"}}
         parent = {"provider_session": str(self.session), "parent_thread_id": "parent"}
@@ -729,7 +751,7 @@ class CandidateRecoveryTest(unittest.TestCase):
         artifact_archive.mkdir(parents=True)
         contents = {"asset.py": (repository / "asset.py").read_bytes()}
         hashes = {name: hashlib.sha256(data).hexdigest() for name, data in contents.items()}
-        snapshot_root = root / ("recovery_candidate." + run_id)
+        snapshot_root = candidate_snapshot_root(root, run_id)
         snapshot_replayed_candidate(snapshot_root, hashes, contents)
 
         implement_dispatch_path = root / "implement_dispatch.md"
@@ -817,7 +839,7 @@ class CandidateRecoveryTest(unittest.TestCase):
                 ["git", "-C", str(repository), "rev-parse", "HEAD"], text=True).strip(),
             "files": hashes, "source_already_present": True,
             "snapshot_run_id": run_id,
-            "snapshot_files": {str(snapshot_root / name): digest for name, digest in hashes.items()},
+            "snapshot_files": candidate_snapshot_files(snapshot_root, hashes),
         }
         prior = {"reentry": {"Approved plan SHA256": "plan"}}
         with patch.dict(sys.modules, {"recovery_candidate": recovery}), \
@@ -872,7 +894,7 @@ class CandidateRecoveryTest(unittest.TestCase):
         hashes = self.verify()
         snapshot = self.root / "snapshot"
         snapshot_candidate(self.repo, snapshot, hashes)
-        files = {str(snapshot / name): digest for name, digest in hashes.items()}
+        files = candidate_snapshot_files(snapshot, hashes)
         packet = {"finalization_packet": str(self.root / "packet.json"), "required_prefix": "Ready",
                   "run_id": "new-run", "agent": "implementer", "coordinator_execution": {"source_checkout": str(self.repo)},
                   "worker_contract": {"recovered_candidate": {"status": "unaccepted", "baseline_revision": self.revision,

@@ -385,29 +385,35 @@ def user_candidate(repository: Path, revision: str, prior_run_id: str) -> dict:
         raise ValueError("candidate_evidence_unavailable") from error
 
 
-def verify_existing_snapshot(destination: Path, hashes: dict[str, str]) -> None:
-    """Reuse only an exact, intact snapshot left by interrupted preparation."""
-    if destination.is_symlink() or not destination.is_dir() or not hashes:
-        raise ValueError("candidate_snapshot_destination_invalid")
-    expected_files, expected_dirs = set(), set()
+def candidate_snapshot_root(artifact_root: Path, run_id: str) -> Path:
+    """Keep object snapshots separate from the original source-shaped layout."""
+    return artifact_root / ("recovery_candidate." + re.sub(r"[^A-Za-z0-9._-]", "_", run_id) + ".objects")
+
+
+def candidate_snapshot_files(destination: Path, hashes: dict[str, str]) -> dict[str, str]:
+    """Name candidate objects by digest so build tools do not index source copies."""
     for name in hashes:
         path = Path(name)
         if not name or path.is_absolute() or ".." in path.parts or path.as_posix() != name:
             raise ValueError("candidate_path_invalid:" + name)
-        expected_files.add(path)
-        expected_dirs.update(parent for parent in path.parents if parent != Path('.'))
+    if not hashes or any(not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest)
+                         for digest in hashes.values()):
+        raise ValueError("candidate_snapshot_digest_invalid")
+    return {str(destination / digest): digest for digest in sorted(set(hashes.values()))}
+
+
+def verify_existing_snapshot(destination: Path, hashes: dict[str, str]) -> None:
+    """Reuse only an exact, intact snapshot left by interrupted preparation."""
+    if destination.is_symlink() or not destination.is_dir() or not hashes:
+        raise ValueError("candidate_snapshot_destination_invalid")
+    expected = candidate_snapshot_files(destination, hashes)
     try:
-        for item in destination.rglob('*'):
-            relative = item.relative_to(destination)
-            if item.is_symlink() or (item.is_dir() and relative not in expected_dirs):
+        for item in destination.iterdir():
+            digest = expected.pop(str(item), None)
+            if (not digest or item.is_symlink() or not item.is_file()
+                    or hashlib.sha256(item.read_bytes()).hexdigest() != digest):
                 raise ValueError("candidate_snapshot_destination_invalid")
-            if not item.is_dir():
-                if not item.is_file() or relative not in expected_files:
-                    raise ValueError("candidate_snapshot_destination_invalid")
-                if hashlib.sha256(item.read_bytes()).hexdigest() != hashes[relative.as_posix()]:
-                    raise ValueError("candidate_snapshot_destination_invalid")
-                expected_files.remove(relative)
-        if expected_files:
+        if expected:
             raise ValueError("candidate_snapshot_destination_invalid")
     except OSError as error:
         raise ValueError("candidate_snapshot_destination_invalid") from error
@@ -431,9 +437,7 @@ def snapshot_candidate(repository: Path, destination: Path, hashes: dict[str, st
             data = source.read_bytes()
             if hashlib.sha256(data).hexdigest() != digest:
                 raise ValueError("candidate_content_changed:" + name)
-            target = staging / path
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_bytes(data)
+            (staging / digest).write_bytes(data)
         staging.rename(destination)
 
 
@@ -451,7 +455,5 @@ def snapshot_replayed_candidate(destination: Path, hashes: dict[str, str], conte
             data = contents[name]
             if hashlib.sha256(data).hexdigest() != digest:
                 raise ValueError("candidate_content_changed:" + name)
-            target = staging / path
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_bytes(data)
+            (staging / digest).write_bytes(data)
         staging.rename(destination)

@@ -967,9 +967,15 @@ def _recover_candidate_archive(artifact_root: Path, prior: dict, source_checkout
                                visited: set[str], check_checkout: bool) -> dict:
     """Reconstruct each archived generation from its recorded source edits."""
     try:
-        from recovery_candidate import replay_candidate, verify_candidate, verify_checkout_snapshot, verify_edit_authorization
+        from recovery_candidate import (
+            candidate_snapshot_files, candidate_snapshot_root, replay_candidate, verify_candidate,
+            verify_checkout_snapshot, verify_edit_authorization,
+        )
     except ModuleNotFoundError:
-        from scripts.recovery_candidate import replay_candidate, verify_candidate, verify_checkout_snapshot, verify_edit_authorization
+        from scripts.recovery_candidate import (
+            candidate_snapshot_files, candidate_snapshot_root, replay_candidate, verify_candidate,
+            verify_checkout_snapshot, verify_edit_authorization,
+        )
     run_id = candidate["prior_run_id"]
     if not isinstance(run_id, str) or not run_id or Path(run_id).name != run_id:
         raise ValueError("candidate_recovery_prior_archive_invalid")
@@ -1131,12 +1137,25 @@ def _recover_candidate_archive(artifact_root: Path, prior: dict, source_checkout
     snapshot_run_id = candidate.get("snapshot_run_id", run_id)
     if not isinstance(snapshot_run_id, str) or not snapshot_run_id or Path(snapshot_run_id).name != snapshot_run_id:
         raise ValueError("candidate_recovery_snapshot_invalid")
-    snapshot_root = artifact_root / ("recovery_candidate." + re.sub(r"[^A-Za-z0-9._-]", "_", snapshot_run_id))
-    expected_snapshots = {str(snapshot_root / name): digest for name, digest in files.items()}
-    if (snapshot_root.is_symlink() or candidate.get("snapshot_files") != expected_snapshots
-            or any((snapshot_root / Path(*Path(name).parts[:i])).is_symlink()
-                   for name in files for i in range(1, len(Path(name).parts) + 1))):
+    legacy_root = artifact_root / ("recovery_candidate." + re.sub(r"[^A-Za-z0-9._-]", "_", snapshot_run_id))
+    snapshot_root = candidate_snapshot_root(artifact_root, snapshot_run_id)
+    expected_snapshots = candidate_snapshot_files(snapshot_root, files)
+    legacy = candidate.get("snapshot_files") == {str(legacy_root / name): digest for name, digest in files.items()}
+    if legacy:
+        snapshot_root = legacy_root
+    if snapshot_root.is_symlink() or (not legacy and candidate.get("snapshot_files") != expected_snapshots):
         raise ValueError("candidate_recovery_snapshot_invalid")
+
+    def snapshot_bytes(name):
+        relative = Path(name if legacy else files[name])
+        if (relative.is_absolute() or ".." in relative.parts or not relative.parts
+                or any((snapshot_root / Path(*relative.parts[:i])).is_symlink()
+                       for i in range(1, len(relative.parts) + 1))):
+            raise ValueError("candidate_recovery_snapshot_invalid")
+        if legacy and snapshot_run_id == run_id and not snapshot_root.exists():
+            return archived((snapshot_root / relative).relative_to(artifact_root).as_posix())
+        return (snapshot_root / relative).read_bytes()
+
     base = candidate.get("base_candidate")
     if base is not None:
         try:
@@ -1252,7 +1271,7 @@ def _recover_candidate_archive(artifact_root: Path, prior: dict, source_checkout
                 verify_checkout_snapshot(source_checkout, revision, files)
                 contents = {name: (source_checkout / name).read_bytes() for name in files}
             else:
-                contents = {name: (snapshot_root / name).read_bytes() for name in files}
+                contents = {name: snapshot_bytes(name) for name in files}
         else:
             hashes = verify_candidate(repository, revision, session, trace["thread_id"], list(files))
             if hashes != files:
@@ -1261,13 +1280,11 @@ def _recover_candidate_archive(artifact_root: Path, prior: dict, source_checkout
                 verify_checkout_snapshot(source_checkout, revision, hashes)
                 contents = {name: (source_checkout / name).read_bytes() for name in hashes}
             else:
-                contents = {name: (snapshot_root / name).read_bytes() for name in hashes}
+                contents = {name: snapshot_bytes(name) for name in hashes}
     elif base is None:
         contents = replay_candidate(source_checkout, revision, session, trace["thread_id"], repository, list(files))
     for name, data in contents.items():
-        path = snapshot_root / name
-        if (any((snapshot_root / Path(*Path(name).parts[:i])).is_symlink() for i in range(1, len(Path(name).parts) + 1))
-                or hashlib.sha256(data).hexdigest() != files[name] or path.read_bytes() != data):
+        if hashlib.sha256(data).hexdigest() != files[name] or snapshot_bytes(name) != data:
             raise ValueError("candidate_recovery_snapshot_invalid")
     result = {key: candidate[key] for key in ("prior_run_id", "status", "trace_sha256", "baseline_revision", "files")} | {"_contents": contents}
     if candidate.get("source_already_present") is True:
@@ -2950,6 +2967,7 @@ def _configure_remediation_result_contracts(artifact_root: Path, worker_contract
             else:
                 contract["instructions"] += (
                     " Use the exact snapshot files in the typed assignment to evaluate the candidate. "
+                    "Match each source-relative path in files to its snapshot by SHA-256. "
                     "Obtain source-change authorization before applying any approved changes."
                 )
         if agent in {"reviewer", "tester"}:
@@ -3773,10 +3791,14 @@ def prepare_run(
     recovered_candidate = prior.get("_recovered_candidate") if prior else continued_candidate
     if recovered_candidate and prior:
         try:
-            from recovery_candidate import snapshot_candidate, verify_existing_snapshot
+            from recovery_candidate import (
+                candidate_snapshot_files, candidate_snapshot_root, snapshot_candidate, verify_existing_snapshot,
+            )
         except ModuleNotFoundError:
-            from scripts.recovery_candidate import snapshot_candidate, verify_existing_snapshot
-        destination = artifact_root / ("recovery_candidate." + re.sub(r"[^A-Za-z0-9._-]", "_", prior["identity"]["Run ID"]))
+            from scripts.recovery_candidate import (
+                candidate_snapshot_files, candidate_snapshot_root, snapshot_candidate, verify_existing_snapshot,
+            )
+        destination = candidate_snapshot_root(artifact_root, prior["identity"]["Run ID"])
         contents = recovered_candidate.pop("_contents", None)
         if destination.exists() or destination.is_symlink():
             verify_existing_snapshot(destination, recovered_candidate["files"])
@@ -3788,8 +3810,8 @@ def prepare_run(
             except ModuleNotFoundError:
                 from scripts.recovery_candidate import snapshot_replayed_candidate
             snapshot_replayed_candidate(destination, recovered_candidate["files"], contents)
-        recovered_candidate = {**recovered_candidate, "snapshot_run_id": prior["identity"]["Run ID"], "snapshot_files": {
-            str(destination / path): digest for path, digest in recovered_candidate["files"].items()}}
+        recovered_candidate = {**recovered_candidate, "snapshot_run_id": prior["identity"]["Run ID"],
+                               "snapshot_files": candidate_snapshot_files(destination, recovered_candidate["files"])}
         manifest["recovered_candidate"] = recovered_candidate
     elif recovered_candidate:
         manifest["recovered_candidate"] = recovered_candidate
