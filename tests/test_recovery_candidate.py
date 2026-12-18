@@ -1193,6 +1193,55 @@ class CandidateRecoveryTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "candidate_source_guard_missing"):
             check()
 
+    def test_same_worker_keeps_source_guard_evidence_after_package_refresh(self):
+        from scripts import runtime_checks as checks
+
+        packet, parent = self.root / "finalization_packet.json", self.root / "parent.jsonl"
+        old_guard = self.root / "old" / "validate_worker_runtime.py"
+        new_guard = self.root / "new" / "validate_worker_runtime.py"
+        handle = "/root/implementer"
+        activation = {"run_id": "current", "coordinator_execution": {"source_checkout": str(self.repo)},
+                      "worker_contract": {"recovered_candidate": {"files": {"tracked.txt": "digest"}},
+                                          "before_source_change_guard": str(new_guard)}}
+        previous = {**activation, "worker_contract": {**activation["worker_contract"],
+                                                      "before_source_change_guard": str(old_guard)}}
+        ledger = {"provider_session": str(parent), "parent_thread_id": "parent", "identity_sessions": [],
+                  "run_started_at": "2026-01-01T00:00:00Z", "thread_mappings": {handle: "worker"}, "events": [
+            {"Provider handle": handle, "Thread ID": "worker", "Operation": "spawn_agent",
+             "Last dispatch at": "2026-01-01T00:00:01Z"},
+            {"Provider handle": handle, "Thread ID": "worker", "Operation": "followup_task",
+             "Last dispatch at": "2026-01-01T00:00:04Z"},
+        ]}
+        def write_parent(approved_handle, status, when):
+            command = f"python3 {old_guard} --before-source-change {packet} --implementer-handle {approved_handle} --provider-status running"
+            rows = [{"type": "session_meta", "payload": {"id": "parent"}},
+                    {"type": "event_msg", "timestamp": when, "payload": {"type": "item_completed", "item": {
+                        "type": "CommandExecution", "command": ["bash", "-lc", command],
+                        "status": "completed", "exit_code": status, "aggregated_output": '{"status":"allowed"}'}}}]
+            parent.write_text("".join(json.dumps(row) + "\n" for row in rows))
+
+        def check():
+            return checks._candidate_source_guard_already_allowed(packet, ledger, handle, activation,
+                                                                  "2026-01-01T00:00:05Z")
+
+        with patch.object(checks, "live_dispatch_binding", return_value={"dispatch_file": "old"}) as binding, \
+                patch.object(checks, "_verified_dispatch_content") as verify:
+            verify.return_value = "header\n" + json.dumps(previous)
+            write_parent(handle, 0, "2026-01-01T00:00:02Z")
+            self.assertTrue(check())
+            binding.assert_called_with(ledger["events"][0], "implementer", packet.parent, activation["run_id"],
+                                       ledger["events"][1]["Last dispatch at"])
+            for who, status, when in (("/root/other", 0, "2026-01-01T00:00:02Z"),
+                                      (handle, 2, "2026-01-01T00:00:02Z"),
+                                      (handle, 0, "2026-01-01T00:00:06Z")):
+                write_parent(who, status, when)
+                self.assertFalse(check())
+            write_parent(handle, 0, "2026-01-01T00:00:02Z")
+            verify.return_value = None
+            self.assertFalse(check())
+            verify.return_value = "header\n" + json.dumps({**previous, "coordinator_execution": {"source_checkout": "/elsewhere"}})
+            self.assertFalse(check())
+
     def test_recovery_requires_format_only_rejection_and_native_mapping(self):
         root = self.root / "artifacts"
         root.mkdir()

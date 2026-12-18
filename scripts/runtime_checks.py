@@ -485,6 +485,50 @@ def _legacy_delivery_activation_errors(packet: dict, implementer_handle: str) ->
     return errors
 
 
+def _candidate_source_guard_already_allowed(path: Path, ledger: dict, handle: str, activation: dict,
+                                            inventory_at: str) -> bool:
+    """Carry the initial source check across package changes in the same worker and run."""
+    try:
+        from recovery_candidate import source_guard_observations
+    except ModuleNotFoundError:
+        from scripts.recovery_candidate import source_guard_observations
+
+    contract = activation["worker_contract"]
+    guard = contract["before_source_change_guard"]
+    observed = timestamp(inventory_at)
+
+    def allowed_at(guard_path: str) -> bool:
+        observations = source_guard_observations(Path(ledger["provider_session"]), ledger["parent_thread_id"],
+            ledger["run_started_at"], Path(guard_path), path, handle=handle,
+            identity_sessions=tuple(map(Path, ledger["identity_sessions"])))
+        return any(result and at < observed for at, result in observations)
+
+    if allowed_at(guard):
+        return True
+    run_id = activation["run_id"]
+    thread = ledger["thread_mappings"].get(handle)
+    if not thread:
+        return False
+    assignments = [event for event in ledger["events"] if event.get("Provider handle") == handle
+                   and event.get("Thread ID") == thread and event.get("Operation") in {"spawn_agent", "followup_task"}
+                   and timestamp(event["Last dispatch at"]) <= observed]
+    for original, following in reversed(list(zip(assignments, assignments[1:]))):
+        proof = live_dispatch_binding(original, "implementer", path.parent, run_id, following["Last dispatch at"])
+        if not proof.get("dispatch_file"):
+            continue
+        content = _verified_dispatch_content({"run_id": run_id, "spawn": {"agent": "implementer", **proof}})
+        if not content:
+            continue
+        earlier = json.loads(content.split("\n", 2)[1])
+        previous = earlier["worker_contract"]
+        old_guard = previous.get("before_source_change_guard")
+        if (old_guard and old_guard != guard and previous.get("recovered_candidate") == contract["recovered_candidate"]
+                and earlier["coordinator_execution"]["source_checkout"] == activation["coordinator_execution"]["source_checkout"]
+                and allowed_at(old_guard)):
+            return True
+    return False
+
+
 def _feature_delivery_activation_errors(path: Path, manifest: dict, implementer_handle: str,
                                         implementer_status: str, *, authorize_edit: bool = False) -> list[str]:
     """Verify remediation role launches from the prepared provider stream, not editable packet rows."""
@@ -554,16 +598,10 @@ def _feature_delivery_activation_errors(path: Path, manifest: dict, implementer_
             if authorize_edit and handle == implementer_handle:
                 activation = json.loads(content.split("\n", 2)[1])
                 worker_contract = activation.get("worker_contract") or {}
-                if candidate := worker_contract.get("recovered_candidate"):
-                    try:
-                        from recovery_candidate import source_guard_observations
-                    except ModuleNotFoundError:
-                        from scripts.recovery_candidate import source_guard_observations
-                    guard = Path(worker_contract["before_source_change_guard"])
-                    observations = source_guard_observations(source, current["parent_thread_id"], current["run_started_at"],
-                        guard, path, identity_sessions=tuple(map(Path, current["identity_sessions"])))
-                    if not any(allowed for _, allowed in observations):
-                        _verify_recovered_candidate_checkout(candidate, activation["coordinator_execution"]["source_checkout"])
+                candidate = worker_contract.get("recovered_candidate")
+                if candidate and not _candidate_source_guard_already_allowed(
+                        path, current, handle, activation, inventory["Observed at"]):
+                    _verify_recovered_candidate_checkout(candidate, activation["coordinator_execution"]["source_checkout"])
             selected[worker] = handle
             handles.append(handle)
         if len(handles) != len(set(handles)):
