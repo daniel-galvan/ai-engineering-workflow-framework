@@ -318,7 +318,7 @@ class ExecutionLayers(unittest.TestCase):
         from scripts.source_access_receipt import blocked_receipt
 
         launcher = (ROOT / "skills/run/SKILL.md").read_text()
-        gate = launcher.split("5d. Before preparation and worker activation", 1)[1].split("\n5e.", 1)[0]
+        gate = launcher.split("5d. Before preparation and worker activation", 1)[1].split("5e. For an explicit continuation", 1)[0]
         gate = " ".join(gate.split())
         for phrase in ("current prompt", "Jira issue or Sentry issue/event data", "exact linked dashboard",
                        "check for a configured Grafana connector first",

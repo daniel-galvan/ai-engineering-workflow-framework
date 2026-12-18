@@ -32,11 +32,11 @@ Codex policy labels map to configuration values as follows:
 | Ultra        | `ultra` (Codex App/runtime-specific; not portable) |
 
 This baseline uses `gpt-6.1-terra` for coordination, investigation, dependency analysis, repository integration,
-implementation, and testing. It uses `gpt-6.2-sol` for design and review and `gpt-6-luna` for documentation.
-Verify exact model/effort availability for each run and compare actual results.
+implementation, and testing. It uses `gpt-6.2-sol` for design and review and `gpt-6-luna` for documentation. Verify
+exact model/effort availability for each run and compare actual results.
 
-GPT-6.2 Sol supports `medium` effort in the current runtime. GPT-6.1 Terra and GPT-6 Luna support `none`.
-`Ultra` remains Codex App/runtime-specific and must be verified in the target runtime before use.
+GPT-6.2 Sol supports `medium` effort in the current runtime. GPT-6.1 Terra and GPT-6 Luna support `none`. `Ultra`
+remains Codex App/runtime-specific and must be verified in the target runtime before use.
 
 ## Evaluation guidance
 
@@ -71,8 +71,8 @@ proportionate verification explicit. See the
 
 The playbook is the source of truth for which workers run in each execution profile. This policy is the source of truth
 for each role's model and reasoning-effort baseline. Every delegated worker must use its policy settings; record the
-binding and observed values separately. The profile changes the worker graph, not the role baseline.
-Provider-neutral worker depth is internal contract metadata, separate from Codex reasoning effort.
+binding and observed values separately. The profile changes the worker graph, not the role baseline. Provider-neutral
+worker depth is internal contract metadata, separate from Codex reasoning effort.
 
 ## Sentry Issue Remediation
 
@@ -113,7 +113,9 @@ For Sentry planning runs:
 The workflow selects a provider-neutral profile and resolves each role definition. Every delegated worker must use
 configured mode with its exact policy model and effort. When the host prohibits or rejects those settings, stop with
 `provider_configuration_unavailable` and report the restriction; do not inherit or substitute worker settings.
+
 Record the role baseline and provider-observed settings separately. Do not claim unexposed settings were observed.
+
 The active parent session performs the Orchestrator role with its own selected model and effort. Select
 `gpt-6.1-terra` with `medium` effort in the parent chat to match the Orchestrator baseline.
 
@@ -123,8 +125,8 @@ The TOML agent files configure worker identity, model, effort, and instructions;
 nested delegation capability.
 
 The active main Codex session acts as the Orchestrator with its selected model and effort when the runtime does not
-expose worker delegation to a coordinator subagent. It must activate the required workers directly, collect their
-result envelopes, complete fan-in, and release completed worker handles before reporting profile success. A coordinator
+expose worker delegation to a coordinator subagent. It must activate the required workers directly, collect their result
+envelopes, complete fan-in, and release completed worker handles before reporting profile success. A coordinator
 subagent that cannot spawn descendants is not a successful execution of the selected profile.
 
 ## Pilot safety
