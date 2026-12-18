@@ -234,6 +234,31 @@ class AcceptedResultRecovery(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "terminal_worker_submission_unverified"):
                 recovery._rejected_submission_finalizer(packet, role, ledger)
 
+    def test_reopens_merge_failure_only_for_current_registered_followup(self):
+        role, worker, thread = "reviewer", "review", "child"
+        trace_path = self.root / "recollected.json"
+        self.write(trace_path.name, {"audit": {"status": "passed", "errors": []}, "last_dispatch_at": self.new_time})
+        packet = {"runtime_audits": [{"Worker": worker, "Trace path": str(trace_path), "Provider handle": self.handle,
+                                      "Thread ID": thread, "Last dispatch at": self.new_time}], "activation_repairs": {role: {}}}
+        bindings = {"worker_contracts": {role: {"worker": worker}}}
+        ledger = {"thread_mappings": {self.handle: thread}, "events": [
+            {"Provider handle": self.handle, "Operation": "followup_task", "Last dispatch at": self.new_time}]}
+        reason = "reviewer_recollection_merge_blocked:provider_binding_not_delivered"
+        self.assertEqual(recovery.terminal_handoff_recovery_reason([reason]), reason)
+        self.assertEqual(recovery.terminal_handoff_recovery_reason([reason + ":other"]), "")
+        with patch("scripts.runtime_checks._followup_after_completed_repair", return_value=True) as repaired, \
+             patch("scripts.runtime_checks.trace_errors", return_value=[]), \
+             patch("scripts.runtime_checks.trace_identity_errors", return_value=[]):
+            recovery._verify_registered_binding(self.root.resolve(), packet, bindings, ledger, role)
+            repaired.return_value = False
+            with self.assertRaisesRegex(ValueError, "terminal_registered_binding_unverified"):
+                recovery._verify_registered_binding(self.root.resolve(), packet, bindings, ledger, role)
+            repaired.return_value = True
+            ledger["events"].append({"Provider handle": self.handle, "Operation": "followup_task",
+                                     "Last dispatch at": "2026-12-29T22:00:00Z"})
+            with self.assertRaisesRegex(ValueError, "terminal_registered_binding_unverified"):
+                recovery._verify_registered_binding(self.root.resolve(), packet, bindings, ledger, role)
+
     def test_authorizes_only_terminal_bound_accepted_result_once(self):
         grant = self.authorize()
         self.assertEqual(grant["handle"], self.handle)

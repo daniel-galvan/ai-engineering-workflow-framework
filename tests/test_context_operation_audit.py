@@ -1096,37 +1096,63 @@ class ContextOperationAudit(unittest.TestCase):
         errors = runtime.trace_errors(changed)
         self.assertIn("forbidden_context_reference:archived_artifact", errors)
 
-    def test_later_native_followup_uses_its_own_binding_after_a_completed_repair(self):
-        from scripts import runtime_checks as checks
+    def test_later_native_followup_keeps_its_binding_after_audit_replacement(self):
+        trace = self.instruction_read_trace()
+        role, handle, child = trace["spawn"]["agent"], "/root/context", SOURCE
+        first, corrected_at, latest = (f"2026-11-02T{hour}:00:00Z" for hour in (19, 20, 21))
+        trace["spawn"].update(provider_handle=handle, thread_id=child)
+        trace.update(thread_id=child, last_dispatch_at=latest, status_observation={"Thread ID": child})
+        assignment = Path(trace["spawn"]["dispatch_file"])
+        activation = json.loads(assignment.read_text().split("\n", 2)[1])
+        corrected = self.root / "corrected.txt"
+        message = runtime.activation_message(activation, {"objective": "Complete the corrected assignment", "input_paths": []})
+        runtime.dispatch_message(activation, message, corrected)
+        corrected_read = self.paired('const r = await tools.exec_command(' + json.dumps({"cmd": "cat " + str(corrected)})
+                                     + '); text(r.output);', message)
+        trace["tool_trace"] = corrected_read + trace["tool_trace"]
 
-        role, handle, child = "reviewer", "/root/review", "child"
-        first, accepted_at, latest = (f"2026-11-02T{hour}:00:00Z" for hour in (19, 20, 21))
-        accepted_path = self.root / "accepted_trace.json"
-        previous = {"run_id": "current", "thread_id": child, "last_dispatch_at": accepted_at,
-                    "audit": {"status": "passed"}, "spawn": {"provider_handle": handle}}
-        accepted_path.write_text(json.dumps(previous))
-        trace = {"run_id": "current", "thread_id": child, "last_dispatch_at": latest, "spawn": {"provider_handle": handle}}
-        audit = {"Worker": "review", "Provider handle": handle, "Thread ID": child, "Provider status": "completed",
-                 "Last dispatch at": accepted_at, "Trace path": str(accepted_path)}
-        packet = {"runtime_audits": [audit]}
-        bindings = {"worker_contracts": {role: {"worker": "review"}}}
-        repair = {"Last dispatch at": first}
-        followup = {"Operation": "followup_task", "Provider handle": handle, "Thread ID": child, "Last dispatch at": latest}
-        ledger = {"thread_mappings": {handle: child}, "events": [followup]}
+        session = self.repository / ".codex" / "sessions" / (child + ".jsonl")
+        session.parent.mkdir(parents=True)
+        trace["trace_retrieval"] = str(session)
+        final = '{"result": {}, "output": "completed"}'
+        rows = [{"type": "session_meta", "payload": {"id": child}},
+                {"type": "turn_context", "timestamp": corrected_at, "payload": {"turn_id": "corrected"}},
+                *({"type": "response_item", "timestamp": corrected_at, "payload": value} for value in corrected_read),
+                {"type": "response_item", "timestamp": "2026-11-02T20:01:00Z", "payload": {
+                    "type": "message", "role": "assistant", "phase": "final",
+                    "content": [{"type": "output_text", "text": final}]}}]
+        session.write_text("".join(json.dumps(row) + "\n" for row in rows))
+        digest = hashlib.sha256(corrected_at.encode()).hexdigest()[:16]
+        response = self.root / ".worker_responses" / role / digest / "response.json"
+        response.parent.mkdir(parents=True)
+        response.write_text(final)
 
-        def check():
-            return checks._followup_after_completed_repair(trace, self.root, packet, role, bindings, repair, ledger)
+        packet_path = self.root / "finalization_packet.json"
+        packet = json.loads(packet_path.read_text())
+        packet["activation_repairs"] = {role: {"Last dispatch at": first,
+                                              "Corrected dispatch SHA256": hashlib.sha256(corrected.read_bytes()).hexdigest()}}
+        event = {"Operation": "followup_task", "Provider handle": handle, "Thread ID": child}
+        observation = {"Provider handle": handle, "Thread ID": child, "Provider status": "idle", "Status source": "wait_threads",
+                       "Last dispatch at": corrected_at, "Observed at": "2026-11-02T20:02:00Z",
+                       "Latest turn started at": corrected_at, "Latest turn status": "completed",
+                       "Latest turn ID": "corrected", "Thread status": "idle"}
+        ledger = {"thread_mappings": {handle: child},
+                  "events": [{**event, "Last dispatch at": when} for when in (corrected_at, latest)],
+                  "status_probes": [{"terminal_observation": observation}]}
+        ledger_path = self.root / "runtime_dispatches.json"
+        ledger_path.write_text(json.dumps(ledger))
+        for audit_at in (corrected_at, latest):
+            packet["runtime_audits"] = [{"Last dispatch at": audit_at}]
+            packet_path.write_text(json.dumps(packet))
+            self.assertEqual(runtime.observed_dispatch_binding(trace, self.root)["dispatch_file"], str(assignment))
 
-        with patch.object(checks, "_verified_dispatch_content", return_value="verified") as verify:
-            self.assertTrue(check())
-            followup["Operation"] = "spawn_agent"
-            self.assertFalse(check())
-            followup["Operation"] = "followup_task"
-            audit["Thread ID"] = "another worker"
-            self.assertFalse(check())
-            audit["Thread ID"] = child
-            verify.return_value = None
-            self.assertFalse(check())
+        ledger["events"][-1]["Operation"] = "spawn_agent"
+        ledger_path.write_text(json.dumps(ledger))
+        self.assertEqual(runtime.observed_dispatch_binding(trace, self.root), {})
+        ledger["events"][-1]["Operation"] = "followup_task"
+        ledger_path.write_text(json.dumps(ledger))
+        response.write_text("Tampered")
+        self.assertEqual(runtime.observed_dispatch_binding(trace, self.root), {})
 
     def test_current_packet_reentry_projection_is_not_an_archive_read(self):
         trace = self.instruction_read_trace()

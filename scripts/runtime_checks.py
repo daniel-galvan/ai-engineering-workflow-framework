@@ -2590,34 +2590,51 @@ def _metadata_batch_references(trace: dict, root: Path | None) -> dict[tuple[str
     return result
 
 
-def _followup_after_completed_repair(trace: dict, root: Path, packet: dict, role: str,
-                                     bindings: dict, repair: dict, ledger: dict) -> bool:
-    """A later guarded assignment owns its result after the repaired attempt was accepted."""
-    handle = trace["spawn"].get("provider_handle")
-    thread = trace.get("thread_id", trace["spawn"].get("thread_id"))
-    latest = trace["last_dispatch_at"]
+def _followup_after_completed_repair(trace: dict, root: Path, role: str, bindings: dict,
+                                     repair: dict, ledger: dict) -> bool:
+    """Verify the earlier corrected turn even after its current audit slot has been replaced."""
+    handle, thread = trace["spawn"].get("provider_handle"), trace.get("thread_id")
     if not handle or not thread or ledger.get("thread_mappings", {}).get(handle) != thread:
         return False
-    if not any(row.get("Operation") == "followup_task" and row.get("Provider handle") == handle
-               and row.get("Thread ID") == thread and row.get("Last dispatch at") == latest
-               for row in ledger.get("events", [])):
+    dispatches = {row["Last dispatch at"]: row["Operation"] for row in ledger.get("events", [])
+                  if row.get("Provider handle") == handle and row.get("Thread ID") == thread}
+    latest = trace["last_dispatch_at"]
+    if dispatches.get(latest) != "followup_task" or not (source := _verified_trace_retrieval_path(trace)):
         return False
-    contract = bindings["worker_contracts"][role]
-    worker = contract.get("worker") or contract.get("worker_id")
-    for audit in packet.get("runtime_audits", []):
-        if (audit.get("Worker") != worker or audit.get("Provider handle") != handle or audit.get("Thread ID") != thread
-                or audit.get("Provider status") != "completed"
-                or not timestamp(repair["Last dispatch at"]) < timestamp(audit["Last dispatch at"]) < timestamp(latest)):
+    try:
+        from worker_runtime_evidence import worker_final_response
+    except ModuleNotFoundError:
+        from scripts.worker_runtime_evidence import worker_final_response
+    with source.open() as stream:
+        header = json.loads(next(stream, "{}"))
+        if header.get("type") != "session_meta" or header.get("payload", {}).get("id") != thread:
+            return False
+        rows = [json.loads(line) for line in stream]
+    for probe in reversed(ledger.get("status_probes", [])):
+        observation = probe.get("terminal_observation") or {}
+        previous = observation.get("Last dispatch at")
+        if (observation.get("Provider handle") != handle or observation.get("Thread ID") != thread
+                or previous not in dispatches or not timestamp(repair["Last dispatch at"]) < timestamp(previous) < timestamp(latest)
+                or terminal_observation_errors([observation], [handle])):
             continue
-        path = Path(audit["Trace path"])
-        if path.is_symlink() or path.resolve().parent != root.resolve():
+        began, ended = timestamp(previous), timestamp(observation["Observed at"])
+        if any(began < timestamp(dispatch) <= ended for dispatch in dispatches):
             continue
-        accepted = json.loads(path.read_text())
-        if (accepted.get("run_id") == trace.get("run_id") and accepted.get("thread_id") == thread
-                and accepted.get("last_dispatch_at") == audit["Last dispatch at"]
-                and accepted.get("audit", {}).get("status") == "passed"
-                and accepted.get("spawn", {}).get("provider_handle") == handle
-                and _verified_dispatch_content(accepted)):
+        historical = {**trace, "last_dispatch_at": previous, "spawn": {"agent": role}, "tool_trace": [
+            row["payload"] for row in rows if row.get("type") == "response_item" and began <= timestamp(row["timestamp"]) <= ended
+        ]}
+        proof = _instruction_read_binding(historical, root, bindings, role, repair["Corrected dispatch SHA256"])
+        if not proof:
+            continue
+        historical["spawn"].update(proof)
+        digest = hashlib.sha256(previous.encode()).hexdigest()[:16]
+        staged = root / ".worker_responses" / role / digest / "response.json"
+        if not staged.is_file() or staged.is_symlink() or staged.resolve() != staged:
+            continue
+        response = worker_final_response(source, previous, observation["Observed at"], observation.get("Latest turn started at"),
+                                         turn_id=observation.get("Latest turn ID"), packet_path=root / "finalization_packet.json",
+                                         agent=role, builder=worker_response_builder(historical, bindings["worker_contracts"][role]))
+        if staged.read_bytes() == response.encode():
             return True
     return False
 
@@ -2630,6 +2647,21 @@ def observed_dispatch_binding(trace: dict, root: Path, *, validation_packet: dic
     corrected_hash = None
     if repair and timestamp(trace["last_dispatch_at"]) > timestamp(repair["Last dispatch at"]):
         corrected_hash = repair["Corrected dispatch SHA256"]
+        try:
+            ledger = json.loads((root / "runtime_dispatches.json").read_text())
+            if (any(event.get("Provider handle") == trace["spawn"].get("provider_handle")
+                    and event.get("Binding agent") == role and event.get("Dispatch SHA256") == corrected_hash
+                    and timestamp(repair["Last dispatch at"]) < timestamp(event["Last dispatch at"])
+                    <= timestamp(trace["last_dispatch_at"]) for event in ledger.get("events", []))
+                    or _followup_after_completed_repair(trace, root.resolve(), role, bindings, repair, ledger)):
+                corrected_hash = None
+        except (OSError, ValueError, TypeError, KeyError):
+            pass
+    return _instruction_read_binding(trace, root, bindings, role, corrected_hash)
+
+
+def _instruction_read_binding(trace: dict, root: Path, bindings: dict, role: str,
+                              required_hash: str | None) -> dict:
     for row in reversed(trace.get("tool_trace", [])):
         for name, arguments in _tool_operations(row):
             if name != "exec_command":
@@ -2644,20 +2676,8 @@ def observed_dispatch_binding(trace: dict, root: Path, *, validation_packet: dic
                     continue
                 proof = {"dispatch_file": str(path), "dispatch_file_sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
                          "binding_agent": role, "dispatch_proof_source": "provider_instruction_read"}
-                if corrected_hash is not None and proof["dispatch_file_sha256"] != corrected_hash:
-                    try:
-                        ledger = json.loads((root / "runtime_dispatches.json").read_text())
-                        repaired = _followup_after_completed_repair(trace, root, packet, role, bindings, repair, ledger) or any(
-                            event.get("Provider handle") == trace["spawn"].get("provider_handle")
-                            and event.get("Binding agent") == role
-                            and event.get("Dispatch SHA256") == corrected_hash
-                            and timestamp(repair["Last dispatch at"]) < timestamp(event["Last dispatch at"])
-                            <= timestamp(trace["last_dispatch_at"])
-                            for event in ledger.get("events", []))
-                    except (OSError, ValueError, TypeError, KeyError):
-                        repaired = False
-                    if not repaired:
-                        continue
+                if required_hash is not None and proof["dispatch_file_sha256"] != required_hash:
+                    continue
                 candidate = {**trace, "spawn": {**trace["spawn"], **proof}}
                 content = _verified_dispatch_content(candidate)
                 if content and _verified_dispatch_segments(trace, path, content, cwd):
