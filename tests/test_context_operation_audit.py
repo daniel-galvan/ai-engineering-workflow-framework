@@ -1096,6 +1096,38 @@ class ContextOperationAudit(unittest.TestCase):
         errors = runtime.trace_errors(changed)
         self.assertIn("forbidden_context_reference:archived_artifact", errors)
 
+    def test_later_native_followup_uses_its_own_binding_after_a_completed_repair(self):
+        from scripts import runtime_checks as checks
+
+        role, handle, child = "reviewer", "/root/review", "child"
+        first, accepted_at, latest = (f"2026-11-02T{hour}:00:00Z" for hour in (19, 20, 21))
+        accepted_path = self.root / "accepted_trace.json"
+        previous = {"run_id": "current", "thread_id": child, "last_dispatch_at": accepted_at,
+                    "audit": {"status": "passed"}, "spawn": {"provider_handle": handle}}
+        accepted_path.write_text(json.dumps(previous))
+        trace = {"run_id": "current", "thread_id": child, "last_dispatch_at": latest, "spawn": {"provider_handle": handle}}
+        audit = {"Worker": "review", "Provider handle": handle, "Thread ID": child, "Provider status": "completed",
+                 "Last dispatch at": accepted_at, "Trace path": str(accepted_path)}
+        packet = {"runtime_audits": [audit]}
+        bindings = {"worker_contracts": {role: {"worker": "review"}}}
+        repair = {"Last dispatch at": first}
+        followup = {"Operation": "followup_task", "Provider handle": handle, "Thread ID": child, "Last dispatch at": latest}
+        ledger = {"thread_mappings": {handle: child}, "events": [followup]}
+
+        def check():
+            return checks._followup_after_completed_repair(trace, self.root, packet, role, bindings, repair, ledger)
+
+        with patch.object(checks, "_verified_dispatch_content", return_value="verified") as verify:
+            self.assertTrue(check())
+            followup["Operation"] = "spawn_agent"
+            self.assertFalse(check())
+            followup["Operation"] = "followup_task"
+            audit["Thread ID"] = "another worker"
+            self.assertFalse(check())
+            audit["Thread ID"] = child
+            verify.return_value = None
+            self.assertFalse(check())
+
     def test_current_packet_reentry_projection_is_not_an_archive_read(self):
         trace = self.instruction_read_trace()
         packet_path = self.root / "finalization_packet.json"

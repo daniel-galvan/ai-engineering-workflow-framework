@@ -206,6 +206,34 @@ class AcceptedResultRecovery(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "terminal_candidate_source_guard_unverified"):
                 recovery.terminal_handoff_recovery(self.root)
 
+    def test_recollects_rejected_response_only_with_different_verified_assignment(self):
+        packet = (self.root / "finalization_packet.json").resolve()
+        trace_path = self.root / "rejected.json"
+        role = "reviewer"
+        invalid = "worker_final_response_submission_invalid:" + role
+        trace = {"run_id": "ITEM-1", "thread_id": "child", "last_dispatch_at": self.new_time,
+                 "audit": {"status": "rejected", "errors": [invalid, "worker_fan_in_rejected"]},
+                 "spawn": {"provider_handle": self.handle, "dispatch_file": str(self.root / "older.txt")},
+                 "trace_retrieval": str(self.root / "child.jsonl"),
+                 "status_observation": {"Observed at": self.new_time, "Latest turn ID": "new-turn"}}
+        self.write(trace_path.name, trace)
+        receipt = {"trace": str(trace_path), "sha256": recovery.digest(trace_path), "run_id": "ITEM-1",
+                   "Provider handle": self.handle, "Last dispatch at": self.new_time}
+        ledger = {"rejected_results": {role: receipt}, "thread_mappings": {self.handle: "child"}}
+        proof = {"binding_agent": role, "dispatch_file": str(self.root / "current.txt")}
+        builder = self.root / "package" / "scripts" / "prepare_worker_response.py"
+        reason = "reviewer result rejected: " + invalid
+        self.assertEqual(recovery.terminal_handoff_recovery_reason([reason + "; activation_repair_limit_reached"]), reason)
+        with patch("scripts.runtime_checks.observed_dispatch_binding", return_value=proof), \
+             patch("scripts.runtime_checks.worker_response_builder", return_value=builder), \
+             patch("scripts.worker_runtime_evidence.worker_final_response", return_value="validated") as validate:
+            finalizer = recovery._rejected_submission_finalizer(packet, role, ledger)
+            self.assertEqual(finalizer, builder.with_name("finalize_work_record.py"))
+            self.assertEqual(validate.call_args.kwargs["turn_id"], "new-turn")
+            proof["dispatch_file"] = trace["spawn"]["dispatch_file"]
+            with self.assertRaisesRegex(ValueError, "terminal_worker_submission_unverified"):
+                recovery._rejected_submission_finalizer(packet, role, ledger)
+
     def test_authorizes_only_terminal_bound_accepted_result_once(self):
         grant = self.authorize()
         self.assertEqual(grant["handle"], self.handle)

@@ -2590,6 +2590,38 @@ def _metadata_batch_references(trace: dict, root: Path | None) -> dict[tuple[str
     return result
 
 
+def _followup_after_completed_repair(trace: dict, root: Path, packet: dict, role: str,
+                                     bindings: dict, repair: dict, ledger: dict) -> bool:
+    """A later guarded assignment owns its result after the repaired attempt was accepted."""
+    handle = trace["spawn"].get("provider_handle")
+    thread = trace.get("thread_id", trace["spawn"].get("thread_id"))
+    latest = trace["last_dispatch_at"]
+    if not handle or not thread or ledger.get("thread_mappings", {}).get(handle) != thread:
+        return False
+    if not any(row.get("Operation") == "followup_task" and row.get("Provider handle") == handle
+               and row.get("Thread ID") == thread and row.get("Last dispatch at") == latest
+               for row in ledger.get("events", [])):
+        return False
+    contract = bindings["worker_contracts"][role]
+    worker = contract.get("worker") or contract.get("worker_id")
+    for audit in packet.get("runtime_audits", []):
+        if (audit.get("Worker") != worker or audit.get("Provider handle") != handle or audit.get("Thread ID") != thread
+                or audit.get("Provider status") != "completed"
+                or not timestamp(repair["Last dispatch at"]) < timestamp(audit["Last dispatch at"]) < timestamp(latest)):
+            continue
+        path = Path(audit["Trace path"])
+        if path.is_symlink() or path.resolve().parent != root.resolve():
+            continue
+        accepted = json.loads(path.read_text())
+        if (accepted.get("run_id") == trace.get("run_id") and accepted.get("thread_id") == thread
+                and accepted.get("last_dispatch_at") == audit["Last dispatch at"]
+                and accepted.get("audit", {}).get("status") == "passed"
+                and accepted.get("spawn", {}).get("provider_handle") == handle
+                and _verified_dispatch_content(accepted)):
+            return True
+    return False
+
+
 def observed_dispatch_binding(trace: dict, root: Path, *, validation_packet: dict | None = None) -> dict:
     bindings = json.loads((root / "role_bindings.json").read_text())
     role = worker_binding(bindings, trace["spawn"]["agent"])
@@ -2615,7 +2647,7 @@ def observed_dispatch_binding(trace: dict, root: Path, *, validation_packet: dic
                 if corrected_hash is not None and proof["dispatch_file_sha256"] != corrected_hash:
                     try:
                         ledger = json.loads((root / "runtime_dispatches.json").read_text())
-                        repaired = any(
+                        repaired = _followup_after_completed_repair(trace, root, packet, role, bindings, repair, ledger) or any(
                             event.get("Provider handle") == trace["spawn"].get("provider_handle")
                             and event.get("Binding agent") == role
                             and event.get("Dispatch SHA256") == corrected_hash
