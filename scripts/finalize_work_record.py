@@ -1115,6 +1115,9 @@ def publish_technical_spike_report(packet_path: Path, candidate_path: Path) -> N
     candidate_path = candidate_path.resolve()
     if candidate_path.parent != packet_path.parent or candidate_path.name != "spike_report.candidate.md":
         raise ValueError("Technical Spike report candidate must be spike_report.candidate.md beside the packet")
+    if not candidate_path.is_file():
+        raise ValueError("Technical Spike report candidate is missing. Create a candidate to publish a report, "
+                         "or use --check-packet for packet edits after publication.")
     packet = json.loads(packet_path.read_text())
     shape_errors = _shape_errors(packet, json.loads(PACKET_TEMPLATE.read_text()), "packet")
     if shape_errors:
@@ -2273,7 +2276,8 @@ def register_pending_delivery(packet_path: Path, report: str) -> None:
     command = shlex.join([sys.executable, str(Path(__file__).resolve()), "--packet", str(packet_path.resolve()),
                           "--publish-response", str((root / "handoff_response.md").resolve())])
     print("Delivery pending: before answering, run:\n" + command
-          + "\nThen send its stdout unchanged as the final answer.", file=sys.stderr)
+          + "\nThen copy stdout verbatim as the final answer, including whitespace. Do not reformat Markdown.",
+          file=sys.stderr)
 
 
 def _demote_failed_planning_packet(packet_path: Path, status: dict) -> None:

@@ -90,9 +90,8 @@ or runtime sources separate Evidence IDs, then connect those IDs through the rel
 
 ## Decision Context
 
-Separate confirmed facts, assumptions, open decisions, and recommended defaults. Record one `Not applicable` row when
-no additional decision remains for this Spike. A normative recommendation must use `Recommended default`, not
-`Confirmed fact`.
+Use `Confirmed fact`, `Assumption or hypothesis`, `Open decision`, or `Recommended default` in Category. Record one
+`Not applicable` row when no additional decision remains. Use `Recommended default` for a proposed choice.
 
 | Category | Statement or branch | Evidence refs | Owner or decision needed | Status |
 | --- | --- | --- | --- | --- |

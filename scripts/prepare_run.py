@@ -4281,6 +4281,7 @@ def prepare_run(
         manifest["worker_contracts"]["documenter"] = {"worker_id": "handoff",
             "output": str(artifact_root / "finalization_packet.json")}
         manifest["worker_result_merger"] = str(ROOT / "scripts/merge_techops_result.py")
+        manifest["documenter_packet_stager"] = str(ROOT / "scripts/stage_documenter_packet.py")
     for agent, contract in manifest.get("worker_contracts", {}).items():
         if contract.get("result_response") != "strict_json_final_answer":
             continue

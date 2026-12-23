@@ -1303,6 +1303,13 @@ Runtime behavior remains unverified.
         publish_technical_spike_report(spike_packet_path, candidate)
         assert not candidate.exists()
         valid_spike_report = spike_report.read_text()
+        try:
+            publish_technical_spike_report(spike_packet_path, candidate)
+        except ValueError as error:
+            assert "candidate is missing" in str(error) and "--check-packet" in str(error)
+        else:
+            raise AssertionError("a second publication requires a new candidate")
+        assert spike_report.read_text() == valid_spike_report
         publishing_packet = json.loads(json.dumps(spike_packet))
         for field in ("workers", "worker_results"):
             publishing_packet[field] = [

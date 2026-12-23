@@ -756,6 +756,73 @@ class SharedRuntimeAcceptance(unittest.TestCase):
             self.assertIn("technical_spike_upstream_output_changed:spike-context",
                           technical_spike_dependency_errors(packet, updated, investigator))
 
+    def test_spike_stages_verified_fan_in_before_documenter_on_fresh_and_recovered_runs(self):
+        from scripts.planning_contracts import TECHNICAL_SPIKE_WORKER_ROLES
+        from scripts.stage_documenter_packet import stage
+
+        stage_args = {"coordinator_model_effort": "Not exposed / Not exposed", "prompt_conformance": "pass"}
+        required_stage = "technical_spike_packet_staging_required: run the prepared documenter_packet_stager"
+        for (profile, goal), roles in TECHNICAL_SPIKE_WORKER_ROLES.items():
+            objective = "execute_spike" if goal == "execute technical spike" else "review_spike"
+            outcome = preparation.WORKFLOW_OUTCOMES["technical_spike"][objective]
+            with self.subTest(profile=profile, objective=objective), tempfile.TemporaryDirectory() as directory, \
+                 patch("scripts.planning_contracts._worker_runtime_audit_errors", side_effect=lambda *args, **kwargs: []):
+                repository = Path(directory)
+                args = {"primary_question": "How does the fixture process one input?", "execution_profile": profile,
+                        "workflow_objective": objective, "requested_outcome": outcome,
+                        "started_at": datetime.now().astimezone().isoformat()}
+                run = preparation.prepare_run(repository, "ITEM-1", "technical_spike", None, False, **args,
+                    input_data={"schema_version": 1, "status": "explicit", "inputs": [preparation._run_goal_row(outcome)]})
+                root = Path(run["artifact_root"])
+                packet_path = root / "finalization_packet.json"
+                packet = json.loads(packet_path.read_text())
+                self.assertEqual(packet["synchronization"], [])
+                with self.assertRaisesRegex(ValueError, "technical_spike_upstream_result_required"):
+                    stage(packet_path, **stage_args)
+                accepted = {}
+                packet["runtime_audits"] = []
+                for worker, role in roles.items():
+                    if worker == "handoff":
+                        continue
+                    contract = run["worker_contracts"][role]
+                    output, result = Path(contract["output"]), Path(contract["result"])
+                    output.write_text(f"Accepted {worker} output.\n")
+                    row = {"Worker": worker, "Outcome": "complete"}
+                    result.write_text(json.dumps({"run_id": run["run_id"], "worker_result": row}))
+                    accepted.update({path: path.read_bytes() for path in (output, result)})
+                    trace = root / f"{worker}.trace.json"
+                    trace.write_text(json.dumps({"result_artifact": {"output_sha256": hashlib.sha256(accepted[output]).hexdigest()}}))
+                    packet["workers"].append(row)
+                    packet["worker_results"].append(row)
+                    packet["runtime_audits"].append({"Worker": worker, "Trace path": str(trace)})
+                packet_path.write_text(json.dumps(packet))
+                bundle = run["activation_packet_bundle"]
+                self.assertIn(required_stage, runtime.activation_packet_errors(Path(bundle["path"]), "documenter", bundle["sha256"]))
+                self.assertEqual(set(stage(packet_path, **stage_args)["accepted_workers"]), set(roles) - {"handoff"})
+                staged = json.loads(packet_path.read_text())
+                self.assertEqual(staged["identity"]["Engineering outcome"], packet["identity"]["Engineering outcome"])
+                self.assertEqual(runtime.activation_packet_errors(Path(bundle["path"]), "documenter", bundle["sha256"]), [])
+
+                staged["synchronization"][0].pop("Barrier status")
+                if profile == "standard" and objective == "execute_spike":
+                    staged["synchronization"][0]["Stage"] = "Analytical fan-in"
+                packet_path.write_text(json.dumps(staged))
+                resumed = preparation.prepare_run(repository, "ITEM-1", "technical_spike", None, True, **args,
+                                                  input_manifest=root / "run_inputs.json")
+                self.assertEqual(resumed["run_id"], run["run_id"])
+                bundle = resumed["activation_packet_bundle"]
+                self.assertIn(required_stage, runtime.activation_packet_errors(Path(bundle["path"]), "documenter", bundle["sha256"]))
+                stage(packet_path, **stage_args)
+                self.assertEqual(runtime.activation_packet_errors(Path(bundle["path"]), "documenter", bundle["sha256"]), [])
+                self.assertEqual(len(json.loads(packet_path.read_text())["synchronization"]), 1)
+                self.assertEqual({path: path.read_bytes() for path in accepted}, accepted)
+
+                before = packet_path.read_bytes()
+                output.write_text("Changed after acceptance.\n")
+                with self.assertRaisesRegex(ValueError, "technical_spike_upstream_output_changed"):
+                    stage(packet_path, **stage_args)
+                self.assertEqual(packet_path.read_bytes(), before)
+
     def test_merger_reports_configured_worker_settings(self):
         from scripts.merge_techops_result import merge_result
         with tempfile.TemporaryDirectory() as directory:

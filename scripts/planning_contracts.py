@@ -415,7 +415,7 @@ def _technical_spike_worker_contract_errors(
 
 
 def technical_spike_dependency_errors(packet_path: Path, bindings: dict, agent: str, *,
-                                     historical_recovery: bool = False) -> list[str]:
+                                     historical_recovery: bool = False, require_staged: bool = False) -> list[str]:
     """A prepared Spike advances only from current audited and published results."""
     if bindings.get("playbook") != "technical_spike" or not bindings.get("worker_result_merger"):
         return []
@@ -455,6 +455,15 @@ def technical_spike_dependency_errors(packet_path: Path, bindings: dict, agent: 
                 errors.append("technical_spike_upstream_output_changed:" + audit["Worker"])
         if worker == "handoff":
             errors.extend(reasoning_graph_errors(packet))
+            if require_staged and bindings.get("documenter_packet_stager") and not errors:
+                try:
+                    from stage_documenter_packet import planning_synchronization_row
+                except ModuleNotFoundError:
+                    from scripts.stage_documenter_packet import planning_synchronization_row
+                expected = planning_synchronization_row(packet)
+                rows = [row for row in packet["synchronization"] if row.get("Stage") == expected["Stage"]]
+                if rows != [expected]:
+                    errors.append("technical_spike_packet_staging_required: run the prepared documenter_packet_stager")
         return list(dict.fromkeys(errors))
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
         return ["technical_spike_upstream_result_invalid:" + str(error)]

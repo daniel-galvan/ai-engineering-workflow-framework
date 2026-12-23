@@ -553,7 +553,8 @@ def activation_packet_errors(path: Path, expected_agent: str, expected_sha256: s
             from scripts.planning_contracts import technical_spike_dependency_errors
         try:
             errors.extend(technical_spike_dependency_errors(
-                path.parent / "finalization_packet.json", json.loads(bindings_path.read_text()), expected_agent))
+                path.parent / "finalization_packet.json", json.loads(bindings_path.read_text()), expected_agent,
+                require_staged=True))
         except (OSError, ValueError, KeyError, TypeError, AttributeError):
             errors.append("technical_spike_dependency_bindings_invalid")
     budget_path = path.parent / "run_budget.json"

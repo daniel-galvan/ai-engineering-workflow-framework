@@ -41,3 +41,5 @@ class PresentationVerification(unittest.TestCase):
                 verify_presentation(canonical, prefix + canonical.replace(b"complete", b"failed") + suffix, prefix, suffix)
         with self.assertRaises(ValueError):
             verify_presentation(canonical, canonical + b"Undeclared footer")
+        with self.assertRaisesRegex(ValueError, "handoff_response_mismatch"):
+            verify_presentation(canonical, canonical.replace(b"complete\n", b"complete  \n"))

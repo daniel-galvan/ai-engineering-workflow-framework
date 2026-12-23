@@ -71,6 +71,8 @@ contract and selected playbook own lifecycle, worker activation, recovery, fan-i
 Follow the shared [initialization rules](../contracts/workflow_execution.md#coordinator-and-worker-initialization).
 Activate one final Documenter after analytical fan-in. When `RECOVER` preparation returns `resume_at: documenter`,
 reuse the verified analytical results and resume at handoff. Run the normal audit and release checks.
+For a same-run continuation, pass the recorded primary question and input manifest. Preserve the original
+objective, requested outcome, and success criterion with their recorded provenance.
 
 | Worker | Role | Skills | Tools | Activation / dependency |
 | --- | --- | --- | --- | --- |
@@ -131,11 +133,10 @@ When a work-item identifier is supplied, `spike-context` must consume that input
 repository analysis. If the capability is unavailable, record the normalized unavailable result and preserve the
 supplied identifier; do not silently omit the work-item read.
 
-Before repository analysis, confirm that every explicitly supplied supporting file, folder, URL, or attachment can be
-opened and that its contents are available to the assigned worker. Keep its original locator in `Source or path` and
-record the access result in that input row's `Status`. If a source cannot be read, tell the user promptly, record the
-attempted route and which part of the question it limits, and continue only if the remaining evidence can support a
-useful partial answer. Never describe an unread attachment as reviewed or leave it marked only `Registered`.
+Before submitting `spike-context`, apply the shared
+[input delivery and consumption gate](../contracts/workflow_execution.md#input-delivery-and-consumption-gate).
+If a supporting artifact is available and needs investigation beyond context framing, pass it to the assigned
+investigator and record which part remains unreviewed.
 
 For `review_spike`, identify the exact report or document under review and its claimed conclusion. Missing review
 material is indispensable-evidence failure, not authority to recreate the Spike from unrelated context.
@@ -203,8 +204,9 @@ once before Documenter activation. Do not start another investigation or review 
 
 ### Stage 4 — Report and Handoff
 
-After required analytical workers return terminal envelopes and fan-in passes, the final Documenter writes the
-template-based candidate at:
+After required analytical fan-in, use the launcher's prepared packet stager before activating Documenter. The stager
+records synchronization from accepted results. Preserve that row in the handoff. The Documenter uses the accepted
+evidence to choose the report disposition and writes the template-based candidate at:
 
 ```text
 <execution-repository>/.thoughts/<WORK-ITEM-ID>/run/spike_report.candidate.md

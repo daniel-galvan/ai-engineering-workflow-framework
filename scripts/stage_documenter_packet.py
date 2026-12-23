@@ -84,8 +84,10 @@ def stage(packet_path: Path, *, coordinator_model_effort: str, prompt_conformanc
             engineering_state, workflow_outcome, engineering_outcome = ("understood", "completed", "partially_solved")
         else:
             raise ValueError("feature_planning_disposition_invalid")
-    else:
+    elif playbook != "technical_spike":
         raise ValueError("planning_packet_staging_unsupported:" + playbook)
+    elif state is not None or engineering_outcome is not None:
+        raise ValueError("technical_spike_disposition_comes_from_report")
     profile = str(identity.get("Requested profile", "")).strip().lower()
     if profile not in {"standard", "deep"}:
         raise ValueError("requested_profile_invalid")
@@ -119,13 +121,17 @@ def stage(packet_path: Path, *, coordinator_model_effort: str, prompt_conformanc
         "Activated profile": profile,
         "Executed profile": profile,
         "Profile status": "executed",
-        "State": "handoff" if lifecycle == "planning" and state == "ready_for_implementation" else state,
-        "Engineering state": engineering_state,
-        "Workflow outcome": "in_progress" if lifecycle == "planning" and state == "ready_for_implementation" else workflow_outcome,
-        "Engineering outcome": engineering_outcome,
         "Coordinator model/effort": coordinator_model_effort.strip(),
         "Prompt template / revision / conformance": prompt_identity,
     })
+    if playbook != "technical_spike":
+        ready_for_handoff = lifecycle == "planning" and state == "ready_for_implementation"
+        candidate_identity.update({
+            "State": "handoff" if ready_for_handoff else state,
+            "Engineering state": engineering_state,
+            "Workflow outcome": "in_progress" if ready_for_handoff else workflow_outcome,
+            "Engineering outcome": engineering_outcome,
+        })
     if lifecycle == "remediation":
         candidate_identity["Engineering outcome"] = engineering_outcome
         _delivery_synchronization(candidate)
@@ -147,14 +153,17 @@ def stage(packet_path: Path, *, coordinator_model_effort: str, prompt_conformanc
             raise ValueError(";".join(dict.fromkeys(errors)))
     else:
         _validate_current_fan_in(candidate, packet_path, bindings, playbook, profile)
-        _passed_synchronization(candidate)
+        _passed_synchronization(candidate, playbook)
+    accepted_workers = {"feature-context", "impact-analysis", "repository-integration", "feature-design",
+                        "planning-review", "implement", "review", "validate"}
+    if playbook == "technical_spike":
+        accepted_workers = {contract["worker_id"] for contract in bindings["worker_contracts"].values()
+                            if contract.get("result_hash_required")}
     _atomic_json(packet_path, candidate)
     return {"status": "staged", "playbook": playbook, "state": candidate_identity["State"],
             "proposed_state": state,
             "accepted_workers": [row["Worker"] for row in candidate.get("worker_results", [])
-                                 if isinstance(row, dict) and row.get("Worker") in {
-                                     "feature-context", "impact-analysis", "repository-integration", "feature-design",
-                                     "planning-review", "implement", "review", "validate"}
+                                 if isinstance(row, dict) and row.get("Worker") in accepted_workers
                                  and row.get("Outcome") in {"complete", "blocked", "failed"}]}
 
 
@@ -279,6 +288,12 @@ def _validate_current_fan_in(packet: dict, packet_path: Path, bindings: dict, pl
         except ModuleNotFoundError:
             from scripts.planning_contracts import _techops_planning_contract_errors
         errors = _techops_planning_contract_errors(packet, packet_path, pre_handoff=True)
+    elif playbook == "technical_spike":
+        try:
+            from planning_contracts import technical_spike_dependency_errors
+        except ModuleNotFoundError:
+            from scripts.planning_contracts import technical_spike_dependency_errors
+        errors = technical_spike_dependency_errors(packet_path, bindings, "documenter")
     else:
         try:
             from planning_contracts import feature_delivery_pre_handoff_errors
@@ -294,19 +309,29 @@ def _validate_current_fan_in(packet: dict, packet_path: Path, bindings: dict, pl
         raise ValueError(";".join(dict.fromkeys(errors)))
 
 
-def _passed_synchronization(packet: dict) -> None:
-    results = [row for row in packet.get("worker_results", []) if isinstance(row, dict)]
+def planning_synchronization_row(packet: dict) -> dict:
+    results = [row for row in packet.get("worker_results", [])
+               if isinstance(row, dict) and row.get("Worker") != "handoff"]
     workers = [str(row.get("Worker", "")) for row in results]
-    packet["synchronization"] = [row for row in packet.get("synchronization", [])
-                                 if not isinstance(row, dict) or row.get("Stage") != "Planning analytical fan-in"]
-    packet["synchronization"].append({
+    return {
         "Stage": "Planning analytical fan-in",
         "Workers launched": ", ".join(workers),
         "Launch mode / exception": "Current-run provider dispatch ledger",
         "Worker outcomes": "; ".join(f"{row['Worker']}={row['Outcome']}" for row in results),
         "Results summarized": "Yes; accepted result envelopes preserved",
         "Barrier status": "Passed; current-run traces, result artifacts, and planning gates validated",
-    })
+    }
+
+
+def _passed_synchronization(packet: dict, playbook: str) -> None:
+    stage = planning_synchronization_row(packet)
+    stage_names = {stage["Stage"]}
+    if playbook == "technical_spike":
+        # Replace the hand-written fan-in row retained by older Spike checkpoints.
+        stage_names.update({"Analytical fan-in", "Technical Spike analytical fan-in"})
+    packet["synchronization"] = [row for row in packet.get("synchronization", [])
+                                 if not isinstance(row, dict) or row.get("Stage") not in stage_names]
+    packet["synchronization"].append(stage)
 
 
 def _atomic_json(path: Path, value: dict) -> None:
