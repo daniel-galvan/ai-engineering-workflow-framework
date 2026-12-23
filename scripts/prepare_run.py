@@ -584,7 +584,7 @@ def _write_activation_packets(
         "sentry_solution_architect": worker_contracts.get("fix_design"),
         "current_state_investigator": worker_contracts.get("feature_asset_inventory"),
     }
-    if (manifest.get("playbook") in {"techops_issue_remediation", "feature_delivery"}
+    if (manifest.get("playbook") in {"techops_issue_remediation", "feature_delivery", "technical_spike"}
             or (manifest.get("playbook") == "sentry_issue_remediation"
                 and manifest.get("lifecycle") == "remediation")):
         contract_by_agent.update(worker_contracts)
@@ -4234,6 +4234,38 @@ def prepare_run(
             documenter["implementation_plan"] = str(artifact_root / "implementation_plan.md")
         manifest["worker_result_merger"] = str(ROOT / "scripts/merge_techops_result.py")
         manifest["documenter_packet_stager"] = str(ROOT / "scripts/stage_documenter_packet.py")
+    if playbook == "technical_spike":
+        try:
+            from planning_contracts import TECHNICAL_SPIKE_WORKER_ROLES
+        except ModuleNotFoundError:
+            from scripts.planning_contracts import TECHNICAL_SPIKE_WORKER_ROLES
+        roles = TECHNICAL_SPIKE_WORKER_ROLES[(resolved_profile, TECHNICAL_SPIKE_PRIMARY_GOALS[workflow_objective].lower())]
+        namespaces = {"spike-context": "SC", "spike-investigation": "SI", "spike-assessment": "SA",
+                      "repository-integration": "RI", "spike-review": "SR"}
+        schema = json.loads((ROOT / "templates/finalization_packet.json").read_text())
+        fields = {key: list(schema[table][0]) for key, table in
+                  (("worker_result", "worker_results"), ("evidence", "evidence"), ("claims", "claims"),
+                   ("decisions", "decisions"), ("actions", "actions"))}
+        manifest["worker_contracts"] = {
+            role: {"worker_id": worker, "contract": str(ROOT / "playbooks/technical_spike.md"),
+                   "output": str(artifact_root / f"{worker.replace('-', '_')}.md"),
+                   "result": str(artifact_root / f"{worker.replace('-', '_')}_result.json"),
+                   "result_hash_required": True, "result_response": "strict_json_final_answer",
+                   "result_namespace": namespaces[worker],
+                   "result_instructions": (
+                       f"Use result.run_id for this run and result.worker_result.Worker exactly {worker}. "
+                       f"Use IDs E-{namespaces[worker]}-001, CL-{namespaces[worker]}-001, "
+                       f"DE-{namespaces[worker]}-001 and A-{namespaces[worker]}-001 for new rows, incrementing as needed. "
+                       f"Use these exact fields in result.worker_result and each row of the listed result arrays: {fields}. "
+                       "Relate each new evidence row to a claim, decision and action. Preserve direct source locators, "
+                       "facts and limitations in the output. The output is your analytical artifact. "
+                       "Do not prepare a delivery plan or change product source.")
+                   }
+            for worker, role in roles.items() if worker != "handoff"
+        }
+        manifest["worker_contracts"]["documenter"] = {"worker_id": "handoff",
+            "output": str(artifact_root / "finalization_packet.json")}
+        manifest["worker_result_merger"] = str(ROOT / "scripts/merge_techops_result.py")
     for agent, contract in manifest.get("worker_contracts", {}).items():
         if contract.get("result_response") != "strict_json_final_answer":
             continue

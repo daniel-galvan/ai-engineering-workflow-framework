@@ -1012,7 +1012,7 @@ reads. Do not use the in-app browser, including for previews and hidden tabs. Fo
 
    ### Worker contracts and result publication
 
-   8a. For TechOps planning and Feature Delivery planning or remediation, prepared worker contracts are operative
+   8a. For TechOps planning, Feature Delivery, and Technical Spike, prepared analytical worker contracts are operative
    instructions. Include the complete `worker_contract` with each fresh assignment. Each analytical worker prepares
    one strict JSON response with `output` (narrative string) and `result` (the prepared JSON envelope), and submits
    it using the prepared response marker; existing strict JSON final answers remain supported.

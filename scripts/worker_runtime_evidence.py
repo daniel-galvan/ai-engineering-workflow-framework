@@ -703,10 +703,11 @@ def _save_worker_trace(requested: Path, trace: dict) -> Path:
 
 
 def register_worker_audit(packet_path: Path, agent: str, trace_path: Path) -> None:
-    """Register passed TechOps/Feature receipts without accepting analytical content."""
+    """Register a passed worker receipt without accepting analytical content."""
     root = packet_path.parent.resolve()
     bindings = json.loads((root / "role_bindings.json").read_text())
     if (bindings.get("playbook") not in {"techops_issue_remediation", "feature_delivery", "sentry_issue_remediation"}
+            and not (bindings.get("playbook") == "technical_spike" and bindings.get("worker_result_merger"))
             or (bindings.get("playbook") == "sentry_issue_remediation"
                 and bindings.get("lifecycle") != "remediation")):
         return  # Sentry retains its finalizer-owned audit assembly.

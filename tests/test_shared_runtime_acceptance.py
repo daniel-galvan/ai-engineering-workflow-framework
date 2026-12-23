@@ -568,8 +568,10 @@ class SharedRuntimeAcceptance(unittest.TestCase):
         inputs.write_text(json.dumps({"schema_version": 1, "status": "explicit", "inputs": [{
             "Input ID": "IN-001", "Input or artifact": "Supplied synthetic occurrence", "Source or path": "User",
             "Authority": "User", "Classification": "supplied occurrence", "Expected use": "Investigate", "Status": "Verified"}]}))
+        spike_bounds = ({"primary_question": "How does the fixture process one input?",
+                         "started_at": datetime.now().astimezone().isoformat()} if playbook == "technical_spike" else {})
         run = preparation.prepare_run(repository, "ITEM-1", playbook, None, False, input_manifest=inputs,
-                                      worker_model_mode=worker_model_mode)
+                                      worker_model_mode=worker_model_mode, **spike_bounds)
         root = Path(run["artifact_root"])
         if remediation:
             from scripts.review_evidence import PLAN_FIXTURE
@@ -592,9 +594,8 @@ class SharedRuntimeAcceptance(unittest.TestCase):
         packet = json.loads(Path(run["activation_packet_bundle"]["path"]).read_text())["packets"][role]
         result_contract = packet.get("worker_contract") or {}
         if result_contract.get("result_hash_required"):
-            from scripts.merge_techops_result import FEATURE_REMEDIATION_WORKERS, FEATURE_WORKERS, WORKERS
-            workers = (FEATURE_REMEDIATION_WORKERS if remediation else FEATURE_WORKERS) \
-                if playbook == "feature_delivery" else WORKERS
+            from scripts.merge_techops_result import _workers_for
+            workers = _workers_for(json.loads((root / "role_bindings.json").read_text()))
             fields = json.loads((preparation.ROOT / "templates/finalization_packet.json").read_text())["worker_results"][0]
             result = {"run_id": run["run_id"], "worker_result": {
                 **dict.fromkeys(fields, "Synthetic evidence blocker"),
@@ -713,6 +714,47 @@ class SharedRuntimeAcceptance(unittest.TestCase):
             row["Status source"] = "list_agents"
             errors = _worker_runtime_audit_errors(packet, root / "finalization_packet.json", {row["Worker"]})
             self.assertIn("fan_in_requires_completed_status:current_state_investigator", errors)
+
+    def test_spike_requires_audited_results_and_reuses_the_accepted_context_on_continue(self):
+        from scripts.merge_techops_result import merge_result
+        from scripts.planning_contracts import technical_spike_dependency_errors
+        with tempfile.TemporaryDirectory() as directory:
+            fixture = self.fixture(directory, "technical_spike")
+            run, root, role, _, event, _, child, _ = fixture
+            child.insert(-1, event(8, "response_item", type="function_call", name="mcp__atlassian__getJiraIssue",
+                                   arguments=json.dumps({"issueIdOrKey": "ITEM-1"})))
+            packet = root / "finalization_packet.json"
+            bindings_path = root / "role_bindings.json"
+            bindings = json.loads(bindings_path.read_text())
+            investigator = "solution_architect"
+            missing = ["technical_spike_upstream_result_required:spike-context"]
+            bundle = run["activation_packet_bundle"]
+            self.assertIn(missing[0], runtime.activation_packet_errors(Path(bundle["path"]), investigator, bundle["sha256"]))
+            self.assertEqual(technical_spike_dependency_errors(packet, bindings, investigator), missing)
+            (root / "spike_context.md").write_text("An unaccepted file must not unlock the investigator.")
+            self.assertEqual(technical_spike_dependency_errors(packet, bindings, investigator), missing)
+            trace, ledger = self.export(fixture)
+            self.assertEqual(trace["audit"]["status"], "passed", trace["audit"])
+            Path(run["runtime_evidence"]["ledger"]).write_text(json.dumps(ledger))
+            trace_path = root / "context_trace.json"
+            trace_path.write_text(json.dumps(trace))
+            merge_result(packet, role, trace=trace_path)
+            result = json.loads(packet.read_text())
+            self.assertEqual(result["worker_results"][0]["Worker"], "spike-context")
+            self.assertIn("work_item_read", result["workers"][0]["Tools"])
+            self.assertEqual(runtime.activation_packet_errors(Path(bundle["path"]), investigator, bundle["sha256"]), [])
+            self.assertEqual(technical_spike_dependency_errors(packet, bindings, "documenter"),
+                             ["technical_spike_upstream_result_required:spike-investigation"])
+
+            resumed = preparation.prepare_run(Path(directory), "ITEM-1", "technical_spike", None, True,
+                input_manifest=root / "run_inputs.json", primary_question="How does the fixture process one input?",
+                started_at=run["run_budget"]["started_at"])
+            self.assertEqual(resumed["run_id"], run["run_id"])
+            updated = json.loads(bindings_path.read_text())
+            self.assertEqual(technical_spike_dependency_errors(packet, updated, investigator), [])
+            (root / "spike_context.md").write_text("Changed after acceptance.")
+            self.assertIn("technical_spike_upstream_output_changed:spike-context",
+                          technical_spike_dependency_errors(packet, updated, investigator))
 
     def test_merger_reports_configured_worker_settings(self):
         from scripts.merge_techops_result import merge_result

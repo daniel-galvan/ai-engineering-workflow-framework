@@ -184,6 +184,10 @@ Deep execution adds repository integration and independent review. Reconcile onl
 failed required worker receives one recovery attempt under the shared contract; do not substitute the Coordinator or a
 different role.
 
+Use the [shared result publication procedure](../skills/run/SKILL.md#worker-contracts-and-result-publication) to
+collect and merge each analytical result. Treat provider completion as the signal to collect the result. Start the
+next dependent stage only after the merger accepts the result and publishes its artifact.
+
 Before analytical fan-in passes, compare `spike_context.md` with each later analytical artifact. Check for material
 changes to a conclusion, confidence, scope, or recommendation; wording differences alone do not need correction.
 For a material conflict, record the exact claims and evidence, then send one correction to the worker that owns the

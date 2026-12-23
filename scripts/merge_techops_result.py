@@ -89,7 +89,7 @@ def validated_result(packet: dict, result: dict, bindings: dict, agent: str) -> 
     """Apply the shared analytical contract in memory before audit or durable acceptance."""
     packet = copy.deepcopy(packet)
     workers = _workers_for(bindings)
-    if bindings.get("playbook") not in {"techops_issue_remediation", "feature_delivery", "sentry_issue_remediation"} or agent not in workers:
+    if bindings.get("playbook") not in {"techops_issue_remediation", "feature_delivery", "sentry_issue_remediation", "technical_spike"} or agent not in workers:
         raise ValueError("analytical_binding_required")
     if not isinstance(result, dict):
         raise ValueError("worker_result_object_required")
@@ -237,6 +237,9 @@ def validated_result(packet: dict, result: dict, bindings: dict, agent: str) -> 
 
 
 def _workers_for(bindings: dict) -> dict[str, tuple[str, str]]:
+    if bindings.get("playbook") == "technical_spike":
+        return {role: (contract["worker_id"], contract["result_namespace"])
+                for role, contract in bindings.get("worker_contracts", {}).items() if contract.get("result_namespace")}
     if (bindings.get("playbook") in {"techops_issue_remediation", "feature_delivery", "sentry_issue_remediation"}
             and bindings.get("lifecycle") == "remediation"):
         return FEATURE_REMEDIATION_WORKERS
@@ -298,6 +301,9 @@ def _coordinator_worker_row(packet: dict, agent: str, result: dict, trace: dict,
         for name, _ in _tool_operations(item):
             if name not in tools:
                 tools.append(name)
+    if worker == "spike-context" and any(name.rsplit("__", 1)[-1] in {"getJiraIssue", "jira_get_issue"}
+                                        for name in tools):
+        tools.append("work_item_read")
     return {
         "Worker": worker,
         "Role": agent,
@@ -359,7 +365,7 @@ def merge_result(packet_path: Path, agent: str, *, trace: Path | None = None) ->
         raise ValueError(";".join(errors))
     bindings = json.loads((root / "role_bindings.json").read_text())
     workers = _workers_for(bindings)
-    if bindings.get("playbook") not in {"techops_issue_remediation", "feature_delivery", "sentry_issue_remediation"} or agent not in workers:
+    if bindings.get("playbook") not in {"techops_issue_remediation", "feature_delivery", "sentry_issue_remediation", "technical_spike"} or agent not in workers:
         raise ValueError("analytical_binding_required")
     if agent in _pending_rejections(root):
         raise ValueError("worker_result_recovery_authorization_required:" + agent)

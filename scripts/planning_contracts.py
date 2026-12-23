@@ -414,6 +414,51 @@ def _technical_spike_worker_contract_errors(
     return errors
 
 
+def technical_spike_dependency_errors(packet_path: Path, bindings: dict, agent: str) -> list[str]:
+    """A prepared Spike advances only from current audited and published results."""
+    if bindings.get("playbook") != "technical_spike" or not bindings.get("worker_result_merger"):
+        return []
+    contracts = bindings["worker_contracts"]
+    if agent not in contracts:
+        return ["technical_spike_worker_not_selected:" + agent]
+    worker = contracts[agent]["worker_id"]
+    if worker == "spike-context":
+        return []
+    required = {"spike-context"}
+    if worker in {"spike-review", "handoff"}:
+        required.update(contract["worker_id"] for contract in contracts.values()
+                        if contract.get("result_hash_required") and contract["worker_id"] != worker)
+
+    try:
+        from merge_techops_result import merged_result_errors
+    except ModuleNotFoundError:
+        from scripts.merge_techops_result import merged_result_errors
+    try:
+        root = packet_path.parent.resolve()
+        packet = json.loads(packet_path.read_text())
+        completed = [row["Worker"] for row in packet["worker_results"] if row["Outcome"] == "complete"]
+        missing = sorted(worker for worker in required if completed.count(worker) != 1)
+        if missing:
+            return ["technical_spike_upstream_result_required:" + ",".join(missing)]
+        audits = [row for row in packet.get("runtime_audits", []) if row["Worker"] in required]
+        upstream = {**packet, "runtime_audits": audits, "terminal_observations": [],
+                    "worker_results": [row for row in packet["worker_results"] if row["Worker"] in required]}
+        errors = _worker_runtime_audit_errors(upstream, packet_path, required)
+        errors.extend(merged_result_errors(upstream, bindings, root))
+        outputs = {contract["worker_id"]: Path(contract["output"]) for contract in contracts.values()}
+        for audit in audits:
+            trace = json.loads(Path(audit["Trace path"]).read_text())
+            output = outputs[audit["Worker"]]
+            if (output.is_symlink() or output.resolve().parent != root
+                    or hashlib.sha256(output.read_bytes()).hexdigest() != trace["result_artifact"]["output_sha256"]):
+                errors.append("technical_spike_upstream_output_changed:" + audit["Worker"])
+        if worker == "handoff":
+            errors.extend(reasoning_graph_errors(packet))
+        return list(dict.fromkeys(errors))
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
+        return ["technical_spike_upstream_result_invalid:" + str(error)]
+
+
 def _feature_asset_artifact_path(value: object, root: Path) -> Path | None:
     text = str(value).strip()
     if text.startswith("[") and "](" in text and text.endswith(")"):

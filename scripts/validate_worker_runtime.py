@@ -546,6 +546,16 @@ def activation_packet_errors(path: Path, expected_agent: str, expected_sha256: s
                 output = Path(str(contract[field]))
                 if not output.is_absolute() or output.resolve().parent != path.parent.resolve():
                     errors.append(f"worker_{field}_outside_current_run")
+    if bindings_path.is_file():
+        try:
+            from planning_contracts import technical_spike_dependency_errors
+        except ModuleNotFoundError:
+            from scripts.planning_contracts import technical_spike_dependency_errors
+        try:
+            errors.extend(technical_spike_dependency_errors(
+                path.parent / "finalization_packet.json", json.loads(bindings_path.read_text()), expected_agent))
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            errors.append("technical_spike_dependency_bindings_invalid")
     budget_path = path.parent / "run_budget.json"
     if budget_path.is_file():
         try:
