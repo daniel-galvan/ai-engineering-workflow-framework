@@ -1725,18 +1725,16 @@ def _verified_dispatch_segments(trace: dict, path: Path, content: str, cwd: Path
         if not isinstance(row, dict) or row.get("type") not in {"function_call", "custom_tool_call"}:
             continue
         for name, arguments in _tool_operations(row):
-            segment = _dispatch_segment(arguments.get("cmd", "")) if name == "exec_command" else None
+            segment = _dispatch_segment(arguments.get("cmd", ""), limit=len(content)) if name == "exec_command" else None
             if not segment:
                 continue
             target, start, end = segment
             end = len(content) if end is None else end
-            if not 0 < end - start <= 6000:
-                return {}
             target_path = Path(target) if Path(target).is_absolute() else Path(arguments.get("workdir") or cwd) / target
             if target_path.resolve() != path.resolve():
                 continue
             call_id = row.get("call_id")
-            if (start != cursor or end > len(content) or not call_id
+            if (start != cursor or not start < end <= len(content) or not call_id
                     or call_id in owners and owners[call_id] != index):
                 return {}
             owners[call_id] = index

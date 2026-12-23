@@ -163,6 +163,30 @@ class AcceptedResultRecovery(unittest.TestCase):
                 self.assertEqual(identity["Engineering state"], "implemented")
                 self.assertEqual(identity["Engineering outcome"], "partially_solved")
 
+            bindings.update(playbook="technical_spike", lifecycle="planning", worker_result_merger="merger")
+            self.write("role_bindings.json", bindings)
+            rejected = self.root / "trace.json"
+            digest = recovery.digest(rejected)
+            packet["activation_repairs"] = {"documenter": {"Rejected trace SHA256": digest}}
+            self.write(packet_path.name, packet)
+            self.write("snapshot.json", packet)
+            ledger["rejected_results"] = {"documenter": {"trace": str(rejected), "run_id": "ITEM-1", "sha256": digest}}
+            self.write("runtime_dispatches.json", ledger)
+            reason = recovery.SPIKE_HANDOFF_DELIVERY_FAILURE
+            digest = recovery.digest(packet_path)
+            failure.update(errors=[reason], snapshot_sha256=digest, packet_sha256=digest)
+            self.write("finalization_failure.json", failure)
+            rows[-1]["payload"]["item"]["command"][-1] = shlex.join([
+                "python3", str(package / "scripts/finalize_work_record.py"), "--packet", str(packet_path.resolve()),
+                "--workflow-failure", reason])
+            parent.write_text("".join(json.dumps(row) + "\n" for row in rows))
+            with patch("scripts.planning_contracts.technical_spike_dependency_errors", return_value=[]) as verify:
+                self.assertTrue(recovery.terminal_handoff_recovery(self.root)["retry_handoff"])
+                self.assertEqual(self.read(packet_path.name), packet)
+                verify.return_value = ["accepted output changed"]
+                with self.assertRaisesRegex(ValueError, "terminal_spike_handoff_evidence_unverified"):
+                    recovery.terminal_handoff_recovery(self.root)
+
     def test_recovery_reopens_source_guard_failure_only_after_matching_package_refresh(self):
         packet = self.read("finalization_packet.json")
         packet["identity"].update({"Lifecycle": "remediation", "Framework commit / status": "old / Clean",

@@ -3599,6 +3599,10 @@ def prepare_run(
             from scripts.accepted_result_recovery import terminal_handoff_recovery, terminal_handoff_recovery_reason
         if isinstance(failure, dict) and terminal_handoff_recovery_reason(failure.get("errors", [])):
             terminal_recovery = terminal_handoff_recovery(artifact_root)
+    retry_handoff = bool(terminal_recovery and terminal_recovery.get("retry_handoff"))
+    if retry_handoff and (previous_run_bindings.get("framework_package", {}).get("root") == str(ROOT)
+                          or previous_run_bindings.get("spike_handoff_recovered")):
+        raise ValueError("terminal_spike_handoff_requires_one_package_refresh")
     parent_context = None
     if provider_session:
         try:
@@ -3881,6 +3885,17 @@ def prepare_run(
             previous_source_baseline or source_tree_fingerprint(source_checkout))
     manifest["lifecycle"] = resolved_lifecycle
     manifest["execution_profile"] = resolved_profile
+    if retry_handoff or previous_run_bindings.get("spike_handoff_recovered"):
+        manifest["spike_handoff_recovered"] = True
+    if retry_handoff:
+        for filename in ("runtime_dispatches.json", RUN_BUDGET_FILENAME):
+            source = artifact_root / filename
+            data = source.read_bytes()
+            snapshot = source.with_name(source.stem + ".recovered." + hashlib.sha256(data).hexdigest() + source.suffix)
+            if snapshot.is_symlink() or snapshot.exists() and snapshot.read_bytes() != data:
+                raise ValueError("spike_handoff_recovery_snapshot_conflict")
+            if not snapshot.exists():
+                snapshot.write_bytes(data)
     if budget:
         budget_path = artifact_root / RUN_BUDGET_FILENAME
         budget_path.write_text(json.dumps(budget, indent=2, sort_keys=True) + "\n")
@@ -4414,6 +4429,10 @@ def prepare_run(
         packet_path.write_text(json.dumps(packet, indent=2) + "\n")
     elif continuation and packet_path.is_file():
         packet = json.loads(packet_path.read_text())
+        if retry_handoff:
+            packet["activation_repairs"].pop("documenter")
+            for field in ("workers", "worker_results"):
+                packet[field] = [row for row in packet[field] if row["Worker"] != "handoff"]
         packet["run_input_manifest"] = manifest["run_input_manifest"]
         packet["inputs"] = list(run_inputs["inputs"])
         refreshed = _initial_packet(artifact_root, work_item, playbook, workflow_objective,
@@ -4454,10 +4473,16 @@ def prepare_run(
                 for path in created:
                     path.unlink(missing_ok=True)
                 raise
+        if retry_handoff:
+            ledger_path = artifact_root / "runtime_dispatches.json"
+            ledger = json.loads(ledger_path.read_text())
+            ledger["rejected_results"].pop("documenter")
+            ledger_path.write_text(json.dumps(ledger, indent=2) + "\n")
         closure_path.unlink()
         failure_path.unlink()
     return {
         "status": "prepared",
+        **({"resume_at": "documenter"} if retry_handoff else {}),
         "lifecycle": resolved_lifecycle,
         "execution_profile": resolved_profile,
         "artifact_root": str(artifact_root),

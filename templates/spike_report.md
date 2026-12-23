@@ -30,6 +30,8 @@ evidence budget. It is a learning artifact, not an implementation plan or author
 | Comparison reference | Path or URL / Not applicable |
 | Last updated | |
 
+Use `Not applicable` for Review target in `execute_spike` and for Comparison reference in `review_spike`.
+
 For duration-based runs, record the numeric prepared timebox or a bounded numeric evidence count (for example,
 `35 minutes; within_budget`), not only a profile name or completion status. The finalizer supplies the prepared numeric
 timebox when `run_budget.json` declares one.
@@ -78,7 +80,7 @@ or version; `current`, `latest`, `HEAD`, and working-tree labels are not suffici
 For a new current-run Spike, every external document URL or stable locator in an evidence source must be declared in
 `run_inputs.json`; a linked historical document is not current-run evidence by discovery alone. Cite current evidence in
 the report. Cite a prior source only when the current user identified and authorized that exact source for this run and
-it was used. Do not cite unassigned archived `.thoughts/.../runs/` material.
+it was used. Do not cite unassigned artifacts from prior runs.
 Each Evidence ID must identify one source and one source-backed observation. Give corroborating repository, Jira, Slack,
 or runtime sources separate Evidence IDs, then connect those IDs through the relevant claim or finding.
 

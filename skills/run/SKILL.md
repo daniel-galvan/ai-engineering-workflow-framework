@@ -1043,8 +1043,8 @@ reads. Do not use the in-app browser, including for previews and hidden tabs. Fo
 
    ### Planning and delivery readiness checks
 
-   After all required analytical results are merged and before Documenter activation, run the prepared
-   `documenter_packet_stager` from `role_bindings.json`:
+   After all required analytical results are merged and before Documenter activation, run the packet stager when
+   `role_bindings.json` provides `documenter_packet_stager`:
    `python3 <documenter_packet_stager> --packet <artifact-root>/finalization_packet.json`
    `--coordinator-model-effort "<observed value or Not exposed / Not exposed>" --prompt-conformance pass`.
    TechOps also requires `--state ready_for_implementation|awaiting_input|blocked`; reconcile this state with the
@@ -1052,8 +1052,8 @@ reads. Do not use the in-app browser, including for previews and hidden tabs. Fo
    from the accepted Fix Design `planning_disposition`. The stager validates current-run result/audit fan-in, writes
    Coordinator-owned identity and synchronization fields atomically, and stops on incomplete or conflicting evidence.
    The merger registers each analytical worker ledger row from the authenticated typed assignment, launch binding and
-   accepted result. Do not edit those rows by hand or ask Documenter to reconstruct them. Continue to the packaged
-   activation guard only after this command exits successfully.
+   accepted result. Do not edit those rows by hand or ask Documenter to reconstruct them. Where a stager is
+   provided, continue to the packaged activation guard only after it exits successfully.
    For completed Feature Delivery planning designs, the merger records material asset consumption from the accepted
    per-asset `Asset Baseline`. Return missing or invalid coverage to Feature Design; do not patch asset linkage by hand.
 
@@ -1274,8 +1274,8 @@ Require exit status zero and the exact
 `Technical Spike artifact validation: passed` output before the first pre-release attempt. This validates the packet
 reasoning graph and report structure, then atomically publishes `spike_report.md`; do not substitute a handwritten
 heading, table, grep, or reference check. The publisher permits `handoff` to remain pending while the Documenter
-publishes; the Documenter then records its own complete ledger/result rows before returning. Pre-release requires
-that completed result.
+publishes; the Documenter then records its own complete ledger/result rows before returning. The publisher consumes
+the candidate. Use `--check-packet` to check later packet edits. Pre-release requires the completed `handoff` result.
 Supply the current Coordinator model/effort (or the exact `Not exposed / Not exposed` active-parent marker), the
 current framework revision, and its clean/dirty status to both finalizer invocations; never leave Coordinator
 identity blank or copy it from an older run.

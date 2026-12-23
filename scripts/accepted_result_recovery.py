@@ -16,6 +16,9 @@ OBJECTIVE = ("Review all messages and follow-ups received after your previously 
              "If you cannot verify that, return a blocked result instead. Do not investigate, edit, test or build.")
 ROLES = {"current_state_investigator", "dependency_analyst", "repository_integrator", "solution_architect", "reviewer"}
 CANDIDATE_SOURCE_GUARD_FAILURE = "delivery_activation_runtime_invalid:recovered_candidate_source_checkout_changed"
+SPIKE_HANDOFF_DELIVERY_FAILURE = ("Documenter replacement runtime audit rejected: worker_dispatch_consumption_unverified, "
+                                 "provider_binding_not_delivered, forbidden_context_reference:session_log; "
+                                 "permitted repair exhausted.")
 
 
 def digest(path: Path) -> str:
@@ -126,6 +129,8 @@ def _planned_outcome_staging_errors(reason: str) -> list[str]:
 def terminal_handoff_recovery_reason(errors: list) -> str:
     if not isinstance(errors, list) or len(errors) != 1 or not isinstance(errors[0], str):
         return ""
+    if errors[0] == SPIKE_HANDOFF_DELIVERY_FAILURE:
+        return errors[0]
     if _planned_outcome_staging_errors(errors[0]):
         return errors[0]
     reason = errors[0].split(";", 1)[0]
@@ -272,11 +277,11 @@ def _verify_planned_outcome_staging(root: Path, packet: dict, bindings: dict, st
 def terminal_handoff_recovery(root: Path) -> dict:
     """Verify a terminal handoff failure before resuming with accepted worker results."""
     try:
-        from planning_contracts import terminal_closure_dispatch_errors
+        from planning_contracts import technical_spike_dependency_errors, terminal_closure_dispatch_errors
         from provider_runtime import timestamp
         from worker_runtime_evidence import dispatch_audit_errors, _native_terminal_observations
     except ModuleNotFoundError:
-        from scripts.planning_contracts import terminal_closure_dispatch_errors
+        from scripts.planning_contracts import technical_spike_dependency_errors, terminal_closure_dispatch_errors
         from scripts.provider_runtime import timestamp
         from scripts.worker_runtime_evidence import dispatch_audit_errors, _native_terminal_observations
     root = root.resolve()
@@ -301,6 +306,7 @@ def terminal_handoff_recovery(root: Path) -> dict:
             raise ValueError("accepted_artifact_failure_unverified")
         snapshot_bytes = snapshot.read_bytes()
         source_guard_recovery = reason == CANDIDATE_SOURCE_GUARD_FAILURE
+        spike_recovery = reason == SPIKE_HANDOFF_DELIVERY_FAILURE
         refreshed_recovery = bool(source_guard_recovery or submission_role or registered_role or staging_errors)
         if refreshed_recovery:
             recorded = json.loads(snapshot_bytes)
@@ -316,7 +322,8 @@ def terminal_handoff_recovery(root: Path) -> dict:
                 and failure.get("run_id") == bindings.get("run_id") == packet["identity"]["Run ID"]
                 and reason and packet_matches
                 and snapshot_hash == failure.get("snapshot_sha256") and packet_hash == failure.get("packet_sha256")
-                and handles and set(ledger.get("rejected_results", {})) == ({submission_role} if submission_role else set())
+                and handles and set(ledger.get("rejected_results", {})) == (
+                    {"documenter"} if spike_recovery else {submission_role} if submission_role else set())
                 and ledger.get("timing", {}).get("open_worker_intervals") == 0
                 and len(observations) == len(handles)
                 and not terminal_closure_dispatch_errors(packet_path, observations, historical_recovery=True)
@@ -334,6 +341,16 @@ def terminal_handoff_recovery(root: Path) -> dict:
             _verify_registered_binding(root, packet, bindings, ledger, registered_role)
         elif staging_errors:
             _verify_planned_outcome_staging(root, packet, bindings, staging_errors)
+        elif spike_recovery:
+            pending = ledger["rejected_results"]["documenter"]
+            trace = Path(pending["trace"])
+            repair = packet.get("activation_repairs", {}).get("documenter", {})
+            if (bindings.get("playbook") != "technical_spike" or not bindings.get("worker_result_merger")
+                    or any(row["Worker"] == "handoff" for row in packet["runtime_audits"])
+                    or pending["run_id"] != bindings["run_id"] or trace.is_symlink() or trace.resolve().parent != root
+                    or digest(trace) != pending["sha256"] or repair.get("Rejected trace SHA256") != pending["sha256"]
+                    or technical_spike_dependency_errors(packet_path, bindings, "documenter", historical_recovery=True)):
+                raise ValueError("terminal_spike_handoff_evidence_unverified")
         events, failed_staging_turns, turn = [], set(), None
         with session.open() as source:
             header = json.loads(next(source))
@@ -371,7 +388,7 @@ def terminal_handoff_recovery(root: Path) -> dict:
                     continue
         if len(events) != 1:
             raise ValueError("accepted_artifact_failure_unverified")
-        if refreshed_recovery:
+        if refreshed_recovery or spike_recovery:
             artifacts = {}
         elif reason == "feature_delivery_worker_not_complete:validate":
             try:
@@ -398,7 +415,8 @@ def terminal_handoff_recovery(root: Path) -> dict:
                        for contract in bindings.get("worker_contracts", {}).values()):
                 raise ValueError("accepted_artifact_failure_unverified")
         return {"artifacts": artifacts, "terminal_at": events[0],
-                "failure_bytes": failure_bytes, "closure_bytes": closure_bytes}
+                "failure_bytes": failure_bytes, "closure_bytes": closure_bytes,
+                **({"retry_handoff": True} if spike_recovery else {})}
     except (OSError, KeyError, TypeError, AttributeError, StopIteration, json.JSONDecodeError) as error:
         raise ValueError("accepted_artifact_failure_unverified") from error
 

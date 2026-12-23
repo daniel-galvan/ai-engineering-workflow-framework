@@ -69,7 +69,8 @@ contract and selected playbook own lifecycle, worker activation, recovery, fan-i
 ## Worker Graph
 
 Follow the shared [initialization rules](../contracts/workflow_execution.md#coordinator-and-worker-initialization).
-Activate one final Documenter after analytical fan-in.
+Activate one final Documenter after analytical fan-in. When `RECOVER` preparation returns `resume_at: documenter`,
+reuse the verified analytical results and resume at handoff. Run the normal audit and release checks.
 
 | Worker | Role | Skills | Tools | Activation / dependency |
 | --- | --- | --- | --- | --- |

@@ -520,12 +520,14 @@ class ActivationDelivery(unittest.TestCase):
         self.assertEqual(runtime._read_targets(command.replace("9000]}')", "9000]}'); print(open('extra').read())")), [])
 
     def test_separate_dispatch_segments_require_complete_ordered_paired_outputs(self):
-        trace = self.instruction_trace()
+        trace = self.instruction_trace(objective="Verify current source findings. " + " Additional context." * 500)
         path = trace["spawn"]["dispatch_file"]
         content = Path(path).read_text()
         rows = []
-        for index, start in enumerate(range(0, len(content), 900)):
-            end = min(start + 900, len(content))
+        segment_size = 6875
+        self.assertGreater(len(content), segment_size)
+        for index, start in enumerate(range(0, len(content), segment_size)):
+            end = min(start + segment_size, len(content))
             code = f"print(open({path!r}).read()[{start}:{end}],end='')"
             command = shlex.join(["python3", "-c", code])
             call = f"part-{index}"
@@ -534,7 +536,7 @@ class ActivationDelivery(unittest.TestCase):
                          {"type": "custom_tool_call_output", "call_id": call,
                           "output": [{"type": "input_text", "text": content[start:end]}]}])
         last = len(rows) // 2 - 1
-        start = last * 900
+        start = last * segment_size
         code = f"from pathlib import Path; s=Path({path!r}).read_text(); print(s[{start}:])"
         rows[-2]["input"] = 'text(await tools.exec_command(' + json.dumps({"cmd": shlex.join(["python3", "-c", code])}) + '));'
         rows[-1]["output"][0]["text"] += "\n"

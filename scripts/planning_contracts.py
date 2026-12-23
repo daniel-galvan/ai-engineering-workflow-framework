@@ -414,7 +414,8 @@ def _technical_spike_worker_contract_errors(
     return errors
 
 
-def technical_spike_dependency_errors(packet_path: Path, bindings: dict, agent: str) -> list[str]:
+def technical_spike_dependency_errors(packet_path: Path, bindings: dict, agent: str, *,
+                                     historical_recovery: bool = False) -> list[str]:
     """A prepared Spike advances only from current audited and published results."""
     if bindings.get("playbook") != "technical_spike" or not bindings.get("worker_result_merger"):
         return []
@@ -443,7 +444,7 @@ def technical_spike_dependency_errors(packet_path: Path, bindings: dict, agent: 
         audits = [row for row in packet.get("runtime_audits", []) if row["Worker"] in required]
         upstream = {**packet, "runtime_audits": audits, "terminal_observations": [],
                     "worker_results": [row for row in packet["worker_results"] if row["Worker"] in required]}
-        errors = _worker_runtime_audit_errors(upstream, packet_path, required)
+        errors = _worker_runtime_audit_errors(upstream, packet_path, required, historical_recovery=historical_recovery)
         errors.extend(merged_result_errors(upstream, bindings, root))
         outputs = {contract["worker_id"]: Path(contract["output"]) for contract in contracts.values()}
         for audit in audits:
@@ -1394,7 +1395,7 @@ def worker_audit_record(packet_path: Path, worker: str, trace_path: Path) -> dic
 
 
 def _worker_runtime_audit_errors(
-    packet: dict[str, object], packet_path: Path, completed: set[str],
+    packet: dict[str, object], packet_path: Path, completed: set[str], *, historical_recovery: bool = False,
 ) -> list[str]:
     """Shared trace and fan-in proof for TechOps planning and Feature Delivery remediation."""
     errors = []
@@ -1404,7 +1405,8 @@ def _worker_runtime_audit_errors(
     if {row.get("Worker") for row in audits} != completed or len(audits) != len(completed):
         errors.append("worker_runtime_audits_incomplete")
     errors.extend(terminal_observation_errors(audits, [str(row.get("Provider handle")) for row in audits]))
-    errors.extend(dispatch_audit_errors(packet, packet_path))
+    errors.extend(dispatch_audit_errors(packet, packet_path, closure_only=historical_recovery,
+                                        historical_recovery=historical_recovery))
     observations = packet.get("terminal_observations", [])
     if isinstance(observations, list) and observations:
         errors.extend(terminal_closure_dispatch_errors(packet_path, observations, audits))
