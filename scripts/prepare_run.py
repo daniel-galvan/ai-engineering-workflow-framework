@@ -35,6 +35,7 @@ try:
         merge_manifests,
         packet_metadata,
         validate_manifest,
+        repair_required_review_intake,
         write_manifest,
     )
 except ModuleNotFoundError:  # Imported as scripts.prepare_run from the repository root.
@@ -48,6 +49,7 @@ except ModuleNotFoundError:  # Imported as scripts.prepare_run from the reposito
         merge_manifests,
         packet_metadata,
         validate_manifest,
+        repair_required_review_intake,
         write_manifest,
     )
 
@@ -3604,11 +3606,12 @@ def prepare_run(
                           or previous_run_bindings.get("spike_handoff_recovered")):
         raise ValueError("terminal_spike_handoff_requires_one_package_refresh")
     parent_context = None
+    required_review_warnings = previous_run_bindings.get("required_review_warnings", [])
     if provider_session:
         try:
-            from provider_runtime import parent_context_audit
+            from provider_runtime import native_turn_user_text, parent_context_audit
         except ModuleNotFoundError:
-            from scripts.provider_runtime import parent_context_audit
+            from scripts.provider_runtime import native_turn_user_text, parent_context_audit
         assigned = []
         for row in (validated_supplied or {}).get("inputs", []):
             expected_use = str(row.get("Expected use", "")).lower()
@@ -3652,6 +3655,10 @@ def prepare_run(
             audit_previous_collector=prior_collector)
         if parent_context["status"] != "passed":
             raise ValueError("parent_context_nonconformant:" + ";".join(parent_context["errors"]))
+        if not continuation or planning_recovery or remediation_reentry:
+            required_review_warnings = repair_required_review_intake(
+                validated_supplied, native_turn_user_text(provider_session, parent_context["turn_id"]),
+            )
         if previous_parent and previous_parent["parent_thread_id"] != parent_context["parent_thread_id"]:
             raise ValueError("continuation_parent_identity_mismatch: continue the run in its original chat")
         if previous_parent:
@@ -3756,6 +3763,8 @@ def prepare_run(
         runtime_agents = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex") / "agents"
     resolved_runtime_agents = runtime_agents.resolve() if runtime_agents else None
     manifest = resolve_bindings(playbook, resolved_runtime_agents, native_workers=native_workers)
+    if required_review_warnings:
+        manifest["required_review_warnings"] = required_review_warnings
     manifest["worker_model_mode"] = worker_model_mode
     manifest["prepared_at"] = datetime.now(UTC).isoformat().replace("+00:00", "Z")
     manifest["execution_repository"] = str(resolved_execution_repository)
@@ -4280,6 +4289,13 @@ def prepare_run(
         }
         manifest["worker_contracts"]["documenter"] = {"worker_id": "handoff",
             "output": str(artifact_root / "finalization_packet.json")}
+        spike_playbook = (ROOT / "playbooks/technical_spike.md").read_text()
+        for role, heading in (("current_state_investigator", "First context assignment"),
+                              ("documenter", "First Documenter assignment")):
+            section = re.search(rf"^#### {heading}\n\n(.*?)(?=^#{{1,6}} |\Z)", spike_playbook, re.M | re.S)
+            if not section:
+                raise ValueError("missing Technical Spike playbook section: " + heading)
+            manifest["worker_contracts"][role]["instructions"] = section[1].strip()
         manifest["worker_result_merger"] = str(ROOT / "scripts/merge_techops_result.py")
         manifest["documenter_packet_stager"] = str(ROOT / "scripts/stage_documenter_packet.py")
     for agent, contract in manifest.get("worker_contracts", {}).items():

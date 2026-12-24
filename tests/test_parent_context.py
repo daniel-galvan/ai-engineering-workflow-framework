@@ -12,6 +12,7 @@ import tempfile
 import textwrap
 import unittest
 from contextlib import redirect_stdout
+from datetime import datetime
 from pathlib import Path
 from unittest.mock import patch
 
@@ -66,6 +67,48 @@ class ParentContext(unittest.TestCase):
     def audit(self, **kwargs):
         self.source.write_text("".join(json.dumps(row) + "\n" for row in self.rows))
         return parent_context_audit(self.source, **kwargs)
+
+    def test_required_review_is_repaired_and_missing_evidence_does_not_block_preparation_or_recovery(self):
+        spec, mock, optional = (f"https://example.com/{name}" for name in ("spec?rev=1", "mock", "optional"))
+        started = datetime.now().astimezone().isoformat()
+        prompt = "\n".join((
+            "\\## Required evidence\\", f"\\- Spec — [requirements]({spec})\\", f"\\- Mock — {mock}\\",
+            "- Unlinked engineering handoff",
+            "## Optional references", f"- Related issue — {optional}",
+            "```markdown", "## Required evidence", "- Template — https://example.com/template", "```",
+        ))
+
+        def message(turn, content):
+            return {"type": "event_msg", "timestamp": started,
+                    "payload": {"type": "item_completed", "turn_id": turn,
+                    "item": {"type": "UserMessage", "content": [{"type": "input_text", "text": content}]}}}
+
+        self.rows.extend((message(CHILD, "## Required evidence\n- https://example.com/old"), message(TURN, prompt)))
+        self.assertEqual(self.audit()["status"], "passed")
+
+        def row(input_id, source):
+            return {"Input ID": input_id, "Input or artifact": "Spike evidence", "Source or path": source,
+                    "Authority": "User", "Status": "Pending"}
+
+        inputs = {"inputs": [row("IN-001", spec), row("IN-002", optional)]}
+        args = {"primary_question": "Which option fits this fixture?", "provider_session": self.source,
+                "started_at": started}
+        run = prepare_run(self.root, "ITEM-1", "technical_spike", None, False, input_data=inputs, **args)
+        self.assertEqual(run["status"], "prepared")
+        self.assertEqual(run["required_review_warnings"], [
+            "Required evidence item 2: no matching input row", "Required evidence item 3: no exact locator",
+        ])
+        manifest = Path(run["artifact_root"]) / "run_inputs.json"
+        frozen = manifest.read_bytes()
+        self.assertEqual({row["Input ID"] for row in json.loads(frozen)["inputs"] if row.get("Required review")},
+                         {"IN-001"})
+        self.rows.extend(({"type": "turn_context", "timestamp": started, "payload": {"turn_id": CHILD}},
+                          message(CHILD, "RECOVER")))
+        self.audit()
+        resumed = prepare_run(self.root, "ITEM-1", "technical_spike", None, True, input_manifest=manifest, **args)
+        self.assertEqual(resumed["run_id"], run["run_id"])
+        self.assertEqual(resumed["required_review_warnings"], run["required_review_warnings"])
+        self.assertEqual(manifest.read_bytes(), frozen)
 
     def test_runtime_log_fragments_allow_unfinished_tails_and_reject_complete_corruption(self):
         earlier = self.root / "earlier.jsonl"

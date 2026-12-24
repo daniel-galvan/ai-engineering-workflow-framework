@@ -370,6 +370,11 @@ Supporting inputs may be unused only when the worker records why they were irrel
 The gate checks information flow; it does not require every worker to consume every run input.
 
 When the user requires a source review, set `Required review: true` on that source's manifest row.
+Use one exact URL or absolute path per item in the user's Markdown `Required evidence` list. Quote paths with spaces
+in backticks. During preparation, automatically mark each uniquely matched input before freezing the manifest. If
+preparation returns `required_review_warnings` for unmatched or ambiguous items, continue with the available evidence
+and record what remains unreviewed and which conclusions it limits. Keep the frozen manifest intact on ordinary
+continuation.
 Where the report checks required reviews, record one evidence row per marked Input ID. Use the exact registered locator,
 a distinct Evidence ID, and status `Reviewed`, `Partially reviewed`, `Not reviewed`, or `Unavailable`. Record what was
 learned or attempted and, for incomplete coverage, which conclusion is limited. Keep optional references outside this

@@ -1830,6 +1830,23 @@ def complete_jsonl_rows(stream, *, malformed_error: str | None = None):
             raise
 
 
+def native_turn_user_text(source: Path, turn_id: str) -> str:
+    """Return user-authored text from completed user-message events in the bound turn."""
+    content = []
+    with source.open() as stream:
+        for row in complete_jsonl_rows(stream):
+            if row.get("type") != "event_msg":
+                continue
+            payload = row.get("payload", {})
+            item = payload.get("item", {})
+            if (payload.get("type") == "item_completed" and payload.get("turn_id") == turn_id
+                    and isinstance(item, dict) and item.get("type") == "UserMessage"):
+                content.extend(part["text"] for part in item.get("content", [])
+                               if isinstance(part, dict) and part.get("type") in {"input_text", "text"}
+                               and isinstance(part.get("text"), str))
+    return "\n".join(content)
+
+
 def read_runtime_events(
     path: Path, parent_thread_id: str, started_at: str, identity_sessions: tuple[Path, ...] = (),
 ) -> dict:

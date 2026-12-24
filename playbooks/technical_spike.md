@@ -149,6 +149,15 @@ or archived work record is not a current-run comparison input merely because Jir
 document unless the prompt explicitly declares it as comparison/supporting input in `run_inputs.json`; record it as
 excluded context. This restriction does not exclude related Jira issues, their comments, or their attachments.
 
+#### First context assignment
+
+Assign one reader for each required prototype review. When the Coordinator owns the browser review, complete the
+bounded read-only walkthrough before activating `spike-context`. Include the Input ID, who observed it, the exact
+locator, observed screens and behaviors, and unexercised states in the first guarded assignment. The context worker
+uses those observations with that attribution and compares them with the supplied handoff evidence. An inaccessible
+second browser session adds no evidence gap when the assigned observations already cover the material question.
+Report any actual gap through the shared input delivery and consumption gate.
+
 ### Stage 2 — Investigate or Assess
 
 Apply
@@ -296,6 +305,14 @@ When the report is published and worker results are complete but the provider ca
 `Runtime status: Blocked`, include `worker_runtime_release_unavailable` in `Closure evidence or blocker`, and keep
 remaining active handles nonzero or unknown. Then use the packaged `--blocked-runtime-snapshot` mode to save a
 validated, blocked `work_record.md` alongside the report.
+
+#### First Documenter assignment
+
+Carry the requested report details from the run inputs into the first guarded assignment, with the relevant accepted
+evidence references. For a design handoff, include each requested brief or screen and its named components,
+behaviors, states, observed prototype differences, and unexercised behavior. Before publishing, the Documenter checks
+that the draft covers those details and records any evidence gaps. Use accepted current-run observations for the
+comparison and preserve the review limits.
 
 ## Gates
 

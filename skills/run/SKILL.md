@@ -420,7 +420,7 @@ reads. Do not use the in-app browser, including for previews and hidden tabs. Fo
    unanswered user-owned question into the launch prompt and input manifest as a pending decision; this is current user
    input, not prior-run analysis. Keep confirmed decisions separate, and do not replace an unanswered user choice with a
    Coordinator interpretation merely because the current code path is observable.
-   Apply the required-source review marker in the shared
+   Apply the required-source review intake and handle any preparation warnings as described in the shared
    [Input Delivery and Consumption Gate](../../contracts/workflow_execution.md#input-delivery-and-consumption-gate).
    For Feature Delivery, register each explicitly required supporting document already identified by the Jira source
    read as its own `Asset source: true` input with its exact URL and Jira provenance. Reuse an existing input for the
@@ -678,6 +678,7 @@ reads. Do not use the in-app browser, including for previews and hidden tabs. Fo
    For Technical Spike, assign the supplied work-item input and `work_item_read` to `spike-context`; a completed
    handoff is invalid if that worker silently omits the read. Preparation captures the execution checkout revision in
    the packet before worker analysis, so workers must not replace it with `Unknown`.
+   Apply the Technical Spike playbook's first context and Documenter assignment rules to their guarded objectives.
    `bindings`, `worker_contracts`, and activation `packets` are keyed by provider role. Read the contract's
    `worker_id` or `worker` field for its logical playbook ID; do not use a stage label as a contract lookup key.
    Use the playbook's logical worker IDs exactly: final provider role `documenter` is recorded as `handoff`,

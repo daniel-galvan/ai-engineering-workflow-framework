@@ -247,6 +247,48 @@ def required_review_errors(manifest: dict, evidence_rows: list[dict[str, str]]) 
     return errors
 
 
+def repair_required_review_intake(manifest: dict | None, user_prompt: str) -> list[str]:
+    """Repair unambiguous review markers and report evidence that could not be matched."""
+    inputs = (manifest or {}).get("inputs", [])
+    required_section, fence = False, None
+    sources: list[str | None] = []
+    for raw in user_prompt.splitlines():
+        line = raw.strip().removeprefix("\\").removesuffix("\\").strip()
+        if fence:
+            if line.startswith(fence):
+                fence = None
+            continue
+        if line.startswith(("```", "~~~")):
+            fence = line[:3]
+            continue
+        if re.match(r"^#{1,6}\s+", line):
+            required_section = line.strip("# :").casefold() == "required evidence"
+            continue
+        if not required_section or not re.match(r"^(?:[-+*]|\d+[.)])\s+", line):
+            continue
+        link = re.search(r"\]\(<?((?:https?://|/)[^<>()\s\\]+)>?\)", line)
+        if link:
+            sources.append(link[1])
+        elif locator := re.search(r"https?://[^\s<>()`\[\]\\]+|`/[^`]+`|(?<=\s)/[^\s<>()`\\]+", line):
+            value = locator[0]
+            sources.append(value.strip("`") if value.startswith("`") else value.rstrip(".,;"))
+        else:
+            sources.append(None)
+    warnings = []
+    for index, source in enumerate(sources, 1):
+        label = f"Required evidence item {index}"
+        rows = [row for row in inputs if row["Source or path"] == source]
+        if len(rows) == 1:
+            rows[0]["Required review"] = True
+        elif source is None:
+            warnings.append(f"{label}: no exact locator")
+        elif not rows:
+            warnings.append(f"{label}: no matching input row")
+        elif not any(row.get("Required review") is True for row in rows):
+            warnings.append(f"{label}: multiple matching input rows")
+    return warnings
+
+
 def _text(value: object, field: str) -> str:
     result = str(value).strip()
     if not result:

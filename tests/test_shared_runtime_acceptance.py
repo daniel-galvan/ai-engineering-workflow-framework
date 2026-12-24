@@ -797,6 +797,13 @@ class SharedRuntimeAcceptance(unittest.TestCase):
                     packet["runtime_audits"].append({"Worker": worker, "Trace path": str(trace)})
                 packet_path.write_text(json.dumps(packet))
                 bundle = run["activation_packet_bundle"]
+                first_packets = json.loads(Path(bundle["path"]).read_text())["packets"]
+                context = first_packets["current_state_investigator"]["worker_contract"]["instructions"]
+                report = first_packets["documenter"]["worker_contract"]["instructions"]
+                self.assertIn("observed screens and behaviors", context)
+                self.assertIn("before activating `spike-context`", context)
+                self.assertIn("named components", report)
+                self.assertIn("Before publishing", report)
                 self.assertIn(required_stage, runtime.activation_packet_errors(Path(bundle["path"]), "documenter", bundle["sha256"]))
                 self.assertEqual(set(stage(packet_path, **stage_args)["accepted_workers"]), set(roles) - {"handoff"})
                 staged = json.loads(packet_path.read_text())
@@ -811,6 +818,10 @@ class SharedRuntimeAcceptance(unittest.TestCase):
                                                   input_manifest=root / "run_inputs.json")
                 self.assertEqual(resumed["run_id"], run["run_id"])
                 bundle = resumed["activation_packet_bundle"]
+                resumed_packets = json.loads(Path(bundle["path"]).read_text())["packets"]
+                for role in ("current_state_investigator", "documenter"):
+                    self.assertEqual(resumed_packets[role]["worker_contract"]["instructions"],
+                                     first_packets[role]["worker_contract"]["instructions"])
                 self.assertIn(required_stage, runtime.activation_packet_errors(Path(bundle["path"]), "documenter", bundle["sha256"]))
                 stage(packet_path, **stage_args)
                 self.assertEqual(runtime.activation_packet_errors(Path(bundle["path"]), "documenter", bundle["sha256"]), [])
