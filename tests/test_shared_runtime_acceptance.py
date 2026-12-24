@@ -721,7 +721,7 @@ class SharedRuntimeAcceptance(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             fixture = self.fixture(directory, "technical_spike")
             run, root, role, _, event, _, child, _ = fixture
-            child.insert(-1, event(8, "response_item", type="function_call", name="mcp__atlassian__getJiraIssue",
+            child.insert(-1, event(8, "response_item", type="function_call", name="mcp__codex_apps__atlassian_getjiraissue",
                                    arguments=json.dumps({"issueIdOrKey": "ITEM-1"})))
             packet = root / "finalization_packet.json"
             bindings_path = root / "role_bindings.json"

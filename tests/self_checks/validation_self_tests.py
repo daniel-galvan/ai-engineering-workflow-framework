@@ -337,6 +337,33 @@ Keep the current boundary pending runtime confirmation (E-001).
             undeclared_context, "Execute technical spike", "standard", "Question answered",
             input_manifest_path=manifest_path,
         ) == []
+        required_source = declared_context["inputs"][1]
+        required_source.update({"Required review": True, "Source or path": "https://example.com/requirements"})
+        declared_context["inputs"].append({**required_source, "Input ID": "IN-003",
+                                           "Source or path": "https://example.com/prototype"})
+        manifest_path.write_text(json.dumps(declared_context))
+
+        def coverage_errors(report):
+            return "\n".join(technical_spike_report_errors(
+                report, "Execute technical spike", "standard", "Question answered", input_manifest_path=manifest_path,
+            ))
+
+        assert "IN-002 requires one coverage row" in coverage_errors(valid_spike_report)
+        covered = valid_spike_report.replace("| Evidence ID | Method or source | Observation | Status | Limitation |\n"
+            "| --- | --- | --- | --- | --- |\n"
+            "| E-001 | Repository trace | Boundary preserves the data | Verified | Runtime not observed |",
+            "| Evidence ID | Input ID | Method or source | Observation | Status | Limitation |\n"
+            "| --- | --- | --- | --- | --- | --- |\n"
+            "| E-001 | | Repository trace | Boundary preserves the data | Verified | Runtime not observed |\n"
+            "| E-002 | IN-002 | https://example.com/requirements | Source specifies the capture boundary | Reviewed | None |\n"
+            "| E-003 | IN-003 | https://example.com/prototype | Browser requested sign-in | Unavailable | UI is unverified |")
+        assert coverage_errors(covered) == ""
+        assert "IN-002 requires one coverage row" in coverage_errors(covered.replace("IN-002 |", "IN-002, IN-003 |"))
+        assert "IN-003 coverage must use its exact registered source locator" in coverage_errors(
+            covered.replace("example.com/prototype", "example.com/requirements"))
+        assert "IN-003 coverage requires a distinct Evidence ID" in coverage_errors(covered.replace("E-003", "E-002"))
+        assert "IN-003 coverage must describe the remaining limitation" in coverage_errors(
+            covered.replace("UI is unverified", "None"))
     invalid_decision_status = valid_spike_report.replace(
         "| Not applicable | No unresolved decision remains | None | None | Recorded |",
         "| Confirmed fact | Keep the current boundary | E-001 | Test owner | Recommended |",

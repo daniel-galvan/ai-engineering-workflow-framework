@@ -192,6 +192,8 @@ next dependent stage only after the merger accepts the result and publishes its 
 
 Before analytical fan-in passes, compare `spike_context.md` with each later analytical artifact. Check for material
 changes to a conclusion, confidence, scope, or recommendation; wording differences alone do not need correction.
+Apply the decision reconciliation rule in the shared
+[Interactive Decision Gate](../contracts/workflow_execution.md#interactive-decision-gate) before listing follow-ups.
 For a material conflict, record the exact claims and evidence, then send one correction to the worker that owns the
 artifact needing revision. Respect the shared worker and timebox limits. That worker updates its own artifact. The
 Coordinator must not edit the file, and the Documenter must not hide the conflict.

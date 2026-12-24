@@ -43,9 +43,9 @@ from .references import (
     normalized_metadata_value,
 )
 try:
-    from run_input_manifest import load_manifest
+    from run_input_manifest import load_manifest, required_review_errors
 except ModuleNotFoundError:
-    from scripts.run_input_manifest import load_manifest
+    from scripts.run_input_manifest import load_manifest, required_review_errors
 
 
 def _declared_spike_criteria(value: object) -> list[str]:
@@ -205,7 +205,7 @@ def _manifest_declares_reference(reference: str, declared_text: str) -> bool:
 
 def _spike_report_context_errors(
     evidence_rows: list[dict[str, str]], direct_evidence_rows: list[dict[str, str]],
-    manifest_path: Path | None,
+    manifest_path: Path | None, *, check_source_context: bool = True,
 ) -> list[str]:
     if manifest_path is None:
         return []
@@ -213,6 +213,10 @@ def _spike_report_context_errors(
         manifest = load_manifest(manifest_path, explicit=False)
     except ValueError as error:
         return [f"spike_report.md run input manifest is invalid: {error}"]
+    errors = ["spike_report.md Method and Evidence " + error
+              for error in required_review_errors(manifest, evidence_rows)]
+    if not check_source_context:
+        return errors
     declared_text = json.dumps(manifest, sort_keys=True).lower()
     sources = [
         ("Method and Evidence", row.get("Evidence ID", "row"), "Method or source", row.get("Method or source", ""))
@@ -222,7 +226,6 @@ def _spike_report_context_errors(
         for row in direct_evidence_rows
         for field in ("Repository or source", "File or artifact location")
     ]
-    errors = []
     for section, identity, field, value in sources:
         if not value.strip():
             continue
@@ -468,8 +471,9 @@ def technical_spike_report_errors(
             errors.append(
                 f"spike_report.md Options and Tradeoffs row {index} must cite at least one exact Evidence ID"
             )
-    if expected_objective == "execute_spike":
-        errors.extend(_spike_report_context_errors(evidence, direct_evidence, input_manifest_path))
+    errors.extend(_spike_report_context_errors(
+        evidence, direct_evidence, input_manifest_path, check_source_context=expected_objective == "execute_spike",
+    ))
     checks = markdown_table(text, "## Experiments and Checks")
     if not checks or any(not row.get(field, "").strip() for row in checks for field in (
         "Hypothesis or review criterion", "Observable seam", "Command or method",

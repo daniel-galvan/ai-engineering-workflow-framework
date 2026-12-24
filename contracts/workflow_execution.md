@@ -369,6 +369,12 @@ current-run evidence and work record, referencing the original Input IDs.
 Supporting inputs may be unused only when the worker records why they were irrelevant to its declared responsibility.
 The gate checks information flow; it does not require every worker to consume every run input.
 
+When the user requires a source review, set `Required review: true` on that source's manifest row.
+Where the report checks required reviews, record one evidence row per marked Input ID. Use the exact registered locator,
+a distinct Evidence ID, and status `Reviewed`, `Partially reviewed`, `Not reviewed`, or `Unavailable`. Record what was
+learned or attempted and, for incomplete coverage, which conclusion is limited. Keep optional references outside this
+check.
+
 A mistaken quoted assignment draft may be corrected before activation. Treat its superseded path as draft data only
 when the correction and absence of intervening operations are verifiable; actual reads, writes, and active assignments
 remain subject to the context boundary.
@@ -915,10 +921,11 @@ Audit accepted Decision and uncertainty records too: a Coordinator-owned `planni
 assumption does not resolve a user-owned choice about desired behavior, scope, or acceptance criteria. Keep that choice
 open in the current-run decision record and `open_questions`; do not clear it or mark the run ready. Current code
 evidence can establish what the system does, but cannot by itself establish which user-owned behavior the user wants.
-Resolve
-the question only with an explicit user decision already present in current inputs, a response in this run, or evidence
-that removes the choice. Record nonblocking unknowns as risks; use `blocked` for unavailable indispensable access or
-evidence.
+Resolve the question with an explicit user decision in current inputs, a response in this run, or evidence that removes
+the choice. Check current authoritative requirements before raising a Product or user decision. If the required behavior
+is already specified, cite it and record the remaining implementation or verification work as engineering work. Keep
+conflicting requirements and unspecified material choices open. Record nonblocking unknowns as risks. Use `blocked`
+for unavailable indispensable access or evidence.
 
 After the response, record the exact question and explicit answer in the prepared packet with `prepare_run.py
 --record-user-decision` before dispatching dependent work. Keep the prepared, hashed run-input manifest intact.

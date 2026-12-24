@@ -219,6 +219,34 @@ def source_release_errors(text: str, manifest: dict) -> list[str]:
                        for line in text.splitlines())]
 
 
+def required_review_errors(manifest: dict, evidence_rows: list[dict[str, str]]) -> list[str]:
+    """Check per-source review coverage against the declared current-run inputs."""
+    errors = []
+    for source in manifest["inputs"]:
+        if source.get("Required review") is not True:
+            continue
+        input_id = source["Input ID"]
+        rows = [row for row in evidence_rows if row.get("Input ID", "").strip(" `") == input_id]
+        if len(rows) != 1:
+            errors.append(f"{input_id} requires one coverage row; found {len(rows)}")
+            continue
+        row = rows[0]
+        if row.get("Method or source", "").strip(" `") != source["Source or path"]:
+            errors.append(f"{input_id} coverage must use its exact registered source locator")
+        evidence_id = row.get("Evidence ID", "").strip(" `")
+        if not evidence_id or sum(row.get("Evidence ID", "").strip(" `") == evidence_id
+                                  for row in evidence_rows) != 1:
+            errors.append(f"{input_id} coverage requires a distinct Evidence ID")
+        status = row.get("Status", "").strip(" `").lower()
+        if status not in {"reviewed", "partially reviewed", "not reviewed", "unavailable"}:
+            errors.append(f"{input_id} coverage status must be Reviewed, Partially reviewed, Not reviewed, or Unavailable")
+        elif status != "reviewed" and row.get("Limitation", "").strip(" `").lower() in {
+            "", "-", "none", "n/a", "not applicable", "unknown",
+        }:
+            errors.append(f"{input_id} coverage must describe the remaining limitation")
+    return errors
+
+
 def _text(value: object, field: str) -> str:
     result = str(value).strip()
     if not result:
@@ -266,6 +294,8 @@ def _normalize_input(row: object, index: int) -> dict[str, object]:
         raise ValueError(f"run_input_manifest_input_id_invalid:{input_id}")
     if "Asset source" in normalized and not isinstance(normalized["Asset source"], bool):
         raise ValueError(f"run_input_manifest_asset_source_invalid:{input_id}")
+    if "Required review" in normalized and not isinstance(normalized["Required review"], bool):
+        raise ValueError(f"run_input_manifest_required_review_invalid:{input_id}")
     operations = normalized.get("Authorized operations", [])
     if (not isinstance(operations, list) or any(not isinstance(value, str) or value not in {"test_run", "build_run"}
                                                for value in operations)):

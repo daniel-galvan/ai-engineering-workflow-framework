@@ -62,9 +62,14 @@ material.
 
 ## Method and Evidence
 
-| Evidence ID | Method or source | Observation | Status | Limitation |
-| --- | --- | --- | --- | --- |
-| | | | Verified / Inferred / Contradicted / Unknown | |
+| Evidence ID | Input ID | Method or source | Observation | Status | Limitation |
+| --- | --- | --- | --- | --- | --- |
+| | | | | Verified / Inferred / Contradicted / Unknown | |
+
+For required-source rows, use the shared
+[Input Delivery and Consumption Gate](../contracts/workflow_execution.md#input-delivery-and-consumption-gate).
+Put the locator in Method or source. Describe the review and its finding or access failure in Observation.
+Leave Input ID blank for evidence without a corresponding registered input.
 
 For every Evidence ID cited by a decision, assessment, check, finding, option, or recommendation, either include an
 exact direct-evidence row below or make this row source-specific: include an exact source locator or command and the

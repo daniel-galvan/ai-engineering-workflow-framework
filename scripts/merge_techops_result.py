@@ -301,8 +301,10 @@ def _coordinator_worker_row(packet: dict, agent: str, result: dict, trace: dict,
         for name, _ in _tool_operations(item):
             if name not in tools:
                 tools.append(name)
-    if worker == "spike-context" and any(name.rsplit("__", 1)[-1] in {"getJiraIssue", "jira_get_issue"}
-                                        for name in tools):
+    if worker == "spike-context" and any(
+        name.rsplit("__", 1)[-1].lower().removeprefix("atlassian_") in {"getjiraissue", "jira_get_issue"}
+        for name in tools
+    ):
         tools.append("work_item_read")
     return {
         "Worker": worker,

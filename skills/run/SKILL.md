@@ -420,6 +420,8 @@ reads. Do not use the in-app browser, including for previews and hidden tabs. Fo
    unanswered user-owned question into the launch prompt and input manifest as a pending decision; this is current user
    input, not prior-run analysis. Keep confirmed decisions separate, and do not replace an unanswered user choice with a
    Coordinator interpretation merely because the current code path is observable.
+   Apply the required-source review marker in the shared
+   [Input Delivery and Consumption Gate](../../contracts/workflow_execution.md#input-delivery-and-consumption-gate).
    For Feature Delivery, register each explicitly required supporting document already identified by the Jira source
    read as its own `Asset source: true` input with its exact URL and Jira provenance. Reuse an existing input for the
    same URL; do not promote incidental links to required assets. If a link is discovered after the manifest is frozen,
