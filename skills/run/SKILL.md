@@ -1220,10 +1220,11 @@ ID `"chrome"` before opening a link. Never let the URL select a browser. Follow 
     Then run `python3 <packaged-framework-root>/scripts/validate_library.py --sentry-artifacts`
     `<execution-repository>/.thoughts/<WORK-ITEM-ID>` for Sentry planning. Return Evidence Topology errors to that
     worker and Fix Design schema/readiness errors to Fix Design. For TechOps and other playbooks, skip these Sentry-only
-    helpers and follow the selected playbook's own validation and finalization gates. Send each analytical worker at
-    most one aggregated correction.
+    helpers and follow the selected playbook's own validation and finalization gates.
 
-    If its corrected result still fails, stop with `analytical_contract_failure`, preserve the validation errors and
+    For failed contract checks, send each analytical worker at most one aggregated correction. Route findings from
+    a valid [planning review](../../contracts/workflow_execution.md#worker-response-corrections) to the design owner.
+    If contract validation still fails, stop with `analytical_contract_failure`, preserve validation errors and
     artifacts, and release all handles; do not make the Documenter repair upstream artifacts. Count the correction only
     after a terminal response and revalidation. Then mechanically finalize the packet, runtime closure receipt, and work
     record before answering; never leave the prepared record in `intake` or `Pending`. Run

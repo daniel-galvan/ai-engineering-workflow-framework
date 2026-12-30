@@ -195,10 +195,21 @@ class ExecutionLayers(unittest.TestCase):
         self.assertIn("For TechOps and Feature Delivery planning, the Coordinator runs the prepared", launcher)
         self.assertIn("`scripts/stage_documenter_packet.py` transition after analytical fan-in", launcher)
 
+    def test_planning_review_findings_are_design_work(self):
+        launcher = " ".join((ROOT / "skills/run/SKILL.md").read_text().split())
+        contract = (ROOT / "contracts/workflow_execution.md").read_text()
+        guidance = contract.split("## Worker Response Corrections", 1)[1].split("\n## ", 1)[0]
+        self.assertIn("For failed contract checks, send each analytical worker", launcher)
+        self.assertIn("[planning review](../../contracts/workflow_execution.md#worker-response-corrections)", launcher)
+        self.assertIn("do not consume response or runtime repair attempts", guidance)
+        self.assertIn("independent re-review", guidance)
+        self.assertIn("repeat without progress", guidance)
+        self.assertIn("withhold readiness", guidance)
+
     def test_fix_design_result_normalizer_is_sentry_only(self):
         launcher = " ".join((ROOT / "skills/run/SKILL.md").read_text().split())
         fix_design = launcher.split("10. For Sentry planning only, after analytical fan-in", 1)[1].split(
-            "Send each analytical worker at most one aggregated correction", 1
+            "For failed contract checks, send each analytical worker", 1
         )[0]
         self.assertIn("normalize_fix_design_result.py", fix_design)
         self.assertIn("validate_library.py --sentry-artifacts", fix_design)

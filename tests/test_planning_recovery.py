@@ -636,6 +636,9 @@ class PlanningRecovery(unittest.TestCase):
         cli = Path(__file__).resolve().parents[1] / "scripts" / "review_evidence.py"
         def check(option):
             return subprocess.run([sys.executable, str(cli), option, str(plan)], capture_output=True, text=True)
+        self.assertIn("references missing evidence E-FD-001", check("--draft-plan").stdout)
+        self.packet["evidence"][0]["Evidence ID"] = "E-FD-001"
+        self.packet_path.write_text(json.dumps(self.packet))
         self.assertEqual(check("--draft-plan").returncode, 0)
         self.assertNotEqual(check("--plan").returncode, 0)
         plan.write_text(draft.replace("# Behavior Applicability", "# Applicability", 1))

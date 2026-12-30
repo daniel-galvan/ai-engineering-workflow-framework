@@ -439,6 +439,12 @@ For a response-format correction, finish the remaining authorized work from the 
 completed work, avoid repeating completed side effects, and report any genuine blocker. A valid response alone does
 not establish task completion.
 
+Findings from a valid planning review are design work. They do not consume response or runtime repair attempts.
+The Coordinator returns in-scope gaps to the design owner for a focused revision and independent re-review.
+Check the changed paths and their acceptance cases. Continue while findings close or evidence identifies a distinct
+uncovered path. If findings repeat without progress or a required decision remains, record the unresolved issues,
+withhold readiness and follow the playbook's partial or blocked handoff. Never ask the Documenter to fix the design.
+
 On re-review, close your own resolved review actions with the same IDs and cite the new evidence. Leave future
 implementation and validation work open. Follow the [ownership rules](claims.md) for corrections to accepted rows.
 
@@ -1035,7 +1041,8 @@ evidence of a missing required guarantee. Preserve explicit criteria and credibl
 
 Planning creates an approval-gated implementation plan; it does not complete implementation, validation, deployment,
 or stabilization work. A planning worker MUST classify each finding as either implementation-plan work, a risk or
-validation limitation, or a true planning blocker.
+validation limitation, or a true planning blocker. For independent review findings, follow
+[Worker Response Corrections](#worker-response-corrections) before handoff.
 
 Implementation-plan work includes moving or adapting dependencies, imports, configuration, infrastructure, queues,
 callbacks, locks, tests, fixtures, deployment definitions, rollout, rollback, and environment setup. Existing test
