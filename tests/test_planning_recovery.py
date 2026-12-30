@@ -99,11 +99,13 @@ class PlanningRecovery(unittest.TestCase):
         for contract in (fresh_contract, recovered_contract):
             self.assertIn('exact declared work-item input path or Source or path', contract)
             self.assertIn('A discovered remote link may have its own URL', contract)
+            self.assertIn('what the supplied evidence leaves unanswered', contract)
             self.assertIn('not_selected, no asset_ids, and the reason in limitation', contract)
             self.assertIn('Finish reachable checks owned by context before returning', contract)
         for packets in (fresh_packets, recovered_packets):
             for packet in packets.values():
                 self.assertIn(test_scope, packet['developer_instructions'])
+                self.assertIn('cua.getBrowser({id: "chrome"})', packet['developer_instructions'])
             context = packets['current_state_investigator']
             source = next(row for row in context['run_input_manifest']['inputs'] if row['Input ID'] == 'IN-001')
             self.assertEqual(source['Source access observation'], self.gate_observation)

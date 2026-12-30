@@ -1376,6 +1376,8 @@ def parent_context_audit(source: Path, *, artifact_root: Path | None = None,
                             if (identity not in children and "codex://threads/" + str(identity) not in input_paths
                                     and not status_only_prior):
                                 errors.append("parent_unassigned_thread_read:" + str(identity))
+                    elif name == "mcp__cua_repl__js":
+                        operations.append({"type": "function_call", "name": name, "arguments": arguments})
                     elif name.rsplit("__", 1)[-1] in {"list_threads", "list_archived_threads"}:
                         errors.append("parent_unassigned_thread_discovery")
                         operations.append({"type": "function_call", "name": name, "arguments": arguments})

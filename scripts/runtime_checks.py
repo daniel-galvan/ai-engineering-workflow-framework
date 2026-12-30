@@ -1504,7 +1504,10 @@ def _tool_operations(row: dict) -> list[tuple[str, dict]]:
         arguments = row.get("arguments", {})
         try:
             arguments = json.loads(arguments) if isinstance(arguments, str) else arguments
-            return [(row.get("name", row.get("tool", "")), arguments)] if isinstance(arguments, dict) else []
+            name = row.get("name", row.get("tool", ""))
+            if row.get("namespace") == "mcp__cua_repl" and name == "js":
+                name = "mcp__cua_repl__js"
+            return [(name, arguments)] if isinstance(arguments, dict) else []
         except ValueError:
             return []
     source = row.get("input")
@@ -3395,6 +3398,25 @@ def _without_comparison_literals(text: str, row: dict, root: Path) -> str:
             continue
     return text
 
+
+def _explicit_chrome_selection(code: str) -> bool:
+    """Check browser selection calls, leaving inventory and subsequent tab operations alone."""
+    if not isinstance(code, str) or not code.strip():
+        return False
+    chrome = r"""(?:'chrome'|"chrome")"""
+    options = r"""\{\s*['"]?%s['"]?\s*:\s*""" + chrome + r"\s*,?\s*\}\s*\)"
+    selectors = {
+        "getBrowser": options % "id",
+        "createBrowserTab": chrome + r"\s*,",
+        "getTab": r"[^;()]*?,\s*" + options % "browser",
+        "listTabs": options % "browser",
+    }
+    for call in re.finditer(r"\bcua\s*\.\s*(getBrowser|createBrowserTab|getTab|listTabs)\s*\(", code):
+        if not re.match(selectors[call[1]], code[call.end():].lstrip()):
+            return False
+    return True
+
+
 def context_trace_errors(trace: dict[str, object], *, details: list[dict] | None = None,
                          input_paths: tuple[str, ...] = (), artifact_root: Path | None = None,
                          verified_trace_retrieval: Path | None = None,
@@ -3445,6 +3467,10 @@ def context_trace_errors(trace: dict[str, object], *, details: list[dict] | None
         if not isinstance(row, dict):
             continue
         for name, arguments in _tool_operations(row):
+            if name == "mcp__cua_repl__js" and not _explicit_chrome_selection(arguments.get("code", "")):
+                errors.append("browser_access_requires_explicit_chrome")
+                if details is not None:
+                    details.append({"error": errors[-1], "trace_path": ["tool_trace", str(index), "arguments", "code"]})
             if dispatch_content and name.rsplit("__", 1)[-1] in {"read_thread", "wait_threads"}:
                 targets = arguments.get("targets", []) if name.endswith("wait_threads") else [arguments]
                 if not isinstance(targets, list) or not targets:

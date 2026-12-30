@@ -585,6 +585,7 @@ def _write_activation_packets(
         "## Test Scope", "### Scoped Document Review", "## Worker Response Corrections",
         "### Engineering recommendations",
     ))
+    shared_instructions += "\n\n" + guidance((ROOT / "providers/codex.md").read_text(), "## Browser Access")
     worker_contracts = manifest.get("worker_contracts", {})
     contract_by_agent = {
         "sentry_current_state_investigator": worker_contracts.get("evidence_topology"),
@@ -4262,6 +4263,9 @@ def prepare_run(
             "A URL found in an issue description or comment may also use that input ID; record Jira or issue and "
             "description or comment in its discovery method, without adding it to the remote-link inventory unless "
             "returned there. "
+            "Before opening a discovered link, identify what the supplied evidence leaves unanswered. "
+            "If nothing is missing, leave optional links unopened. Still review required and explicitly supplied "
+            "sources under the browser access rules. "
             "For an optional discovered link not selected, use a supporting URL source with discovery_status "
             "not_selected, no asset_ids, and the reason in limitation. Do not claim its content was reviewed. "
             "For video use an available viewer or ffmpeg to extract and inspect frames; record coverage. If an "

@@ -17,6 +17,8 @@ class WorkerModelPolicy(unittest.TestCase):
                     "### Engineering recommendations")
         sections = [heading + "\n\n" + contract.split(heading + "\n\n", 1)[1].split("\n\n#", 1)[0].strip()
                     for heading in headings]
+        provider = (BUNDLED_AGENTS.parents[2] / "providers" / "codex.md").read_text()
+        sections.append(provider.split("## Browser Access\n\n", 1)[1].split("\n\n## ", 1)[0])
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             for playbook in ("feature_delivery", "techops_issue_remediation", "sentry_issue_remediation",

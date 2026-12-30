@@ -27,6 +27,26 @@ class ContextOperationAudit(unittest.TestCase):
     setUp = fixtures.FrameworkCorrections.setUp
     dispatch_trace = fixtures.FrameworkCorrections.dispatch_trace
 
+    def test_browser_access_requires_explicit_chrome(self):
+        def audit(code):
+            call = {"type": "function_call", "namespace": "mcp__cua_repl", "name": "js",
+                    "arguments": json.dumps({"code": code})}
+            return runtime.context_trace_errors({"tool_trace": [call]})
+
+        for code in ("let browser = await cua.getBrowser({url: link});",
+                     "let tab = await cua.createBrowserTab(browser.browserId, link);",
+                     "await cua.createBrowserTab('iab', link, {visible: false})",
+                     "await cua.getTab(1, {browser: 'edge'})", "await cua.listTabs({browser: 'iab'})",
+                     "await cua.getBrowser({id: 'chrome'}); await cua.createBrowserTab('iab', link)"):
+            with self.subTest(code=code):
+                self.assertIn("browser_access_requires_explicit_chrome", audit(code))
+        for code in ('await cua.getBrowser({id: "chrome"})', "await cua.getState()",
+                     "await cua.createBrowserTab('chrome', link, {sessionName: 'Review'})",
+                     "await cua.getTab({url: link}, {browser: 'chrome'})", "await cua.listTabs({browser: 'chrome'})",
+                     "await tab.playwright.domSnapshot()"):
+            with self.subTest(code=code):
+                self.assertEqual(audit(code), [])
+
     def test_regex_sanitization_is_not_an_archive_read(self):
         from scripts.runtime_checks import context_trace_errors
         path = self.root / "trace.json"

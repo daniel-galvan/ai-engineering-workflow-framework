@@ -46,8 +46,9 @@ includes both rules in each worker packet.
 ## Browser Access
 
 In fresh runs, continuation, and `RECOVER`, use only the user's existing Chrome session for browser-based evidence
-reads. Do not use the in-app browser, including for previews and hidden tabs. Follow the
-[Codex browser access rules](../../providers/codex.md#browser-access) when Chrome or the evidence is unavailable.
+reads. Do not use the in-app browser, including for previews and hidden tabs. Select Chrome explicitly by literal
+ID `"chrome"` before opening a link. Never let the URL select a browser. Follow the
+[Codex browser access rules](../../providers/codex.md#browser-access) for all reads. Every worker receives these rules.
 
 ## New invocation
 

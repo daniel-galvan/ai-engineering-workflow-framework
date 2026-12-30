@@ -70,6 +70,14 @@ class ParentContext(unittest.TestCase):
         self.source.write_text("".join(json.dumps(row) + "\n" for row in self.rows))
         return parent_context_audit(self.source, **kwargs)
 
+    def test_browser_selection_is_audited_for_the_coordinator(self):
+        call = self.call("js", code="await cua.createBrowserTab('iab', url)")
+        call["payload"]["namespace"] = "mcp__cua_repl"
+        self.rows.append(call)
+        self.assertIn("browser_access_requires_explicit_chrome", self.audit()["errors"])
+        call["payload"]["arguments"] = json.dumps({"code": "await cua.createBrowserTab('chrome', url)"})
+        self.assertEqual(self.audit()["errors"], [])
+
     def test_required_review_is_repaired_and_missing_evidence_does_not_block_preparation_or_recovery(self):
         spec, mock, optional = (f"https://example.com/{name}" for name in ("spec?rev=1|2", "mock", "optional"))
         started = datetime.now().astimezone().isoformat()
@@ -1912,10 +1920,10 @@ class ParentContext(unittest.TestCase):
         self.assertIn("Do not consult other memory files, rollout summaries", " ".join(skill.split()))
         self.assertNotIn("Follow higher-priority host memory instructions", skill)
         self.assertNotIn("host-required read-only memory check may precede it", skill)
-        export_guidance = skill.split("If the latest inventory omits this worker", 1)[1].split(
-            "Do not manually reconstruct a trace", 1)[0]
-        self.assertIn("rerun the collector without `--observation`", export_guidance)
-        self.assertIn("no separate observation file is needed", export_guidance)
+        export_guidance = skill.split("### Worker trace collection", 1)[1].split("Optional `Binding evidence`", 1)[0]
+        self.assertIn("single-target `wait_threads` projection", export_guidance)
+        self.assertIn("before exporting the trace", export_guidance)
+        self.assertIn("Run the exporter without `--observation`", export_guidance)
         self.assertNotIn("supply `--observation`", export_guidance)
         self.assertIn('the complete program is `text("[]");`', skill)
         self.assertNotIn('PRIOR-WORKER-THREAD-UUID', skill)

@@ -76,6 +76,11 @@ Prefer a configured connector for the exact resource. When a workflow evidence r
 user's existing Chrome session. Use the specified Chrome tab when the user names one. Do not use the in-app browser
 or substitute another browser or profile, including for previews and hidden tabs.
 
+The Coordinator and every worker must select Chrome explicitly before opening a link. With Computer Use, use
+`cua.getBrowser({id: "chrome"})`, `cua.createBrowserTab("chrome", ...)` or `{browser: "chrome"}` for
+`getTab` and `listTabs`. Never let the URL choose the browser or pass a variable browser ID. If Chrome is unavailable,
+leave the link unopened. Never enter credentials, request account access or approve consent for an evidence read.
+
 Apply the same rule in fresh runs, continuation, and `RECOVER`. Reuse eligible current evidence. For a new browser
 read, use the current Chrome session even if saved evidence came from another route. If no authorized route is
 available, tell the user what is missing and follow the source's existing unavailable-evidence handling. If Chrome
