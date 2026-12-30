@@ -397,6 +397,16 @@ Keep the current boundary pending runtime confirmation (E-001).
     assert technical_spike_report_errors(
         comma_safe_criteria, "Execute technical spike", "standard", "Question answered"
     ) == []
+    single_domain = valid_spike_report.replace(
+        "| Assessment criteria or control domains | None declared |",
+        "| Assessment criteria or control domains | Access, transport and storage |",
+    ).replace(
+        "| Not applicable | Not applicable | No external assessment baseline declared | None | None |",
+        "| Access, transport and storage | E-001 | Established | Runtime unverified | Observe deployment |",
+    )
+    assert technical_spike_report_errors(
+        single_domain, "Execute technical spike", "standard", "Question answered"
+    ) == []
     mismatched_criteria = comma_safe_criteria.replace(
         "| Data paths | E-001 |", "| Different domain | E-001 |", 1
     )

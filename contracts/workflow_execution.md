@@ -974,11 +974,6 @@ acceptable product tradeoff, ask its owner once with the trigger, practical cons
 extra work needed for stronger handling. State the uncertain exposure. An unavailable measurement is not authority to
 require a larger design. Preserve the question as unresolved when its answer is material to the requested outcome.
 
-Compare the existing implementation or local pattern with the stronger alternative before recommending new versioning,
-locking, retry infrastructure, tables, dependencies, or cross-repository changes. Explain which verified requirement
-the simpler option cannot satisfy. Existing approval of a plan does not exempt its mechanism from this check. A
-mechanism's own prerequisites are not independent evidence that the mechanism is needed.
-
 Once a bounded check establishes the disposition, stop that investigation. Reopen it only for new relevant evidence,
 a changed requirement, or failed validation. A simple follow-up question uses established evidence; it does not restart
 triage or broad validation. Additional checks must name the decision their result could change.
@@ -987,6 +982,30 @@ Approval to simplify an implementation does not by itself remove an acceptance c
 specific tradeoff does not authorize every technical mechanism or repository needed by a stronger guarantee. Preserve
 the exact approval and condition, identify affected criteria, and carry that decision into downstream assignments and
 active artifacts. Reconcile conflicting source wording explicitly; do not repeatedly ask an already answered question.
+
+### Engineering recommendations
+
+Within your assignment, reuse verified findings and prioritize gaps that can change the answer. Before asking a
+question, check the applicable requirements, exclusions and recorded decisions. Follow explicit precedence and
+references to governing criteria. Explain which source controls and why. Recency alone does not settle a conflict.
+Resolve discoverable questions from the supplied evidence and available code. Ask only about material choices,
+conflicts or missing access that remain.
+
+For engineering analysis, trace the nearest working example through its callers and tests before proposing changes.
+Follow affected behavior to its last consumer, including mixed, empty and all-failed results where relevant. Check
+realistic load, contention, retry boundaries and partial progress when they affect correctness or cost. Use bounded,
+authorized read-only database, log or metric checks only when they can change the decision. State what remains
+unmeasured.
+
+Recommend the smallest change that meets the requirements and preserves ordinary behavior. Before adding state,
+dependencies, locking, retries, infrastructure or cross-repository changes, explain which verified need the local
+pattern cannot meet and the added cost. An approved plan still needs this check. A mechanism's own prerequisites do
+not justify it. Where risk warrants it, recommend incremental delivery, separate activation, monitoring and rollback.
+
+Identify when each material gap matters for planning, implementation, activation or monitoring. Block only the step
+that depends on it. Preserve required approvals and safety checks. Assigned independent reviewers challenge missing
+requirements, unanswered questions and unnecessary complexity against the evidence. On follow-up or recovery, retain
+valid decisions and update affected conclusions and downstream assignments when the evidence changes.
 
 ### Decision Continuity in Continuation Reviews
 

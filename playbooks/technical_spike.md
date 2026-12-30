@@ -77,9 +77,9 @@ objective, requested outcome, and success criterion with their recorded provenan
 | Worker | Role | Skills | Tools | Activation / dependency |
 | --- | --- | --- | --- | --- |
 | `spike-context` | `current_state_investigator` | `work_item_context`, `repository_exploration`, `architecture_mapping` | `work_item_read`, `repository_read`, `repository_search`, `history_read`, `artifact_write` | Required; after Coordinator initialization |
-| `spike-investigation` | `solution_architect` | `architecture_mapping`, `dependency_mapping` | `repository_read`, `repository_search`, `history_read`, `dependency_inspect`, `build_run`, `test_run`, `artifact_write` | Required for `execute_spike`; after `spike-context` |
-| `spike-assessment` | `reviewer` | `architecture_mapping`, `operational_readiness` | `repository_read`, `repository_search`, `diff_review`, `build_run`, `test_run`, `artifact_write` | Required for `review_spike`; after `spike-context` |
-| `repository-integration` | `repository_integrator` | `destination_integration`, `architecture_mapping`, `operational_readiness` | `repository_read`, `repository_search`, `history_read`, `dependency_inspect`, `build_run`, `test_run`, `artifact_write` | Deep only; after `spike-context` |
+| `spike-investigation` | `solution_architect` | `architecture_mapping`, `dependency_mapping` | `repository_read`, `repository_search`, `history_read`, `dependency_inspect`, `build_run`, `test_run`, `runtime_observe`, `artifact_write` | Required for `execute_spike`; after `spike-context` |
+| `spike-assessment` | `reviewer` | `architecture_mapping`, `operational_readiness` | `repository_read`, `repository_search`, `diff_review`, `build_run`, `test_run`, `runtime_observe`, `artifact_write` | Required for `review_spike`; after `spike-context` |
+| `repository-integration` | `repository_integrator` | `destination_integration`, `architecture_mapping`, `operational_readiness` | `repository_read`, `repository_search`, `history_read`, `dependency_inspect`, `build_run`, `test_run`, `runtime_observe`, `artifact_write` | Deep only; after `spike-context` |
 | `spike-review` | `reviewer` | `architecture_mapping`, `operational_readiness` | `repository_read`, `diff_review`, `artifact_write` | Deep `execute_spike` only; after analytical fan-in |
 | `handoff` | `documenter` | `work_record_maintenance` | `work_record_read`, `work_record_write`, `artifact_write` | Required once after applicable fan-in |
 
@@ -151,6 +151,12 @@ excluded context. This restriction does not exclude related Jira issues, their c
 
 #### First context assignment
 
+Recover applicable acceptance criteria and exclusions from governing sources and explicit engineering questions
+from selected supporting materials, even when the prompt omits them. In `spike_context.md`, cite their origins and
+distinguish requirements from examples and proposals. Preserve any request for a work breakdown. Identify unavailable
+criteria and their impact. Pass these findings to the analytical workers. Keep comparison references separate until
+the independent recommendation.
+
 Assign one reader for each required prototype review. When the Coordinator owns the browser review, complete the
 bounded read-only walkthrough before activating `spike-context`. Include the Input ID, who observed it, the exact
 locator, observed screens and behaviors, and unexercised states in the first guarded assignment. The context worker
@@ -160,11 +166,10 @@ Report any actual gap through the shared input delivery and consumption gate.
 
 ### Stage 2 — Investigate or Assess
 
-Apply
-[scenario relevance and proportionality](../contracts/workflow_execution.md#scenario-relevance-and-proportionality).
-Investigate a rare case when it can change the primary answer or a material safety conclusion. Record its supported
-trigger, exposure evidence, consequence, existing handling, and disposition in the report's existing risk or decision
-sections. Stop exploring it when the disposition is supported; preserve other useful observations as follow-up.
+Use the shared [proportionality rule](../contracts/workflow_execution.md#scenario-relevance-and-proportionality)
+and its engineering recommendations. Record consequential cases in the report's existing risk or decision sections.
+Assign any decision-changing operational check to one authorized analyst. Prioritize unresolved engineering questions
+over report polish while reserving time for required review and publication.
 
 For `execute_spike`, run the smallest checks or disposable experiments that can distinguish the credible answers.
 Choose the highest observable or public seam that can falsify the hypothesis. Record the seam, hypothesis, command or
@@ -189,29 +194,49 @@ activation. The worker runtime guard reserves the last ten percent, capped at tw
 finalization; once that reserve begins, do not activate another analytical or Documenter worker. The report must retain
 the numeric prepared duration or a bounded numeric evidence count; `within_budget` alone is not a measurement.
 
+#### Investigation assignment
+
+Use the context criteria and questions to direct the investigation. For each material question, give a direct answer
+or recommended default with evidence, confidence and tradeoffs. If unresolved, name the exact missing evidence or
+decision and what turns on it. For a proposed change, identify the smallest viable scope and what can wait, including
+the trigger for revisiting it. Cover material integration effects yourself in Standard.
+
+#### Integration assignment
+
+Trace the proposed behavior across the affected boundaries to its observable results. Check whether existing
+integration, recovery and rollout patterns suffice. Return evidence and any constraints that change the answer or
+when the change can safely be enabled. Avoid repeating the primary analysis.
+
 ### Stage 3 — Reconcile and Review
 
-Deep execution adds repository integration and independent review. Reconcile only material disagreement. A blocked or
-failed required worker receives one recovery attempt under the shared contract; do not substitute the Coordinator or a
-different role.
+Deep execution adds repository integration and independent review. Reconcile material gaps and disagreements. A blocked
+or failed required worker receives one recovery attempt under the shared contract. Do not substitute the Coordinator
+or a different role.
 
 Use the [shared result publication procedure](../skills/run/SKILL.md#worker-contracts-and-result-publication) to
 collect and merge each analytical result. Treat provider completion as the signal to collect the result. Start the
 next dependent stage only after the merger accepts the result and publishes its artifact.
 
-Before analytical fan-in passes, compare `spike_context.md` with each later analytical artifact. Check for material
-changes to a conclusion, confidence, scope, or recommendation; wording differences alone do not need correction.
-Apply the decision reconciliation rule in the shared
-[Interactive Decision Gate](../contracts/workflow_execution.md#interactive-decision-gate) before listing follow-ups.
-For a material conflict, record the exact claims and evidence, then send one correction to the worker that owns the
-artifact needing revision. Respect the shared worker and timebox limits. That worker updates its own artifact. The
-Coordinator must not edit the file, and the Documenter must not hide the conflict.
-If one correction fails, keep both claims and their evidence as a report limitation. Do not mark fan-in passed until the
-unresolved conflict is recorded in the Documenter packet. Use `Partially answered` if it affects the conclusion.
-Do not present either claim as settled. Do not start another worker or broaden the investigation.
+Before analytical fan-in passes, compare `spike_context.md` with each later analytical artifact. Check for omitted
+requirements or questions against selected sources even when the analyses agree. Reconcile changes to conclusions,
+confidence, scope or recommendations under the shared
+[Interactive Decision Gate](../contracts/workflow_execution.md#interactive-decision-gate). Ignore wording differences.
 
-For Deep `review_spike`, return any material repository-integration discrepancy to the same `spike-assessment` worker
-once before Documenter activation. Do not start another investigation or review worker.
+For a material omission or conflict, record the gap or competing claims and their evidence. Send one correction to
+the worker responsible for the artifact within the existing worker and time limits. For Deep `review_spike`, return
+integration discrepancies to `spike-assessment`. Only that worker updates its artifact.
+
+If unresolved, include the gap or both claims, their evidence and the effect on the conclusion in the Documenter
+packet before passing fan-in. Keep the limitation visible in the report. Do not start another worker or broaden the
+investigation. For `execute_spike`, use `Partially answered` when an unresolved conflict affects the conclusion.
+For `review_spike`, apply the review dispositions below.
+
+#### Review assignment
+
+Check the supplied review target (`spike-assessment`) or current analytical findings (`spike-review`) against the
+governing sources and nearest working pattern. Challenge omissions even when the analyses agree. Identify any
+unanswered material question, simpler safe option or missed consumer and explain how it changes the conclusion.
+For `review_spike`, assess the target and recommend focused corrections without replacing it.
 
 ### Stage 4 — Report and Handoff
 
@@ -237,12 +262,9 @@ them through the claim or finding.
 When supplied flow or context artifacts name material integration participants or technologies, preserve those names
 in evidence or limitations; when a path or control is not established, say so explicitly instead of inferring or
 silently collapsing it into an unnamed adjacent participant.
-For every declared criterion, record evidence, assessment, gap or limitation, and the next evidence or decision. Use
-semicolons to separate criteria in Metadata; commas inside criterion or control-domain names are content. Use
-`Not applicable` when no criteria were declared. It must be usable without opening every intermediate worker artifact
-and must not turn follow-up work into an implementation plan. Direct Evidence must carry exact revisions or versions,
-not only `current`, `latest`, `HEAD`, or working-tree labels; each option must cite exact Evidence IDs rather than a
-grouped or range reference.
+Apply the template's Assessment Criteria rules to supplied and recovered criteria. Direct Evidence must carry exact
+revisions or versions. Avoid `current`, `latest`, `HEAD` and working-tree labels alone. Cite exact Evidence IDs for
+each option without grouping them or using ranges.
 Every Evidence ID cited by a decision, assessment, check, finding, option, or recommendation must either appear in
 Direct Evidence or have a source-specific Method and Evidence row with an exact locator or command and a substantive
 observation; generic artifact placeholders are not traceability. Preserve named material integration participants or
@@ -276,9 +298,9 @@ Use these exact completed-run dispositions:
 | `review_spike` | `Changes required` | `completed` | `completed` | `partially_solved` |
 | `review_spike` | `Inconclusive` | `completed` | `completed` | `partially_solved` |
 
-Use `Question answered` only when the primary decision is resolved by current-run evidence. If the recommendation is
-conditional on an unresolved decision or indispensable evidence gate, use `Partially answered` even when the run has a
-useful architectural direction.
+Use `Question answered` only when current-run evidence resolves the primary decision. Use `Partially answered` for a
+useful direction that still depends on an unresolved decision or indispensable evidence. A later implementation or
+activation check alone does not make an otherwise resolved answer partial.
 
 Use `blocked` only when runtime, permission, environment, or indispensable-evidence failure prevents the selected graph
 from completing. Exhausting the declared budget with useful evidence is `Inconclusive` or `Partially answered`, not a
@@ -313,6 +335,19 @@ evidence references. For a design handoff, include each requested brief or scree
 behaviors, states, observed prototype differences, and unexercised behavior. Before publishing, the Documenter checks
 that the draft covers those details and records any evidence gaps. Use accepted current-run observations for the
 comparison and preserve the review limits.
+
+Consolidate user-facing findings in `spike_report.md`. Follow the report template for criteria, direct answers,
+recommendations and handoff. Choose the objective's disposition from accepted evidence and remaining limitations.
+Keep the required work record and supporting evidence. Do not create a separate findings document.
+
+Before publishing, reconcile Method and Evidence with `required_review_rows`. Automatically repair missing, grouped
+or mislabeled coverage using the supplied rows and accepted observations. Keep one row per required input with its
+exact locator. Follow the shared input gate for review status and limitations. Report unresolved
+`required_review_warnings` as gaps. Never infer review from registration or invent an observation.
+
+Repair candidate errors against the accepted evidence and retry the packaged publisher within the existing limits.
+Publication consumes the candidate. For later report corrections, copy the published report to the candidate path,
+edit the copy and republish. Never move or edit the valid report in place. For packet-only edits use `--check-packet`.
 
 ## Gates
 

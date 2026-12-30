@@ -48,10 +48,15 @@ except ModuleNotFoundError:
     from scripts.run_input_manifest import load_manifest, required_review_errors
 
 
-def _declared_spike_criteria(value: object) -> list[str]:
+def _declared_spike_criteria(value: object, assessed: list[dict[str, str]]) -> list[str]:
     text = normalized_metadata_value(value)
     if not text or text.lower().startswith("none declared") or _is_not_applicable(text):
         return []
+    # Keep a single matching domain intact before falling back to legacy comma-separated lists.
+    if ";" not in text and len(assessed) == 1 and _normalized_spike_criterion(text) == _normalized_spike_criterion(
+        assessed[0].get("Criterion or domain", "")
+    ):
+        return [text]
     separator = r"\s*;\s*" if ";" in text else r"\s*,\s*"
     return [item.strip() for item in re.split(separator, text) if item.strip()]
 
@@ -420,11 +425,13 @@ def technical_spike_report_errors(
         "Criterion or domain", "Evidence refs", "Assessment", "Gap or limitation", "Required next evidence or decision",
     )):
         errors.append("spike_report.md requires one complete assessment-criteria or Not applicable row")
-    declared_criteria = _declared_spike_criteria(metadata.get("Assessment criteria or control domains", ""))
     assessed_criteria = [
         row for row in criteria
         if not _is_not_applicable(row.get("Criterion or domain", ""))
     ]
+    declared_criteria = _declared_spike_criteria(
+        metadata.get("Assessment criteria or control domains", ""), assessed_criteria
+    )
     if declared_criteria and len(assessed_criteria) != len(declared_criteria):
         errors.append(
             "spike_report.md Assessment Criteria must contain one row per declared criterion or control domain "

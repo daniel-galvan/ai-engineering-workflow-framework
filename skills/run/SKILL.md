@@ -39,7 +39,9 @@ invocation: run package preflight first, then the required status projection, be
 ## Test scope
 
 After package preflight, apply the shared [Test Scope](../../contracts/workflow_execution.md#test-scope) rule before
-selecting or authorizing tests. Run preparation includes that rule in each worker packet.
+selecting or authorizing tests. For technical decisions, apply
+[Engineering recommendations](../../contracts/workflow_execution.md#engineering-recommendations). Run preparation
+includes both rules in each worker packet.
 
 ## Browser Access
 
@@ -684,7 +686,7 @@ reads. Do not use the in-app browser, including for previews and hidden tabs. Fo
    For Technical Spike, assign the supplied work-item input and `work_item_read` to `spike-context`; a completed
    handoff is invalid if that worker silently omits the read. Preparation captures the execution checkout revision in
    the packet before worker analysis, so workers must not replace it with `Unknown`.
-   Apply the Technical Spike playbook's first context and Documenter assignment rules to their guarded objectives.
+   Apply the Technical Spike playbook's role assignments to the corresponding guarded objectives.
    `bindings`, `worker_contracts`, and activation `packets` are keyed by provider role. Read the contract's
    `worker_id` or `worker` field for its logical playbook ID; do not use a stage label as a contract lookup key.
    Use the playbook's logical worker IDs exactly: final provider role `documenter` is recorded as `handoff`,
@@ -1327,15 +1329,14 @@ receipt (or the exact unreleased-handle blocker); never leave a pending probe as
 For Technical Spike packets, `Claims.Evidence refs` may contain only exact IDs from the packet's Evidence rows.
 `CHK-*` belongs only to Experiments and Checks; map each check to its source-backed `E-*` Evidence row(s). Never use
 grouped or range identifiers such as `E-001..E-008`.
-Before marking Technical Spike fan-in passed, complete the playbook's Stage 3 cross-artifact check. If a material
-conflict remains after one correction to its owning worker, include both claims, their evidence, and the unresolved
-conflict in the Documenter assignment; require it to remain an explicit limitation and use `Partially answered` when
-the conclusion is affected. After every required worker returns a terminal envelope and analytical fan-in passes, set
-the matching Requested, Activated, and Executed profiles and `Profile status: executed` before activating `handoff`;
-only Technical Spike state and workflow outcome remain pre-terminal. Engineering state must already use a canonical
-enum value, never a lifecycle phrase such as `handoff pending finalization`; choose `understood` only when the
-problem and material scope are evidence-backed, otherwise use `unknown`. The Coordinator records this value in the
-prepared packet before Documenter activation, and the Documenter preserves it unchanged.
+Follow Technical Spike Stages 3 and 4 for reconciliation and disposition. Pass the accepted evidence and remaining
+limitations to the Documenter without prescribing the result. After every required worker returns a terminal envelope
+and analytical fan-in passes, set the matching Requested, Activated, and Executed profiles and
+`Profile status: executed` before activating `handoff`. Only Technical Spike state and workflow outcome remain
+pre-terminal. Engineering state must already use a canonical enum value, never a lifecycle phrase such as
+`handoff pending finalization`. Choose `understood` only when the problem and material scope are evidence-backed,
+otherwise use `unknown`. The Coordinator records this value in the prepared packet before Documenter activation, and
+the Documenter preserves it unchanged.
 Before activating `handoff`, assert the prepared packet already contains all required identity, input, repository,
 worker, synchronization, and artifact rows; the Documenter aggregates them and does not reconstruct missing immutable
 values. For Technical Spike, that assertion must include the durable artifact row for

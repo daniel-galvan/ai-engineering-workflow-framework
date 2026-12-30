@@ -27,7 +27,9 @@ from scripts.provider_runtime import (
     strict_json_loads,
 )
 from scripts.worker_runtime_evidence import strict_json_loads as worker_strict_json_loads
+from scripts.run_input_manifest import required_review_errors
 from scripts.validate_worker_runtime import activation_packet_errors
+from scripts.validation.markdown import markdown_table
 
 
 PARENT = "00000000-0000-0000-0000-000000000001"
@@ -69,7 +71,7 @@ class ParentContext(unittest.TestCase):
         return parent_context_audit(self.source, **kwargs)
 
     def test_required_review_is_repaired_and_missing_evidence_does_not_block_preparation_or_recovery(self):
-        spec, mock, optional = (f"https://example.com/{name}" for name in ("spec?rev=1", "mock", "optional"))
+        spec, mock, optional = (f"https://example.com/{name}" for name in ("spec?rev=1|2", "mock", "optional"))
         started = datetime.now().astimezone().isoformat()
         prompt = "\n".join((
             "\\## Required evidence\\", f"\\- Spec — [requirements]({spec})\\", f"\\- Mock — {mock}\\",
@@ -100,14 +102,33 @@ class ParentContext(unittest.TestCase):
         ])
         manifest = Path(run["artifact_root"]) / "run_inputs.json"
         frozen = manifest.read_bytes()
-        self.assertEqual({row["Input ID"] for row in json.loads(frozen)["inputs"] if row.get("Required review")},
-                         {"IN-001"})
+        saved = json.loads(frozen)
+        self.assertEqual({row["Input ID"] for row in saved["inputs"] if row.get("Required review")}, {"IN-001"})
+
+        def documenter_contract(prepared):
+            packets = json.loads(Path(prepared["activation_packet_bundle"]["path"]).read_text())["packets"]
+            return packets["documenter"]["worker_contract"]
+
+        contract = documenter_contract(run)
+        self.assertEqual(contract["required_review_warnings"], run["required_review_warnings"])
+        [draft] = contract["required_review_rows"]
+        template = (Path(__file__).parents[1] / "templates/spike_report.md").read_text()
+        header = template.split("## Method and Evidence\n", 1)[1].strip().splitlines()[:2]
+        report = "\n".join(["## Method and Evidence", *header, draft])
+        [coverage] = markdown_table(report, "## Method and Evidence")
+        self.assertEqual((coverage["Input ID"], coverage["Method or source"]), ("IN-001", spec))
+        self.assertTrue(required_review_errors(saved, [coverage]))
+        coverage.update({"Evidence ID": "E-001", "Observation": "Access denied", "Status": "Unavailable",
+                         "Limitation": "Could not verify the specification"})
+        self.assertEqual(required_review_errors(saved, [coverage]), [])
+
         self.rows.extend(({"type": "turn_context", "timestamp": started, "payload": {"turn_id": CHILD}},
                           message(CHILD, "RECOVER")))
         self.audit()
         resumed = prepare_run(self.root, "ITEM-1", "technical_spike", None, True, input_manifest=manifest, **args)
         self.assertEqual(resumed["run_id"], run["run_id"])
         self.assertEqual(resumed["required_review_warnings"], run["required_review_warnings"])
+        self.assertEqual(documenter_contract(resumed), contract)
         self.assertEqual(manifest.read_bytes(), frozen)
 
     def test_runtime_log_fragments_allow_unfinished_tails_and_reject_complete_corruption(self):

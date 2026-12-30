@@ -13,7 +13,8 @@ from scripts.validation.provider_policy import validate_provider_policy
 class WorkerModelPolicy(unittest.TestCase):
     def test_workers_receive_canonical_guidance_in_every_playbook(self):
         contract = (BUNDLED_AGENTS.parents[2] / "contracts" / "workflow_execution.md").read_text()
-        headings = ("## Test Scope", "### Scoped Document Review", "## Worker Response Corrections")
+        headings = ("## Test Scope", "### Scoped Document Review", "## Worker Response Corrections",
+                    "### Engineering recommendations")
         sections = [heading + "\n\n" + contract.split(heading + "\n\n", 1)[1].split("\n\n#", 1)[0].strip()
                     for heading in headings]
         with tempfile.TemporaryDirectory() as directory:

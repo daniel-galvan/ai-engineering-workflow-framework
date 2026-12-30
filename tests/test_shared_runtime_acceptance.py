@@ -802,7 +802,16 @@ class SharedRuntimeAcceptance(unittest.TestCase):
                 report = first_packets["documenter"]["worker_contract"]["instructions"]
                 self.assertIn("observed screens and behaviors", context)
                 self.assertIn("before activating `spike-context`", context)
+                self.assertIn("acceptance criteria", context)
+                self.assertIn("engineering questions", context)
                 self.assertIn("named components", report)
+                self.assertIn("copy the published report", report)
+                self.assertNotIn("required_review_rows", first_packets["documenter"]["worker_contract"])
+                for role, phrase in (("solution_architect", "smallest viable scope"),
+                                     ("repository_integrator", "observable results"),
+                                     ("reviewer", "simpler safe option")):
+                    if role in roles.values():
+                        self.assertIn(phrase, first_packets[role]["worker_contract"]["instructions"])
                 self.assertIn("Before publishing", report)
                 self.assertIn(required_stage, runtime.activation_packet_errors(Path(bundle["path"]), "documenter", bundle["sha256"]))
                 self.assertEqual(set(stage(packet_path, **stage_args)["accepted_workers"]), set(roles) - {"handoff"})
@@ -819,7 +828,7 @@ class SharedRuntimeAcceptance(unittest.TestCase):
                 self.assertEqual(resumed["run_id"], run["run_id"])
                 bundle = resumed["activation_packet_bundle"]
                 resumed_packets = json.loads(Path(bundle["path"]).read_text())["packets"]
-                for role in ("current_state_investigator", "documenter"):
+                for role in roles.values():
                     self.assertEqual(resumed_packets[role]["worker_contract"]["instructions"],
                                      first_packets[role]["worker_contract"]["instructions"])
                 self.assertIn(required_stage, runtime.activation_packet_errors(Path(bundle["path"]), "documenter", bundle["sha256"]))

@@ -11,8 +11,8 @@ depends_on:
 
 # Technical Spike Report
 
-Create this file at `.thoughts/<WORK-ITEM-ID>/run/spike_report.md`. Keep it bounded to the declared question and
-evidence budget. It is a learning artifact, not an implementation plan or authorization to change production systems.
+Draft `spike_report.candidate.md` beside the finalization packet. Use the Technical Spike publisher to create
+`spike_report.md`. Stay within the question and evidence budget. The report does not authorize implementation.
 
 ## Metadata
 
@@ -21,7 +21,7 @@ evidence budget. It is a learning artifact, not an implementation plan or author
 | Work item | |
 | Objective | `execute_spike` / `review_spike` |
 | Primary question | |
-| Assessment criteria or control domains | None declared / semicolon-separated criteria or control domains |
+| Assessment criteria or control domains | Supplied and recovered criteria separated by semicolons / None declared |
 | Timebox or evidence budget | |
 | Success criterion | |
 | Execution profile | `standard` / `deep` |
@@ -66,9 +66,9 @@ material.
 | --- | --- | --- | --- | --- | --- |
 | | | | | Verified / Inferred / Contradicted / Unknown | |
 
-For required-source rows, use the shared
+For required sources, use the review statuses in the shared
 [Input Delivery and Consumption Gate](../contracts/workflow_execution.md#input-delivery-and-consumption-gate).
-Put the locator in Method or source. Describe the review and its finding or access failure in Observation.
+The status examples above apply to other evidence. Describe the review and its finding or access failure in Observation.
 Leave Input ID blank for evidence without a corresponding registered input.
 
 For every Evidence ID cited by a decision, assessment, check, finding, option, or recommendation, either include an
@@ -104,9 +104,9 @@ Use `Confirmed fact`, `Assumption or hypothesis`, `Open decision`, or `Recommend
 
 ## Assessment Criteria
 
-When the run declares evaluation criteria, assess each one against the evidence with one row per declared criterion or
-control domain. Do not convert an unknown into a gap or a satisfied control. Use one `Not applicable` row when no
-external criteria or control baseline was declared.
+Include applicable criteria from both the request and selected governing sources in Metadata. Use one matching row
+per criterion or control domain. Group related checks only when their individual outcomes remain clear. Preserve
+unknowns and explain unavailable sources. Use one `Not applicable` row only when no criteria apply.
 
 | Criterion or domain | Evidence refs | Assessment | Gap or limitation | Required next evidence or decision |
 | --- | --- | --- | --- | --- |
@@ -124,8 +124,9 @@ replace its `E-*` evidence reference.
 
 ## Findings
 
-List only findings supported by the evidence above. Keep facts, inferences, and unresolved unknowns distinct. Include
-the exact Evidence IDs that directly support each finding.
+Answer each material engineering question from the request and selected sources directly. Cite exact Evidence IDs.
+Distinguish verified behavior, recommended defaults and unresolved decisions. For a review, identify the target's
+answer or omission and its impact.
 
 ## Options and Tradeoffs
 
@@ -142,6 +143,10 @@ State the answer or best-supported direction, confidence, rationale, and materia
 Evidence IDs supporting the answer and rationale. `Inconclusive` is valid when the budget was exhausted without enough
 evidence.
 
+For proposed changes, identify the minimum viable scope, deferred work and what would justify it. Include a proposed
+work breakdown only when the request or governing work item calls for one. Keep it at the level of outcomes and
+dependencies. Leave implementation planning to Feature Delivery.
+
 ## Reference Comparison
 
 Complete this only after the independent recommendation. For `execute_spike` with no declared comparison reference,
@@ -152,6 +157,8 @@ or for `review_spike`, use one `Not applicable` row.
 | | | | |
 
 ## Remaining Unknowns and Follow-up
+
+Include only remaining gaps. In Why it matters, identify the first affected step and whether work can proceed.
 
 | Unknown or follow-up | Why it matters | Owner | Next evidence or decision |
 | --- | --- | --- | --- |
@@ -168,5 +175,5 @@ Use the exact disposition allowed by the Technical Spike playbook for the select
 | Budget status | within_budget / exhausted_with_useful_result / exceeded_during_finalization / stopped_by_indispensable_evidence |
 | Feature Delivery handoff | Ready to consume / Needs follow-up / Not applicable |
 
-Do not claim Feature Delivery readiness here. When implementation planning is the next action, identify the evidence a
-later Feature Delivery run should consume and the unresolved decisions it must still validate.
+Separate the Spike conclusion from whether planning can start and what must be verified before activation. Identify
+the evidence a later Feature Delivery run can consume and the decisions it must still validate.

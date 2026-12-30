@@ -573,7 +573,8 @@ def _write_activation_packets(
 ) -> dict[str, str]:
     execution_contract = (ROOT / "contracts" / "workflow_execution.md").read_text()
     shared_guidance = []
-    for heading in ("## Test Scope", "### Scoped Document Review", "## Worker Response Corrections"):
+    for heading in ("## Test Scope", "### Scoped Document Review", "## Worker Response Corrections",
+                    "### Engineering recommendations"):
         section = re.search(rf"^{re.escape(heading)}\n\n(.*?)(?=^#{{1,6}} |\Z)", execution_contract, re.M | re.S)
         if not section or not section[1].strip():
             raise ValueError(f"missing workflow contract section: {heading}")
@@ -4299,12 +4300,29 @@ def prepare_run(
         manifest["worker_contracts"]["documenter"] = {"worker_id": "handoff",
             "output": str(artifact_root / "finalization_packet.json")}
         spike_playbook = (ROOT / "playbooks/technical_spike.md").read_text()
-        for role, heading in (("current_state_investigator", "First context assignment"),
-                              ("documenter", "First Documenter assignment")):
+        headings = {
+            "current_state_investigator": "First context assignment",
+            "solution_architect": "Investigation assignment",
+            "repository_integrator": "Integration assignment",
+            "reviewer": "Review assignment",
+            "documenter": "First Documenter assignment",
+        }
+        for role in roles.values():
+            heading = headings[role]
             section = re.search(rf"^#### {heading}\n\n(.*?)(?=^#{{1,6}} |\Z)", spike_playbook, re.M | re.S)
-            if not section:
+            if not section or not section[1].strip():
                 raise ValueError("missing Technical Spike playbook section: " + heading)
             manifest["worker_contracts"][role]["instructions"] = section[1].strip()
+        documenter = manifest["worker_contracts"]["documenter"]
+        if required_review_warnings:
+            documenter["required_review_warnings"] = required_review_warnings
+        rows = []
+        for source in run_inputs["inputs"]:
+            if source.get("Required review") is True:
+                locator = source["Source or path"].replace("|", r"\|")
+                rows.append(f"|  | {source['Input ID']} | {locator} |  |  |  |")
+        if rows:
+            documenter["required_review_rows"] = rows
         manifest["worker_result_merger"] = str(ROOT / "scripts/merge_techops_result.py")
         manifest["documenter_packet_stager"] = str(ROOT / "scripts/stage_documenter_packet.py")
     for agent, contract in manifest.get("worker_contracts", {}).items():

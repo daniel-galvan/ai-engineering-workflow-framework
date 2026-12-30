@@ -343,7 +343,7 @@ def dispatch_notice(packet: dict, message: str, path: Path) -> str:
     if len(message) > 12000:
         literal_path = json.dumps(str(path.resolve()), ensure_ascii=False)
         code = f'print(open({literal_path}).read()[0:6000],end="")'
-        first_read = shlex.join(["python3", "-c", code])
+        first_read = f"python3 -c {shlex.quote(code)}"
         reading = (f"Read all {len(message)} characters in order, one literal command per tool call. No loops or variables. "
                    "Set max_output_tokens to 6000 for each read. Start with this command:\n"
                    f"{first_read}\n"

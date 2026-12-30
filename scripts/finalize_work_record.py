@@ -1116,8 +1116,9 @@ def publish_technical_spike_report(packet_path: Path, candidate_path: Path) -> N
     if candidate_path.parent != packet_path.parent or candidate_path.name != "spike_report.candidate.md":
         raise ValueError("Technical Spike report candidate must be spike_report.candidate.md beside the packet")
     if not candidate_path.is_file():
-        raise ValueError("Technical Spike report candidate is missing. Create a candidate to publish a report, "
-                         "or use --check-packet for packet edits after publication.")
+        raise ValueError("Technical Spike report candidate is missing. Create spike_report.candidate.md for first "
+                         "publication. For corrections, copy spike_report.md to the candidate path and edit the copy. "
+                         "For packet-only edits use --check-packet.")
     packet = json.loads(packet_path.read_text())
     shape_errors = _shape_errors(packet, json.loads(PACKET_TEMPLATE.read_text()), "packet")
     if shape_errors:
