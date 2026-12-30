@@ -1,14 +1,35 @@
+import hashlib
 import json
+import re
 from datetime import datetime, timedelta
 from pathlib import Path
 
 from scripts import provider_runtime, validate_worker_runtime
+from scripts.work_record_format import expand_work_record_with_snapshot, published_plan_path
 from scripts.worker_runtime_evidence import export_worker_trace
 
 
 PARENT = "00000000-0000-0000-0000-000000000101"
 CHILD = "00000000-0000-0000-0000-000000000102"
 _DISPATCH_COUNTS = {}
+
+
+def published_handoff(root, record):
+    """Only run-local link targets may differ from the verified response."""
+    def retained(match):
+        source = Path(match[1])
+        if source == root / "work_record.md":
+            return f"]({record})"
+        if source.name == "implementation_plan.md":
+            _, terminal = expand_work_record_with_snapshot((root / "work_record.md").read_text(), root)
+            target = published_plan_path(terminal)
+        else:
+            digest = hashlib.sha256(source.read_bytes()).hexdigest()
+            target = root.parent / "archive" / "_published_files" / digest / source.name
+        assert target.read_bytes() == source.read_bytes()
+        return f"]({target})"
+
+    return re.sub(r"\]\((" + re.escape(str(root)) + r"/[^)]+)\)", retained, (root / "handoff_response.md").read_text())
 
 
 def shared_test_scope():

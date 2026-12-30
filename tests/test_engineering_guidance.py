@@ -67,7 +67,12 @@ class EngineeringGuidance(unittest.TestCase):
                             self.assertEqual(delivered, row)
                             message = activation_message(packet, {"objective": "Inspect assigned scope"})
                             activation = json.loads(message.splitlines()[1])
-                            self.assertIn(test_scope, activation["developer_instructions"])
+                            guidance = activation["developer_instructions"]
+                            self.assertIn(test_scope, guidance)
+                            self.assertIn("close your own resolved review actions", guidance)
+                            if role == "documenter":
+                                self.assertIn("starting state, trigger and expected result", guidance)
+                                self.assertEqual("Epic and child tickets" in guidance, playbook == "feature_delivery")
                             contract = packet.get("worker_contract") or {}
                             if contract.get("result_response") == "strict_json_final_answer":
                                 self.assertIn("A pending audit alone does not make", contract["result_instructions"])

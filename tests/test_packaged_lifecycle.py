@@ -14,6 +14,7 @@ from uuid import UUID
 
 from scripts.provider_runtime import related_run_status_projection_source
 from scripts.review_evidence import REVIEW_FIXTURE, candidate_fingerprint
+from tests.worker_response_support import published_handoff
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -713,7 +714,8 @@ class PackagedLifecycle(unittest.TestCase):
                     target = root / name
                     if shared_layout:
                         self.assertEqual(emitted, f"Final deliverables\n\n- [{name}]({root.parent / name})\n"
-                                         f"- [work_record.md]({root.parent / 'work_record.md'})\n\n" + response.read_text())
+                                         f"- [work_record.md]({root.parent / 'work_record.md'})\n\n"
+                                         + published_handoff(root, root.parent / "work_record.md"))
                         self.assertEqual({path.name for path in root.parent.iterdir()} - {"archive", "run"},
                                          {name, "work_record.md"})
                         self.assertFalse((root.parent / name).is_symlink())
@@ -725,7 +727,10 @@ class PackagedLifecycle(unittest.TestCase):
                         self.assertEqual(emitted.encode(), response.read_bytes())
                     for path in (root / "work_record.md", root / "normalized_evidence.md",
                                  root / "fix_design_result.json", target):
-                        self.assertIn(f"]({path})", emitted)
+                        if shared_layout:
+                            self.assertIn(f"[{path.name}](", emitted)
+                        else:
+                            self.assertIn(f"]({path})", emitted)
                         self.assertTrue(path.is_file())
                     self.assertNotIn("_published_plans", emitted)
                     for heading in ("What happened:", "What the evidence shows:", "Possible mitigation:", "Broader concern:"):
@@ -1053,7 +1058,7 @@ class PackagedLifecycle(unittest.TestCase):
                             published_record = next(path for path in root.parent.glob("work_record*.md")
                                                     if remediation["run_id"] in path.read_text())
                             self.assertEqual(emitted, f"Final deliverables\n\n- [{published_record.name}]({published_record})\n\n"
-                                             + response.read_text())
+                                             + published_handoff(root, published_record))
                         else:
                             self.assertEqual(emitted.encode(), response.read_bytes())
                         delivery_receipt = json.loads((root / "handoff_delivery.json").read_text())

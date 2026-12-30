@@ -532,6 +532,12 @@ When created, the plan must include:
    and planned action or exclusion for every material behavior. Run `scripts/review_evidence.py --plan <plan-path>`;
    for an `awaiting_input` partial Draft use `--draft-plan <plan-path>` instead.
 
+### Requested ticket breakdown
+
+When the user requests an Epic and child tickets, include the recommendation in the implementation plan itself.
+Name the Epic and parent. Give each child a short scope, acceptance checks, dependencies and safe deployment order.
+Explain any changes to proposed tickets. Link detailed cases from the plan where useful.
+
 ## Gates
 
 | Gate | Pass condition |

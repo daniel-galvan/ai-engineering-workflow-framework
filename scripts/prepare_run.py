@@ -302,8 +302,10 @@ def _with_run_goal(
 ) -> dict[str, object]:
     if not workflow_objective:
         return manifest
+    # An explicit outcome can match a default objective. Keep their provenance separate.
+    outcome = _run_goal_row(requested_outcome)
     additions = (
-        _run_goal_row(requested_outcome, source, authority),
+        outcome if outcome in manifest["inputs"] else _run_goal_row(requested_outcome, source, authority),
         {
             "Input ID": "RUN-GOAL-002", "Input or artifact": f"Workflow objective: {workflow_objective}",
             "Source or path": source, "Authority": authority,
@@ -572,14 +574,17 @@ def _write_activation_packets(
     manifest: dict[str, object],
 ) -> dict[str, str]:
     execution_contract = (ROOT / "contracts" / "workflow_execution.md").read_text()
-    shared_guidance = []
-    for heading in ("## Test Scope", "### Scoped Document Review", "## Worker Response Corrections",
-                    "### Engineering recommendations"):
-        section = re.search(rf"^{re.escape(heading)}\n\n(.*?)(?=^#{{1,6}} |\Z)", execution_contract, re.M | re.S)
+
+    def guidance(document: str, heading: str) -> str:
+        section = re.search(rf"^{re.escape(heading)}\n\n(.*?)(?=^#{{1,6}} |\Z)", document, re.M | re.S)
         if not section or not section[1].strip():
             raise ValueError(f"missing workflow contract section: {heading}")
-        shared_guidance.append(section[0].strip())
-    shared_instructions = "\n\n".join(shared_guidance)
+        return section[0].strip()
+
+    shared_instructions = "\n\n".join(guidance(execution_contract, heading) for heading in (
+        "## Test Scope", "### Scoped Document Review", "## Worker Response Corrections",
+        "### Engineering recommendations",
+    ))
     worker_contracts = manifest.get("worker_contracts", {})
     contract_by_agent = {
         "sentry_current_state_investigator": worker_contracts.get("evidence_topology"),
@@ -680,6 +685,11 @@ def _write_activation_packets(
                 "or roll its timestamp back to the spawn."
             )),
         }
+        if agent == "documenter" and manifest["lifecycle"] == "planning":
+            packet["developer_instructions"] += "\n\n" + guidance(execution_contract, "### Planning handoff")
+            if manifest["playbook"] == "feature_delivery" and (packet["worker_contract"] or {}).get("implementation_plan"):
+                packet["developer_instructions"] += "\n\n" + guidance(
+                    (ROOT / "playbooks/feature_delivery.md").read_text(), "### Requested ticket breakdown")
         if agent == "documenter" and manifest.get("documenter_packet_stager") and manifest["lifecycle"] == "planning":
             packet["developer_instructions"] += (
                 "\n\nAfter your last packet edit, check the reasoning graph with "

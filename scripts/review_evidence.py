@@ -12,9 +12,11 @@ from pathlib import Path
 
 
 try:
-    from validation.markdown import table_cells
+    from validation.common import REFERENCE_ID, URL_REFERENCE
+    from validation.markdown import _fence_state, table_cells
 except ModuleNotFoundError:
-    from scripts.validation.markdown import table_cells
+    from scripts.validation.common import REFERENCE_ID, URL_REFERENCE
+    from scripts.validation.markdown import _fence_state, table_cells
 
 
 PLAN_COLUMNS = (
@@ -84,6 +86,35 @@ def applicability_errors(text: str, *, require_ready: bool = True) -> list[str]:
         if any(row[column].strip("`").lower() in PLACEHOLDERS for column in (0, 1, 2, 3, 5)):
             errors.append(f"applicability row {index} requires authority, evidence, observed check and consequence")
     errors.extend(plan_design_errors(text))
+    return errors
+
+
+def plan_reference_errors(text: str, packet: dict) -> list[str]:
+    """Resolve plan citations against the planning run that owns the evidence."""
+    if not isinstance(packet, dict) or not isinstance(packet.get("evidence"), list):
+        return ["Missing or invalid planning evidence table"]
+    known = {str(row.get("Evidence ID", "")) for row in packet["evidence"] if isinstance(row, dict)}
+    errors = []
+    fence = column = None
+    for number, line in enumerate(text.splitlines(), 1):
+        fence, marker = _fence_state(line, fence)
+        if fence or marker:
+            continue
+        line = URL_REFERENCE.sub("", line)
+        cells = table_cells(line) if line.lstrip().startswith("|") else []
+        if not cells:
+            column = None
+        elif "Evidence refs" in cells:
+            column = cells.index("Evidence refs")
+        refs = {ref for ref in REFERENCE_ID.findall(line)
+                if re.match(r"E-(?:\d|[A-Z0-9_]+-)", ref)}
+        if column is not None and column < len(cells):
+            refs.update(REFERENCE_ID.findall(cells[column]))
+        for ref in sorted(refs - known):
+            if ref.startswith(("DE-", "CL-", "A-")):
+                errors.append(f"implementation_plan.md:{number} use an Evidence ID in Evidence refs instead of {ref}")
+            else:
+                errors.append(f"implementation_plan.md:{number} references missing evidence {ref}")
     return errors
 
 
@@ -466,6 +497,15 @@ def delivery_evidence_fixture(root: Path) -> tuple[Path, str, str]:
 
 def self_test() -> None:
     assert applicability_errors(PLAN_FIXTURE) == []
+    packet = {"evidence": [{"Evidence ID": "E-FD-1"}]}
+    refs = "Use E-FD-1 and DE-FD-2.\n```\nE-EXAMPLE-3\n```\n| Question | Evidence refs |\n| --- | --- |\n"
+    assert not plan_reference_errors(refs + "| Why? | E-FD-1 |", packet)
+    assert plan_reference_errors(refs + "| Why? | E-FD-1, E-FD-007 |", packet) == [
+        "implementation_plan.md:7 references missing evidence E-FD-007"]
+    assert "use an Evidence ID" in plan_reference_errors(refs + "| Why? | DE-FD-1 |", packet)[0]
+    assert plan_reference_errors("See E-IA-unlinked.", packet)
+    assert not plan_reference_errors(refs + "| Why? | [E-FD-1](https://example.test/E-404) |", packet)
+    assert plan_reference_errors("Run [E-IA-002] before rollout.", packet)
     assert review_report_errors(REVIEW_FIXTURE, require_accepted=True) == []
     for value in ("unverified", "bogus"):
         assert applicability_errors(PLAN_FIXTURE.replace("| required |", f"| {value} |"))
@@ -560,6 +600,15 @@ if __name__ == "__main__":
                     errors = applicability_errors(value)
                 else:
                     errors = review_report_errors(value, require_accepted=args.require_accepted)
+            if args.packet or args.plan or args.draft_plan:
+                plan = args.plan or args.draft_plan or args.packet.with_name("implementation_plan.md")
+                path = args.packet or plan.with_name("finalization_packet.json")
+                if plan.is_file() and path.is_file():
+                    owner = packet if args.packet else json.loads(path.read_text())
+                    if not isinstance(owner, dict) or not isinstance(owner.get("identity", {}), dict):
+                        raise ValueError("Invalid planning packet")
+                    if owner.get("identity", {}).get("Lifecycle") == "planning":
+                        errors.extend(plan_reference_errors(plan.read_text() if args.packet else value, owner))
         except (OSError, ValueError) as error:
             errors = [str(error)]
         print(json.dumps({"status": "failed" if errors else "passed", "errors": errors}))

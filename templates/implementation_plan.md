@@ -41,8 +41,8 @@ source-environment paths, and remains non-executable until its approval status i
 
 # Plain-Language Summary
 
-Briefly explain the problem, the proposed change, why it is needed, and any important uncertainty or decision. Use
-common words and define unfamiliar terms when they first matter. Keep the technical details and evidence below.
+Follow the [planning handoff](../contracts/workflow_execution.md#planning-handoff). Use short sentences and common
+words. Explain any uncertainty that affects the decision.
 
 # Metadata
 

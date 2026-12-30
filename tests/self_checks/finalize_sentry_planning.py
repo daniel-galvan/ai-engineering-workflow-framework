@@ -390,7 +390,8 @@ def self_test() -> None:
         assert heading == "Final deliverables"
         delivered = [Path(path) for path in re.findall(r'\[[^\]]+\]\(([^)]+)\)', links)]
         assert delivered and all(path.parent == item_root(awaiting_root) and path.is_file() for path in delivered)
-        assert canonical == (awaiting_root / "handoff_response.md").read_text()
+        from tests.worker_response_support import published_handoff
+        assert canonical == published_handoff(awaiting_root, delivered[-1])
         assert json.loads((awaiting_root / "handoff_delivery.json").read_text())["status"] == "verified"
         without_audits = dict(awaiting_packet, runtime_audits=[])
         (awaiting_root / "finalization_packet.json").write_text(json.dumps(without_audits))

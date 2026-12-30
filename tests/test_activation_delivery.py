@@ -138,6 +138,19 @@ class ActivationDelivery(unittest.TestCase):
         self.assertIn("review_evidence.py --plan", message)
         self.assertIn("review_evidence.py --draft-plan", message)
 
+    def test_launcher_command_creates_a_complete_guarded_dispatch(self):
+        launcher = (prepare.ROOT / "skills/run/SKILL.md").read_text()
+        example = launcher.split("python3 <worker_runtime_guard> ", 1)[1].split("```", 1)[0]
+        assignment = self.artifacts / "assignment.json"
+        assignment.write_text(json.dumps({"objective": "Inspect the assigned scope"}))
+        values = {"<bundle-path>": self.bundle["path"], "<manifest-bundle-hash>": self.bundle["sha256"],
+                  "<bound-role>": "current_state_investigator", "<assignment.json>": assignment,
+                  "<artifact-root>/activation_<role>_<attempt>.txt": self.artifacts / "activation_context_1.txt"}
+        args = shlex.split(example.replace("\\\n", " "))
+        result = self.command(*(values.get(arg, arg) for arg in args))
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        self.assertTrue(Path(json.loads(result.stdout)["dispatch_file"]).is_file())
+
     def test_missing_instruction_input_is_rejected_before_dispatch(self):
         instructions = self.root / "AGENTS.md"
         source = self.root / "assignment.json"

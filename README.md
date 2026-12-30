@@ -225,7 +225,7 @@ Run the framework validator after changes:
 
 ```bash
 python3 scripts/validate_library.py
-python3 scripts/validate_library.py /path/to/.thoughts/WORK-ITEM/work_record.md
+python3 scripts/validate_library.py /path/to/.thoughts/WORK-ITEM/run/work_record.md
 ```
 
 The optional path validates a terminal work record's identity, playbook-selection evidence, repository revisions, and

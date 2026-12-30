@@ -1396,12 +1396,15 @@ def _render_shared_deliverable(source: Path, content: bytes, companions: dict[Pa
         relative = path.relative_to(root) if path.is_absolute() else path
         reference = root / relative
         archived = companions.get(reference)
+        if source.name == "handoff_response.md" and (not path.is_absolute() or archived is None):
+            return match[0]
         if (archived is None and reference != source and relative.parts and ".." not in relative.parts
                 and reference.is_file()
                 and not any((root / parent).is_symlink() for parent in (*relative.parents, relative))):
             evidence = reference.read_bytes()
             archived = shared_publication_root(root) / hashlib.sha256(evidence).hexdigest() / reference.name
             _retain_shared_file(root, archived, evidence)
+            companions[reference] = archived
         if archived is None and path.is_absolute() and reference != source:
             return match[0]
         if reference == source:
@@ -1461,11 +1464,13 @@ def snapshot_shared_deliverables(root: Path, terminal: dict) -> None:
     terminal["published_deliverables"] = {"bundle": bundle, "files": files}
 
 
-def publish_shared_deliverables(root: Path, terminal: dict, *, record_content: bytes | None = None) -> list[Path]:
-    """Place finished documents at the shared item root after delivery validation."""
+def publish_shared_deliverables(
+    root: Path, terminal: dict, *, record_content: bytes | None = None,
+) -> tuple[list[Path], dict[Path, Path]]:
+    """Return item-root publications and the stable link targets used in the record."""
     item = item_root(root)
     if item == root:
-        return []
+        return [], {}
     if "published_deliverables" not in terminal:
         # Older finalized records keep their original handoff bytes.
         terminal = dict(terminal)
@@ -1479,6 +1484,9 @@ def publish_shared_deliverables(root: Path, terminal: dict, *, record_content: b
             raise ValueError("shared_deliverable_snapshot_invalid:" + source.name)
         contents[source] = data
     if record_content is not None:
+        # A partial plan stays with its relative links in the saved bundle.
+        if root / "implementation_plan.md" not in artifacts and (plan := published_plan_path(terminal)):
+            artifacts[root / "implementation_plan.md"] = plan
         source = root / "work_record.md"
         contents[source] = _render_shared_deliverable(source, record_content, artifacts)
     published = []
@@ -1488,7 +1496,8 @@ def publish_shared_deliverables(root: Path, terminal: dict, *, record_content: b
             target = item / f"{source.stem}.{run_id}{source.suffix}"
         _retain_exact(target, data, "shared_deliverable_path_conflict:" + target.name, staging_root=root)
         published.append(target)
-    return published
+        artifacts.setdefault(source, target)
+    return published, artifacts
 
 
 def finalize(
@@ -2666,8 +2675,8 @@ def main() -> int:
             verify_presentation(canonical, proposed, prefix, suffix)
             published_paths = []
             if terminal:
-                published_paths = publish_shared_deliverables(packet_path.parent, terminal,
-                                                               record_content=record_text.encode())
+                published_paths, targets = publish_shared_deliverables(
+                    packet_path.parent, terminal, record_content=record_text.encode())
             receipt = {"status": "verified", "run_id": json.loads(packet_path.read_text())["identity"]["Run ID"],
                        "canonical_sha256": hashlib.sha256(canonical).hexdigest(),
                        "presentation_prefix": prefix.decode("utf-8"),
@@ -2690,7 +2699,11 @@ def main() -> int:
             if args.publish_response and published_paths:
                 links = "".join(f"- {_artifact_link(str(path), packet_path.parent)}\n" for path in published_paths)
                 deliverables = f"Final deliverables\n\n{links}\n".encode()
-                emitted = prefix + deliverables + proposed[len(prefix):]
+                # Reuse the record's verified targets without rewriting user presentation text.
+                end = len(prefix) + len(canonical)
+                stable = _render_shared_deliverable(packet_path.parent / "handoff_response.md",
+                                                    proposed[len(prefix):end], targets)
+                emitted = prefix + deliverables + stable + proposed[end:]
                 receipt["emitted_sha256"] = hashlib.sha256(emitted).hexdigest()
             (packet_path.parent / "handoff_delivery.json").write_text(json.dumps(receipt, indent=2) + "\n")
             if args.publish_response:

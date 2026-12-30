@@ -109,7 +109,7 @@ native-binding tests supply their own identity and records. Packaged self-checks
 To validate a terminal work record's identity and referential integrity, supply its path:
 
 ```bash
-python3 scripts/validate_library.py /path/to/.thoughts/WORK-ITEM/work_record.md
+python3 scripts/validate_library.py /path/to/.thoughts/WORK-ITEM/run/work_record.md
 ```
 
 The validator checks document semantic versions, Markdown prose width and table structure, TOML syntax, playbook

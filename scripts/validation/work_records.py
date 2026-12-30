@@ -67,9 +67,9 @@ try:
 except ModuleNotFoundError:
     from scripts.asset_manifest import ASSET_MANIFEST_FILENAME, asset_plan_errors, validate_asset_manifest
 try:
-    from review_evidence import applicability_errors, completed_review_errors, draft_plan_errors
+    from review_evidence import applicability_errors, completed_review_errors, draft_plan_errors, plan_reference_errors
 except ModuleNotFoundError:
-    from scripts.review_evidence import applicability_errors, completed_review_errors, draft_plan_errors
+    from scripts.review_evidence import applicability_errors, completed_review_errors, draft_plan_errors, plan_reference_errors
 try:
     from run_input_manifest import load_manifest
 except ModuleNotFoundError:
@@ -320,6 +320,10 @@ def _validate_work_record(path: Path, require_terminal: bool = False, *, allow_u
             fail(f"{path}: work record is not terminal or lacks Run and Evaluation Identity")
         if not allow_unreleased:
             return ""
+    plan_path = path.parent / "implementation_plan.md"
+    if snapshot and identity.get("Lifecycle") == "planning" and plan_path.is_file():
+        for error in plan_reference_errors(plan_path.read_text(), snapshot):
+            fail(f"{path}: {error}")
     for error in reasoning_record_errors(text):
         fail(f"{path}: {error}")
     selection = markdown_table(text, "# Playbook Selection")

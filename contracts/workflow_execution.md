@@ -439,6 +439,9 @@ For a response-format correction, finish the remaining authorized work from the 
 completed work, avoid repeating completed side effects, and report any genuine blocker. A valid response alone does
 not establish task completion.
 
+On re-review, close your own resolved review actions with the same IDs and cite the new evidence. Leave future
+implementation and validation work open. Follow the [ownership rules](claims.md) for corrections to accepted rows.
+
 ## Evidence-to-Hypothesis Gate
 
 A diagnosis or fix-design worker MUST pass this gate before returning
@@ -1460,8 +1463,9 @@ For a successful or failed terminal handoff, the finalizer retains an exact cont
 the layout's history directory. A shared terminal handoff links to its immutable published plan. The finalizer also
 retains local files referenced by relative inline and reference Markdown links inside the run root. It verifies the
 plan and its retained files when rendering or recovering the handoff. External, missing, symlinked, and outside-run
-targets are excluded. The active plan remains the working and approval input. Using retained copies as current-run
-inputs requires explicit authorization.
+targets are excluded. After verifying the canonical response, the shared publisher points chat links to the delivered
+work record and retained evidence so a later run cannot redirect them. The active plan remains the working and
+approval input. Using retained copies as current-run inputs requires explicit authorization.
 
 Before using any execution, primary, additional, source, or destination repository as evidence, record its declared and
 resolved path, repository role, branch or detached state, full revision, clean status, canonical Git identity, and
@@ -1676,6 +1680,14 @@ the Documenter's own `handoff` result to remain pending. After publication, the 
 
 Once the final Documenter is activated, it is the sole writer for its assigned non-record artifacts and packet. The
 Coordinator invokes the renderer but MUST NOT edit the packet or rendered record.
+
+### Planning handoff
+
+When writing a plan, open with the proposed change, its effect and the next decision. Keep technical detail below.
+Carry each accepted safety case into the relevant test or acceptance criteria with its
+starting state, trigger and expected result. Check these against the final review before delivery.
+Link supporting detail instead of repeating it across sections. Use only current Evidence IDs in `Evidence refs`.
+Flag stale actions for their owner to reconcile before publication. Preserve accepted worker rows.
 
 ## Final Handoff Reconciliation
 

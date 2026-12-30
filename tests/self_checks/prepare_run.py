@@ -328,6 +328,13 @@ def self_test() -> None:
         assert feature_defaults["worker_contracts"]["feature_asset_inventory"]["contract"] == str(
             ASSET_MANIFEST_TEMPLATE
         )
+        explicit = json.loads(input_source.read_text())
+        explicit["inputs"].append(_run_goal_row("implementation_plan"))
+        goal_run = prepare_run(execution, "ITEM-EXPLICIT-OUTCOME", "feature_delivery", None, False,
+                               input_data=explicit)
+        goal_rows = json.loads(Path(goal_run["run_input_manifest"]["path"]).read_text())["inputs"]
+        assert [row for row in goal_rows if row["Input ID"] == "RUN-GOAL-001"] == [_run_goal_row("implementation_plan")]
+        assert next(row for row in goal_rows if row["Input ID"] == "RUN-GOAL-002") == feature_by_id["RUN-GOAL-002"]
         feature_bundle = json.loads(Path(feature_defaults["activation_packet_bundle"]["path"]).read_text())
         assert feature_bundle["packets"]["current_state_investigator"]["worker_contract"]["asset_inventory"]["output"].endswith(
             "asset_manifest.json"

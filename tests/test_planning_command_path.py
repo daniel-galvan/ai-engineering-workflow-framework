@@ -24,6 +24,7 @@ from scripts import finalize_work_record as finalizer
 from scripts.provider_runtime import related_run_status_projection_source, targeted_wait_projection_source
 from scripts.runtime_checks import context_trace_errors
 from tests import test_packaged_lifecycle as packaging
+from tests.worker_response_support import published_handoff
 
 
 class PlanningCommandPath(unittest.TestCase):
@@ -1176,11 +1177,14 @@ class PlanningCommandPath(unittest.TestCase):
                 original_plan = plan.read_text()
                 invalid_plan = original_plan.replace(" | required | ", " | verified existing behavior | ", 1)
                 self.assertNotEqual(invalid_plan, original_plan)
-                plan.write_text(invalid_plan)
+                plan.write_text(invalid_plan + "\nCheck [E-FD-999] before release.\n")
+                preview = command("review_evidence.py", "--packet", packet_path, expected=1)
+                self.assertIn("references missing evidence E-FD-999", preview)
                 command("validate_worker_runtime.py", *followup_guard)
                 invalid = command("finalize_work_record.py", *finalize, "--check-packet", expected=2)
                 self.assertIn("Primary goal does not match the prepared workflow objective", invalid)
                 self.assertIn("invalid disposition", invalid)
+                self.assertIn("references missing evidence E-FD-999", invalid)
                 plan.write_text(original_plan.replace("# Behavior Applicability", "# Applicability", 1))
                 invalid = command("finalize_work_record.py", *finalize, "--check-packet", expected=2)
                 self.assertIn("requires exactly one # Behavior Applicability", invalid)
@@ -1316,16 +1320,17 @@ class PlanningCommandPath(unittest.TestCase):
             emitted = command("finalize_work_record.py", "--packet", packet_path, "--publish-response", response,
                               merge_output=True)
             canonical = response.read_text()
-            publication_prefix = emitted.removesuffix(canonical)
             if shared_layout:
                 finished_record = item / "work_record.md"
                 if publication_collision:
                     self.assertEqual(finished_record.read_text(), "Prior work record\n")
-                    self.assertNotIn(f"]({finished_record})", publication_prefix)
+                    self.assertNotIn(f"]({finished_record})", emitted)
                     finished_record = item / f"work_record.{run['run_id']}.md"
                 finished_document = item / ("implementation_plan.md" if plan_action == "create" else "clarification_brief.md")
+                self.assertNotIn(f"]({root}/", emitted)
+                published_body = published_handoff(root, finished_record)
                 self.assertEqual(emitted, f"Final deliverables\n\n- [{finished_document.name}]({finished_document})\n"
-                                 f"- [{finished_record.name}]({finished_record})\n\n" + canonical)
+                                 f"- [{finished_record.name}]({finished_record})\n\n" + published_body)
                 self.assertTrue(finished_document.is_file())
                 delivery = json.loads((root / "handoff_delivery.json").read_text())
                 self.assertEqual(delivery["emitted_sha256"], hashlib.sha256(emitted.encode()).hexdigest())
@@ -1360,19 +1365,23 @@ class PlanningCommandPath(unittest.TestCase):
                     self.assertTrue(Path(receipt_link).is_file())
                 self.assertEqual((saved.parent / "run_inputs.json").read_bytes(), (root / "run_inputs.json").read_bytes())
                 finished = finalizer.published_shared_artifacts(terminal)
-                plan_link = finished.get(plan, plan)
+                plan_link = finished.get(plan, saved if shared_layout else plan)
                 self.assertIn(str(plan_link), emitted)
                 if shared_layout and plan_action == "create":
                     self.assertEqual(plan_link.read_bytes(), (item / plan.name).read_bytes())
-                self.assertIn(str(root / "work_record.md"), emitted)
-                self.assertNotIn(str(saved), emitted)
+                self.assertIn(str(finished_record if shared_layout else root / "work_record.md"), emitted)
+                if plan_link != saved:
+                    self.assertNotIn(str(saved), emitted)
                 if playbook == "feature_delivery":
                     companions = ["asset_manifest.json"]
                     if plan_action == "create_draft":
                         companions.append("clarification_brief.md")
                     for name in companions:
                         self.assertEqual((saved.parent / name).read_bytes(), (root / name).read_bytes())
-                        self.assertIn(f"]({finished.get(root / name, root / name)})", emitted)
+                        if shared_layout:
+                            self.assertIn(f"[{name}](", emitted)
+                        else:
+                            self.assertIn(f"]({root / name})", emitted)
                 raw_packet = json.loads(packet_path.read_text())
                 finalizer.verify_recovery_record(packet_path, root / "work_record.md", raw_packet, receipt, package)
                 plan.write_bytes(b"A later run's plan\n")
@@ -2037,10 +2046,10 @@ class PlanningCommandPath(unittest.TestCase):
                     published_record = item / f"work_record.{run['run_id']}.md"
                     published_record_content = published_record.read_bytes()
                     self.assertIn(run["run_id"].encode(), published_record_content)
-                    self.assertEqual(emitted, f"Final deliverables\n\n- [{published_record.name}]({published_record})\n\n" + canonical)
+                    self.assertEqual(emitted, f"Final deliverables\n\n- [{published_record.name}]({published_record})\n\n"
+                                     + published_handoff(root, published_record))
                 else:
                     self.assertEqual(emitted, canonical)
-                publication_prefix = emitted.removesuffix(canonical)
                 self.assertEqual(json.loads((root / "handoff_delivery.json").read_text())["status"], "verified")
             if late_parent_violation:
                 append(parent, "response_item", type="custom_tool_call", name="exec", input=
@@ -2109,9 +2118,10 @@ class PlanningCommandPath(unittest.TestCase):
                 canonical = response.read_bytes()
                 composed = command("finalize_work_record.py", "--packet", packet_path, "--publish-response", response,
                     "--presentation-prefix", prefix, "--presentation-suffix", suffix)
-                self.assertEqual(composed.encode(), prefix.read_bytes() + publication_prefix.encode() + canonical + suffix.read_bytes())
+                self.assertEqual(composed.encode(), prefix.read_bytes() + emitted.encode() + suffix.read_bytes())
                 self.assertEqual(response.read_bytes(), canonical)
                 self.assertEqual(closed_run_id(root), prior_run_id)
+                links = {Path(link): Path(link).read_bytes() for link in re.findall(r"\]\((/[^)]+)\)", emitted)}
                 history_root = Path(run["archive_root"]) if shared_layout else root / "runs"
                 saved = {path.relative_to(root): path.read_bytes() for path in root.rglob("*")
                          if path.is_file() and not path.is_relative_to(history_root)}
@@ -2146,6 +2156,9 @@ class PlanningCommandPath(unittest.TestCase):
                     self.assertFalse((item / "implementation_plan.md").is_symlink())
                     self.assertFalse(plan.exists())
                     plan.write_text("New run plan")
+                    for link, prior_bytes in links.items():
+                        self.assertFalse(link.is_relative_to(root))
+                        self.assertEqual(link.read_bytes(), prior_bytes)
                     self.assertEqual(plan_link.read_bytes(), (item / plan.name).read_bytes())
                 for name, content in saved.items():
                     self.assertEqual((archive / name).read_bytes(), content)

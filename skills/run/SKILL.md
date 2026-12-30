@@ -225,14 +225,10 @@ reads. Do not use the in-app browser, including for previews and hidden tabs. Fo
    run the prepared collector in ledger-refresh mode with only its parent-session, parent-thread, run-start, and
    ledger arguments; this creates or refreshes `runtime_dispatches.json`. Do not inspect that file before this call.
    Match the current-run provider handle to its exact child UUID in the refreshed `thread_mappings`, using this run's
-   activation or `SubAgentActivity` event. Then export with `--worker-thread-id <verified-child-UUID>`, `--agent`, and
-   `--trace`, omitting `--observation`; the collector derives a timestamped receipt from native inventory. Do not call
-   `list_agents` to discover worker identity or use a handle from another run. The collector resolves only that
-   current-run child. Never enumerate the native sessions directory or search other session files.
-   If the latest inventory omits this worker, use the exact single-thread `read_thread` or `wait_threads` projection
-   below for that UUID, then rerun the collector without `--observation`;
-   it derives the fresh receipt from that status probe, so no separate observation file is needed. If neither source
-   can provide a correlated status, report a collection failure. Never substitute turn completion time for
+   activation or `SubAgentActivity` event. Confirm fresh terminal status before the first trace export using
+   [the collection sequence](#worker-trace-collection). Use `list_agents` for status only, never to discover worker
+   identity. Never enumerate the native sessions directory or search other session files. If neither status source
+   provides a correlated observation, report a collection failure. Never substitute turn completion time for
    observation time.
    Do not manually reconstruct a trace or inject delivery flags. The collector derives omitted dispatch timestamps from
    its verified ledger and recognizes authenticated complete instruction reads. Missing export fields or parser errors
@@ -502,7 +498,8 @@ reads. Do not use the in-app browser, including for previews and hidden tabs. Fo
    [asset review gate](../../playbooks/feature_delivery.md#asset-inventory-and-review-gate).
    When the request explicitly names Feature Delivery `specification_assessment`, treat that as the compatible
    `specification_assessment + specification_assessment` pair even without labeled prompt fields. Include the exact
-   `RUN-GOAL-001` row below when this or another requested outcome is explicit; change only the outcome value.
+   `RUN-GOAL-001` row below for an explicit outcome, even when the objective defaults. Change only the outcome value.
+   Preparation supplies `RUN-GOAL-002`. Never add a second row for either ID.
    TechOps implementation planning uses `workflow_objective: implementation_planning` with
    `requested_outcome: implementation_plan`. Keep the canonical goal row's `Source or path` exactly
    `Current user request`; do not add session or chat wording to that field.
@@ -544,6 +541,7 @@ reads. Do not use the in-app browser, including for previews and hidden tabs. Fo
    every call site. Do not build path arrays, use `.map`, loops, helper functions, or computed/interpolated tool
    arguments; the parent audit statically checks each literal call and blocks dynamic arguments
    with `parent_tool_arguments_unavailable`.
+   Report changes in findings, decisions or blockers. Skip repeated waiting messages.
    Use chat commentary for progress. If a higher-priority instruction requires a progress tool, call it explicitly
    and separately from operational commands. Never select a tool by a computed name; keep operational calls explicit.
    Missing or ambiguous native records block preparation. `--provider-session <path>` asserts the resolved path;
@@ -774,10 +772,16 @@ reads. Do not use the in-app browser, including for previews and hidden tabs. Fo
    assignment's `input_paths` when a thread read is needed. Verify worker identity against this run's dispatch evidence;
    a reference inside a permitted source does not authorize opening another source.
    Preparation also writes exact role envelopes to the direct-child `worker_activation_packets.json` bundle and records
-   its path and hash in `role_bindings.json`. For each worker, run the manifest's `worker_runtime_guard` in activation
-   mode with `--activation-packet-bundle <path> --expected-agent <binding> --expected-bundle-sha256 <manifest-sha256>`
-   and require an allowed result immediately before that worker's spawn call. Do not batch guards after dispatching
-   workers. For a fresh Codex spawn, copy the allowed response's `launch_arguments` into `spawn_agent` alongside
+   its path and hash in `role_bindings.json`. Save the typed assignment with `objective` and optional `input_paths`.
+   Run the prepared guard immediately before each spawn or follow-up and require an allowed result.
+
+   ```bash
+   python3 <worker_runtime_guard> --activation-packet-bundle <bundle-path> \
+     --expected-agent <bound-role> --expected-bundle-sha256 <manifest-bundle-hash> \
+     --assignment <assignment.json> --dispatch-file <artifact-root>/activation_<role>_<attempt>.txt
+   ```
+
+   For a fresh Codex spawn, copy the allowed response's `launch_arguments` into `spawn_agent` alongside
    the task name and emitted activation message. The guard supplies a named role or explicit policy settings.
    Give Documenter the staged packet and accepted worker outputs. Raw accepted or rejected audit traces are
    Coordinator inputs. Give Documenter the needed facts from verified evidence and use the packet's audit rows
@@ -841,11 +845,8 @@ reads. Do not use the in-app browser, including for previews and hidden tabs. Fo
    For Feature Delivery specification assessment, the Documenter activation guard also checks that analytical
    artifacts and a populated `feature_design.md` coverage table exist. Return pre-handoff errors to the owning worker
    for one bounded correction before retrying; do not start Documenter with an unchecked coverage mapping.
-   Save the typed assignment as JSON with `objective` and optional `input_paths`; outputs, policies and bindings come
-   from the prepared contract. Pass `--assignment <path>` to the activation guard and use its returned
-   `activation_message` string directly as the spawn message. For ordinary Codex dispatch, also pass
-   `--dispatch-file <artifact-root>/activation_<role>_<attempt>.txt`. This saves the complete guarded instructions and
-   returns a compact canonical launch message with its file path and SHA256. Send that returned message verbatim.
+   The activation guard saves the complete instructions and returns `activation_message` with its file path and SHA256.
+   Send that returned message verbatim.
    The worker verifies the hash and runs the supplied read calls before analytical work. Use a new file for a changed
    assignment; do not overwrite an existing dispatch file. Never reconstruct or summarize either delivery form.
    The guard serializes the complete envelope and assignment once and returns their SHA-256. When validating a saved
@@ -1089,14 +1090,16 @@ reads. Do not use the in-app browser, including for previews and hidden tabs. Fo
    promising stateful persistence tests; include required fixture changes. Explain any external prerequisite to a local
    step. Before each worker fan-in, run `validate_worker_runtime.py --transition fan_in --provider-status completed`
    using observed current status. Run trace validation and fan-in transition validation as separate invocations;
-   `--trace` and `--transition` are mutually exclusive. Export tool activity through `worker_runtime_evidence.py` with
-   its parent session, start and ledger flags, plus
-   `--worker-thread-id <verified-child-thread-id> --agent <role> --trace <path>`.
+   `--trace` and `--transition` are mutually exclusive. A completion message alone is insufficient for export.
+
+   ### Worker trace collection
 
    Collect and validate each finished worker while independent workers continue. Start a dependent stage only after
    all its required results are accepted. Refresh `list_agents` after the worker finishes. If it omits the worker or
    lacks a fresh terminal observation, use the single-target `wait_threads` projection below with the verified child
-   UUID before exporting the trace. Run the exporter without `--observation` so it derives the status from the native
+   UUID before exporting the trace. Only then run `worker_runtime_evidence.py` with its parent session, start and ledger
+   flags, plus `--worker-thread-id <verified-child-thread-id> --agent <role> --trace <path>`.
+   Run the exporter without `--observation` so it derives the status from the native
    inventory or targeted read. It also accepts `--observation <collector-closure-json>` for a prepared collector
    receipt. If collection returns `status_projections`, execute each complete source through `functions.exec` without
    modification, then rerun the same collector; do not reformat the returned status metadata.
@@ -1614,7 +1617,8 @@ Finalization writes `handoff_response.md` and a `handoff_delivery.json` receipt 
 validation alone is not prepared-response verification. Complete delivery with
 `finalize_work_record.py --packet <packet> --publish-response <artifact-root>/handoff_response.md`.
 This validates the prepared text and records `status: verified`. For shared-layout runs, it lists the files it just
-published at the item root before the canonical text. Send the entire output unchanged.
+published at the item root and directs run-local links to the published record and retained evidence.
+Send the entire output unchanged.
 After publication, the next assistant message is the final answer containing those emitted bytes. Do not perform
 another summary pass. Publisher instructions on stderr are control messages, separate from the response on stdout.
 
