@@ -1184,7 +1184,18 @@ class PlanningCommandPath(unittest.TestCase):
                 plan.write_text(original_plan.replace("# Behavior Applicability", "# Applicability", 1))
                 invalid = command("finalize_work_record.py", *finalize, "--check-packet", expected=2)
                 self.assertIn("requires exactly one # Behavior Applicability", invalid)
-                correction = "Restore the required plan section and the prepared primary goal."
+                if not rejected_handoff:
+                    broken = json.loads(packet_path.read_text())
+                    broken["claims"].append({"Claim ID": "CL-HO-001", "Evidence refs": "E-MISSING-001"})
+                    packet_path.write_text(json.dumps(broken))
+                    preview = command("review_evidence.py", "--packet", packet_path, expected=1)
+                    self.assertIn("references missing evidence E-MISSING-001", preview)
+                    broken["runtime_audits"][0]["Last dispatch at"] = "2020-01-01T00:00:00Z"
+                    packet_path.write_text(json.dumps(broken))
+                    self.assertIn("snapshot_mismatch", command("validate_worker_runtime.py", *followup_guard, expected=2))
+                    broken["runtime_audits"] = candidate["runtime_audits"]
+                    packet_path.write_text(json.dumps(broken))
+                correction = "Restore the required plan section and primary goal and fix any invalid handoff references."
                 correction_assignment = root / "handoff-correction.json"
                 correction_assignment.write_text(json.dumps({"objective": correction,
                     "input_paths": [str(packet_path), str(source), str(plan)]}))
@@ -1206,6 +1217,7 @@ class PlanningCommandPath(unittest.TestCase):
                 plan.write_text(original_plan)
                 candidate["playbook_selection"]["Primary goal"] = "Implementation planning"
                 packet_path.write_text(json.dumps(candidate))
+                command("review_evidence.py", "--packet", packet_path)
                 append(child, "response_item", type="message", role="assistant", phase="final_answer",
                        content=[{"type": "output_text", "text": "Corrected the plan and primary goal."}])
                 append(parent, "event_msg", item={"type": "SubAgentActivity", "kind": "completed",

@@ -129,6 +129,8 @@ def _planned_outcome_staging_errors(reason: str) -> list[str]:
 def terminal_handoff_recovery_reason(errors: list) -> str:
     if not isinstance(errors, list) or len(errors) != 1 or not isinstance(errors[0], str):
         return ""
+    if errors[0].startswith("finalization_contract_failure:"):
+        return "finalization_contract_failure"
     if errors[0] == SPIKE_HANDOFF_DELIVERY_FAILURE:
         return errors[0]
     if _planned_outcome_staging_errors(errors[0]):
@@ -333,7 +335,19 @@ def terminal_handoff_recovery(root: Path) -> dict:
         parent = bindings["parent_context"]
         session = Path(parent["provider_session"])
         expected_script = Path(bindings["framework_package"]["root"]) / "scripts/finalize_work_record.py"
-        if source_guard_recovery:
+        correction = None
+        if reason == "finalization_contract_failure":
+            try:
+                from validate_worker_runtime import documenter_correction_snapshot
+            except ModuleNotFoundError:
+                from scripts.validate_worker_runtime import documenter_correction_snapshot
+            if (bindings.get("lifecycle") != "planning" or not bindings.get("documenter_packet_stager")
+                    or bindings.get("handoff_correction_resumed") or "documenter" in packet.get("activation_repairs", {})):
+                raise ValueError("terminal_handoff_correction_unverified")
+            correction = documenter_correction_snapshot(root, packet, historical=True)
+            if not correction:
+                raise ValueError("terminal_handoff_correction_unverified")
+        elif source_guard_recovery:
             expected_script = _candidate_guard_finalizer(packet_path, packet, bindings, ledger, failure["observed_at"])
         elif submission_role:
             expected_script = _rejected_submission_finalizer(packet_path, submission_role, ledger)
@@ -388,7 +402,7 @@ def terminal_handoff_recovery(root: Path) -> dict:
                     continue
         if len(events) != 1:
             raise ValueError("accepted_artifact_failure_unverified")
-        if refreshed_recovery or spike_recovery:
+        if refreshed_recovery or spike_recovery or correction:
             artifacts = {}
         elif reason == "feature_delivery_worker_not_complete:validate":
             try:
@@ -416,7 +430,8 @@ def terminal_handoff_recovery(root: Path) -> dict:
                 raise ValueError("accepted_artifact_failure_unverified")
         return {"artifacts": artifacts, "terminal_at": events[0],
                 "failure_bytes": failure_bytes, "closure_bytes": closure_bytes,
-                **({"retry_handoff": True} if spike_recovery else {})}
+                **({"retry_handoff": True} if spike_recovery else {}),
+                **({"handoff_input": json.loads(correction.read_text())} if correction else {})}
     except (OSError, KeyError, TypeError, AttributeError, StopIteration, json.JSONDecodeError) as error:
         raise ValueError("accepted_artifact_failure_unverified") from error
 

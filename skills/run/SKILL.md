@@ -617,6 +617,12 @@ reads. Do not use the in-app browser, including for previews and hidden tabs. Fo
    finalization attempts. A staged packet's completed Workflow outcome is not terminal execution while its matching
    work record is still in progress; continue that same run through the remaining handoff gates.
 
+   For an authorized handoff-only recovery after `finalization_contract_failure` from broken Documenter reasoning
+   references, use ordinary `--continuation` first. When preparation returns `resume_at: documenter`, it has verified
+   the failed run and restored the guarded input packet. Keep the Run ID, accepted analysis and draft plan. Return
+   the correction to the same Documenter through guarded activation and repeat all handoff and closure checks.
+   This route is available once and never resets the finalization or worker repair limits.
+
    For explicitly authorized Feature Delivery planning recovery, or TechOps or Sentry recovery after a terminal workflow
    failure, reconcile prior actual worker rows and fresh Coordinator closure first, then pass
    `--continuation --planning-recovery` with `--approval-reference <recovery authorization>`.

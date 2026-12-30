@@ -124,6 +124,25 @@ class AcceptedResultRecovery(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "accepted_artifact_failure_unverified"):
                 recovery.terminal_handoff_recovery(self.root)
 
+            bindings.update(lifecycle="planning", documenter_packet_stager="stager")
+            self.write("role_bindings.json", bindings)
+            reason = "finalization_contract_failure: missing handoff evidence"
+            failure["errors"] = [reason]
+            self.write("finalization_failure.json", failure)
+            rows[-1]["payload"]["item"].update(exit_code=2, command=["bash", "-lc", shlex.join([
+                "python3", str(package / "scripts/finalize_work_record.py"), "--packet",
+                str((self.root / "finalization_packet.json").resolve()), "--workflow-failure", reason])])
+            parent.write_text("".join(json.dumps(row) + "\n" for row in rows))
+            with patch("scripts.validate_worker_runtime.documenter_correction_snapshot") as checkpoint:
+                checkpoint.return_value = None
+                with self.assertRaisesRegex(ValueError, "terminal_handoff_correction_unverified"):
+                    recovery.terminal_handoff_recovery(self.root)
+                checkpoint.return_value = self.root / "snapshot.json"
+                self.assertEqual(recovery.terminal_handoff_recovery(self.root)["handoff_input"], self.read("snapshot.json"))
+                self.write("role_bindings.json", {**bindings, "handoff_correction_resumed": True})
+                with self.assertRaisesRegex(ValueError, "terminal_handoff_correction_unverified"):
+                    recovery.terminal_handoff_recovery(self.root)
+
             bindings.update(playbook="feature_delivery", lifecycle="remediation", source_checkout=str(self.root))
             self.write("role_bindings.json", bindings)
             packet_path = self.root / "finalization_packet.json"

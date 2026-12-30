@@ -679,6 +679,12 @@ def _write_activation_packets(
                 "or roll its timestamp back to the spawn."
             )),
         }
+        if agent == "documenter" and manifest.get("documenter_packet_stager") and manifest["lifecycle"] == "planning":
+            packet["developer_instructions"] += (
+                "\n\nAfter your last packet edit, check the reasoning graph with "
+                f"python3 {shlex.quote(str(ROOT / 'scripts/review_evidence.py'))} --packet "
+                f"{shlex.quote(packet['finalization_packet'])}. Correct any handoff-owned errors and rerun before returning."
+            )
         packets[agent] = packet
     path = artifact_root / "worker_activation_packets.json"
     path.write_text(json.dumps({"schema_version": 1, "packets": packets}, indent=2, sort_keys=True) + "\n")
@@ -3601,6 +3607,7 @@ def prepare_run(
             from scripts.accepted_result_recovery import terminal_handoff_recovery, terminal_handoff_recovery_reason
         if isinstance(failure, dict) and terminal_handoff_recovery_reason(failure.get("errors", [])):
             terminal_recovery = terminal_handoff_recovery(artifact_root)
+    handoff_input = terminal_recovery.get("handoff_input") if terminal_recovery else None
     retry_handoff = bool(terminal_recovery and terminal_recovery.get("retry_handoff"))
     if retry_handoff and (previous_run_bindings.get("framework_package", {}).get("root") == str(ROOT)
                           or previous_run_bindings.get("spike_handoff_recovered")):
@@ -3894,6 +3901,8 @@ def prepare_run(
             previous_source_baseline or source_tree_fingerprint(source_checkout))
     manifest["lifecycle"] = resolved_lifecycle
     manifest["execution_profile"] = resolved_profile
+    if handoff_input or previous_run_bindings.get("handoff_correction_resumed"):
+        manifest["handoff_correction_resumed"] = True
     if retry_handoff or previous_run_bindings.get("spike_handoff_recovered"):
         manifest["spike_handoff_recovered"] = True
     if retry_handoff:
@@ -4445,7 +4454,7 @@ def prepare_run(
                 )
         packet_path.write_text(json.dumps(packet, indent=2) + "\n")
     elif continuation and packet_path.is_file():
-        packet = json.loads(packet_path.read_text())
+        packet = handoff_input or json.loads(packet_path.read_text())
         if retry_handoff:
             packet["activation_repairs"].pop("documenter")
             for field in ("workers", "worker_results"):
@@ -4499,7 +4508,7 @@ def prepare_run(
         failure_path.unlink()
     return {
         "status": "prepared",
-        **({"resume_at": "documenter"} if retry_handoff else {}),
+        **({"resume_at": "documenter"} if retry_handoff or handoff_input else {}),
         "lifecycle": resolved_lifecycle,
         "execution_profile": resolved_profile,
         "artifact_root": str(artifact_root),

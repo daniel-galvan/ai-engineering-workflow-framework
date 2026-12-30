@@ -228,6 +228,31 @@ def _documenter_recovery_snapshot(root: Path, trace_path: Path) -> Path | None:
     return snapshot
 
 
+def documenter_correction_snapshot(root: Path, packet: dict, *, historical: bool = False) -> Path | None:
+    """Check upstream dependencies against the input to a completed but invalid handoff."""
+    try:
+        from planning_contracts import _worker_runtime_audit_errors, reasoning_graph_errors
+    except ModuleNotFoundError:
+        from scripts.planning_contracts import _worker_runtime_audit_errors, reasoning_graph_errors
+    audits = [row for row in packet.get("runtime_audits", []) if row.get("Worker") == "handoff"]
+    if not audits or not reasoning_graph_errors(packet):
+        return None
+    path = root / "finalization_packet.json"
+    errors = _worker_runtime_audit_errors({"runtime_audits": audits}, path, {"handoff"},
+                                          historical_recovery=historical)
+    if errors:
+        raise ValueError(";".join(errors))
+    snapshot = _documenter_recovery_snapshot(root, root / audits[0]["Trace path"])
+    if not snapshot:
+        raise ValueError("documenter_packet_snapshot_required")
+    staged = json.loads(snapshot.read_text())
+    if (staged["identity"]["Run ID"] != packet["identity"]["Run ID"] or reasoning_graph_errors(staged)
+            or staged.get("activation_repairs") != packet.get("activation_repairs")
+            or staged.get("runtime_audits") != [row for row in packet["runtime_audits"] if row["Worker"] != "handoff"]):
+        raise ValueError("documenter_packet_snapshot_mismatch")
+    return snapshot
+
+
 def _defer_downstream_rejection(root: Path, agent: str, role: str, receipt: dict) -> bool:
     """Keep an inactive downstream rejection pending while an upstream role repairs the candidate."""
     order = {"implementer": 0, "reviewer": 1, "tester": 2}
@@ -651,6 +676,15 @@ def activation_packet_errors(path: Path, expected_agent: str, expected_sha256: s
         except (OSError, json.JSONDecodeError):
             errors.append("role_bindings_invalid")
         else:
+            if (not recovery_packet_path and isinstance(bindings, dict) and bindings.get("lifecycle") == "planning"
+                    and bindings.get("playbook") in {"feature_delivery", "techops_issue_remediation"}
+                    and handoff_packet_path.is_file()):
+                try:
+                    snapshot = documenter_correction_snapshot(path.parent, json.loads(handoff_packet_path.read_text()))
+                    if snapshot:
+                        handoff_packet_path = snapshot
+                except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
+                    return errors + ["documenter_packet_snapshot_unverified:" + str(error)]
             if isinstance(bindings, dict) and bindings.get("playbook") == "feature_delivery":
                 try:
                     current = json.loads(handoff_packet_path.read_text())

@@ -514,6 +514,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     group = parser.add_mutually_exclusive_group(required=True)
     group.add_argument("--plan", type=Path)
+    group.add_argument("--packet", type=Path, help="Check the handoff reasoning graph before submission")
     group.add_argument("--draft-plan", type=Path)
     group.add_argument("--review", type=Path)
     group.add_argument("--self-test", action="store_true")
@@ -535,7 +536,17 @@ if __name__ == "__main__":
         print("review_evidence self-test: passed")
     else:
         try:
-            if args.validation:
+            if args.packet:
+                try:
+                    from planning_contracts import reasoning_graph_errors
+                except ModuleNotFoundError:
+                    from scripts.planning_contracts import reasoning_graph_errors
+                packet = json.loads(args.packet.read_text())
+                if not isinstance(packet, dict) or not all(isinstance(packet.get(key), list)
+                        for key in ("evidence", "claims", "decisions", "actions")):
+                    raise ValueError("Missing or invalid handoff reasoning tables")
+                errors = reasoning_graph_errors(packet, playbook="Handoff")
+            elif args.validation:
                 if not args.review_report:
                     parser.error("--validation requires --review-report")
                 errors = validation_report_errors(args.validation.read_text(), args.review_report.read_text(),
@@ -549,7 +560,7 @@ if __name__ == "__main__":
                     errors = applicability_errors(value)
                 else:
                     errors = review_report_errors(value, require_accepted=args.require_accepted)
-        except OSError as error:
+        except (OSError, ValueError) as error:
             errors = [str(error)]
         print(json.dumps({"status": "failed" if errors else "passed", "errors": errors}))
         raise SystemExit(bool(errors))

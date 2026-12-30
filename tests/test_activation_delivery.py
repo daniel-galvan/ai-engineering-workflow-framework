@@ -125,6 +125,7 @@ class ActivationDelivery(unittest.TestCase):
         self.assertIn("Do not use embedded Python or shell file writes", message)
         self.assertIn("review_evidence.py --draft-plan", message)
         self.assertIn("review_evidence.py --plan", message)
+        self.assertIn("review_evidence.py --packet", message)
         self.assertIn("append your own populated `handoff` row to both", message)
         self.assertIn("selected playbook, closest alternative, and rationale", message)
         self.assertIn("check the packet's recovered work-item title", message)

@@ -2589,7 +2589,7 @@ def _metadata_batch_references(trace: dict, root: Path | None) -> dict[tuple[str
 
 
 def _followup_after_completed_repair(trace: dict, root: Path, role: str, bindings: dict,
-                                     repair: dict, ledger: dict) -> bool:
+                                     repair: dict, ledger: dict, *, validation_packet: dict | None = None) -> bool:
     """Verify the earlier corrected turn even after its current audit slot has been replaced."""
     handle, thread = trace["spawn"].get("provider_handle"), trace.get("thread_id")
     if not handle or not thread or ledger.get("thread_mappings", {}).get(handle) != thread:
@@ -2631,7 +2631,8 @@ def _followup_after_completed_repair(trace: dict, root: Path, role: str, binding
             continue
         response = worker_final_response(source, previous, observation["Observed at"], observation.get("Latest turn started at"),
                                          turn_id=observation.get("Latest turn ID"), packet_path=root / "finalization_packet.json",
-                                         agent=role, builder=worker_response_builder(historical, bindings["worker_contracts"][role]))
+                                         agent=role, builder=worker_response_builder(historical, bindings["worker_contracts"][role]),
+                                         validation_packet=validation_packet)
         if staged.read_bytes() == response.encode():
             return True
     return False
@@ -2651,7 +2652,8 @@ def observed_dispatch_binding(trace: dict, root: Path, *, validation_packet: dic
                     and event.get("Binding agent") == role and event.get("Dispatch SHA256") == corrected_hash
                     and timestamp(repair["Last dispatch at"]) < timestamp(event["Last dispatch at"])
                     <= timestamp(trace["last_dispatch_at"]) for event in ledger.get("events", []))
-                    or _followup_after_completed_repair(trace, root.resolve(), role, bindings, repair, ledger)):
+                    or _followup_after_completed_repair(trace, root.resolve(), role, bindings, repair, ledger,
+                                                        validation_packet=validation_packet)):
                 corrected_hash = None
         except (OSError, ValueError, TypeError, KeyError):
             pass
