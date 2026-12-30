@@ -443,6 +443,8 @@ class ActivationDelivery(unittest.TestCase):
         self.assertIn("Read all 13001 characters", large)
         self.assertIn("end the last slice at the stated length", large)
         initial_command = large.split("Start with this command:\n", 1)[1].splitlines()[0]
+        self.assertEqual(shlex.split(initial_command)[:2], ["python3", "-c"])
+        self.assertIn("one literal command per tool call", large)
         self.assertEqual(large.count(".read()["), 1)
         commands = [initial_command, initial_command.replace("[0:6000]", "[6000:12000]"),
                     initial_command.replace("[0:6000]", "[12000:13001]")]
