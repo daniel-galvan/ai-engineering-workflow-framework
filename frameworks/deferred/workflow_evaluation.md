@@ -1,9 +1,9 @@
 ---
 title: Workflow Evaluation
-version: 0.5.39
+version: 0.5.40
 status: Deferred
 owner: Engineering
-last_updated: 2026-12-14
+last_updated: 2026-12-29
 depends_on:
   - ../../contracts/workflow_execution.md
   - ../../contracts/claims.md

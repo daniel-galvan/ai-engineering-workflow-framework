@@ -1,9 +1,9 @@
 ---
 title: Technical Spike Report
-version: 0.5.39
+version: 0.5.40
 status: Pilot
 owner: Engineering
-last_updated: 2026-12-14
+last_updated: 2026-12-29
 depends_on:
   - ../contracts/claims.md
   - ./work_record.md

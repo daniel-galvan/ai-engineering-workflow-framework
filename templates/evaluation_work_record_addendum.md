@@ -1,9 +1,9 @@
 ---
 title: Evaluation Work Record Addendum
-version: 0.5.39
+version: 0.5.40
 status: Deferred
 owner: Engineering
-last_updated: 2026-12-14
+last_updated: 2026-12-29
 ---
 
 # Evaluation Run Continuation Ledger

@@ -1,12 +1,12 @@
 ---
 
 title: Repository Integrator Role
-version: 0.5.39
+version: 0.5.40
 status: Pilot
 category: Integration
 produces_decisions: true
 owner: Engineering
-last_updated: 2026-12-14
+last_updated: 2026-12-29
 required_documents:
 
   - ../frameworks/investigation.md

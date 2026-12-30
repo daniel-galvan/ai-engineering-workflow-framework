@@ -1,6 +1,6 @@
 ---
 title: Feature Delivery Playbook
-version: 0.5.39
+version: 0.5.40
 status: Pilot
 maturity: exercising
 supported_lifecycles: planning, remediation
@@ -11,7 +11,7 @@ exercise_status_standard_remediation: exercised
 exercise_status_deep_remediation: pending
 validation_summary: standard planning and implementation stable-observed. Fresh planning and RECOVER handoff passed.
 owner: Engineering
-last_updated: 2026-12-14
+last_updated: 2026-12-29
 depends_on:
   - ../contracts/workflow_execution.md
   - ../contracts/claims.md

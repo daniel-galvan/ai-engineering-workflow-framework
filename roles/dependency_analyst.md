@@ -1,12 +1,12 @@
 ---
 
 title: Dependency Analyst Role
-version: 0.5.39
+version: 0.5.40
 status: Pilot
 category: Analysis
 produces_decisions: false
 owner: Engineering
-last_updated: 2026-12-14
+last_updated: 2026-12-29
 required_documents:
 
   - ../frameworks/investigation.md

@@ -1,11 +1,11 @@
 ---
 title: Work-Item Context
-version: 0.5.39
+version: 0.5.40
 status: Pilot
 category: Context
 provider_independent: true
 owner: Engineering
-last_updated: 2026-12-14
+last_updated: 2026-12-29
 ---
 
 # Work-Item Context

@@ -1,11 +1,11 @@
 ---
 
 title: Sentry Integration
-version: 0.5.39
+version: 0.5.40
 status: Pilot
 provider: mcp
 owner: Engineering
-last_updated: 2026-12-14
+last_updated: 2026-12-29
 ---
 
 # Sentry Integration
