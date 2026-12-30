@@ -1784,6 +1784,8 @@ def _python_read_targets(source: str, *, pretty: bool = False, argv: tuple[str, 
     targets, constants = [], {}
     stores = [node.id for node in ast.walk(tree) if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store)]
     builtins = {"print", "len", "isinstance", "str", "list", "type", "sorted", "range", "min", "max"}
+    if pretty:
+        builtins.add("tuple")
     protected = builtins | {"open", "json", "pprint", "sys", "Path", "hashlib", "re"}
     def literal_paths(node):
         if isinstance(node, ast.Constant) and isinstance(node.value, str):
@@ -1932,7 +1934,7 @@ def _literal_packet_cat(args: dict, packet: Path, cwd: Path) -> bool:
 
 
 def _pretty_packet_reads(trace: dict, root: Path | None) -> dict[str, dict]:
-    """Bind displayed reentry metadata to a literal read of the current packet."""
+    """Bind a displayed prior-run pointer to a literal read of the current packet."""
     result = {}
     if root is None:
         return result
@@ -1940,10 +1942,12 @@ def _pretty_packet_reads(trace: dict, root: Path | None) -> dict[str, dict]:
     if path.is_symlink():
         return result
     try:
-        reentry = json.loads(path.read_text()).get("reentry")
+        packet = json.loads(path.read_text())
+        reentry = packet.get("reentry")
+        metadata = reentry or packet.get("recovery")
     except (OSError, ValueError, AttributeError):
         return result
-    if not isinstance(reentry, dict) or not isinstance(reentry.get("Prior artifacts"), str):
+    if not isinstance(metadata, dict) or not isinstance(metadata.get("Prior artifacts"), str):
         return result
 
     def literal_reentry_projection(args: dict) -> bool:
@@ -1977,26 +1981,32 @@ def _pretty_packet_reads(trace: dict, root: Path | None) -> dict[str, dict]:
         if not row.get("call_id") or not operations:
             continue
         try:
-            if sum(name == "exec_command" and literal_reentry_projection(args) for name, args in operations) == 1:
+            if reentry and sum(name == "exec_command" and literal_reentry_projection(args)
+                               for name, args in operations) == 1:
                 result[row["call_id"]] = reentry
                 continue
             if len(operations) > 1:
                 # A literal cat can share an output block with other reads. Leave every other
                 # command and output reference subject to the normal context checks.
                 cwd = item_root(root).parent.parent
-                if sum(name == "exec_command" and _literal_packet_cat(args, path, cwd)
-                       for name, args in operations) == 1:
+                if reentry and sum(name == "exec_command" and _literal_packet_cat(args, path, cwd)
+                                   for name, args in operations) == 1:
                     result[row["call_id"]] = reentry
                 continue
             if operations[0][0] != "exec_command":
                 continue
             args = operations[0][1]
             command = args.get("cmd", "")
-            tokens = shlex.split(command)
+            heredoc = re.fullmatch(r"(\S+) - <<'([A-Za-z_]\w*)'\n(.*?)\n\2\s*", command, re.S)
+            if heredoc and heredoc[2] in heredoc[3].splitlines():
+                continue
+            tokens = [heredoc[1], "-c", heredoc[3]] if heredoc else shlex.split(command)
             targets = []
             if (len(tokens) == 3 and tokens[1] == "-c" and (tokens[0] == "python3" or
                     Path(tokens[0]).is_absolute() and Path(tokens[0]).resolve() == Path(sys.executable).resolve())):
                 targets = _python_read_targets(tokens[2], pretty=True)
+            if not targets and not reentry:
+                continue
             if not targets:
                 segment = _dispatch_segment(command, limit=100000)
                 targets = [segment[0]] if segment else _read_targets(command, include_json=True)
@@ -2009,15 +2019,15 @@ def _pretty_packet_reads(trace: dict, root: Path | None) -> dict[str, dict]:
                     or any(p.is_symlink() or not p.is_file() or
                            p.resolve() != path.resolve() and not p.resolve().is_relative_to(package) for p in paths)):
                 continue
-            result[row["call_id"]] = reentry
+            result[row["call_id"]] = metadata
         except (OSError, ValueError, KeyError, TypeError, SyntaxError):
             continue
     return result
 
 
 def _without_pretty_reentry_reference(text: str, expected: dict) -> str:
-    """Mask only the archive-pointer value in a matching current reentry dictionary."""
-    for match in re.finditer(r'(?m)("reentry"\s*:\s*|^[ \t]*)(\{)', text):
+    """Mask only the archive-pointer value in matching current packet metadata."""
+    for match in re.finditer(r'(?m)("(?:reentry|recovery)"\s*:\s*|^[ \t]*)(\{)', text):
         try:
             start = match.start(2)
             value, length = json.JSONDecoder().raw_decode(text[start:])

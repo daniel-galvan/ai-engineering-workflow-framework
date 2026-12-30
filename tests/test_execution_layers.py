@@ -195,6 +195,14 @@ class ExecutionLayers(unittest.TestCase):
         self.assertIn("For TechOps and Feature Delivery planning, the Coordinator runs the prepared", launcher)
         self.assertIn("`scripts/stage_documenter_packet.py` transition after analytical fan-in", launcher)
 
+    def test_new_planning_identity_requires_current_worker_results(self):
+        launcher = " ".join((ROOT / "skills/run/SKILL.md").read_text().split())
+        contract = (ROOT / "contracts/workflow_execution.md").read_text()
+        recovery = contract.split("### Feature Delivery and TechOps Planning Recovery", 1)[1].split("\n### ", 1)[0]
+        self.assertIn("cannot replace current-run worker results or audits", recovery)
+        self.assertIn("Complete required analysis before design", recovery)
+        self.assertIn("required worker order and evidence reuse rules in the [shared recovery contract]", launcher)
+
     def test_planning_review_findings_are_design_work(self):
         launcher = " ".join((ROOT / "skills/run/SKILL.md").read_text().split())
         contract = (ROOT / "contracts/workflow_execution.md").read_text()

@@ -2023,6 +2023,8 @@ Feature Delivery recovery preserves a closed failed/completed planning invocatio
 terminal workflow failure with a hash-verified packet snapshot and Run ID; a `blocked` packet state alone is not proof
 that the invocation ended. Both paths preserve the prior invocation, including its attempt counters, before starting a
 new planning identity in the same chat. Reconcile actual prior workers and current provider closure before preparation.
+Activate every required role for the new planning identity in the playbook's dependency order. Retained findings
+narrow assignments but cannot replace current-run worker results or audits. Complete required analysis before design.
 Use the accepted findings carried into the new run's `finalization_packet.json`. Include the relevant findings and
 their evidence IDs in the current worker assignment. Historical worker results and archive paths belong to run history.
 Workers recheck applicability and investigate changed inputs or concrete gaps using current sources.

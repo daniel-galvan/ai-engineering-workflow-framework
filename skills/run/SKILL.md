@@ -641,7 +641,7 @@ ID `"chrome"` before opening a link. Never let the URL select a browser. Follow 
    with `--artifact-root`, `--current-run-id` and `--prior-run-id`, first with `--check-only`. Run the write operation
    only in the original chat. It verifies the archive hashes and absence of dispatches, preserves the unused recovery,
    and restores the prior artifact bytes. Then rebind through ordinary `--continuation`; never edit Run IDs by hand.
-   For Feature Delivery and TechOps, use retained findings as directed in the
+   For Feature Delivery and TechOps, follow the required worker order and evidence reuse rules in the
    [shared recovery contract](../../contracts/workflow_execution.md#feature-delivery-and-techops-planning-recovery).
    On every follow-up in a selected playbook, read its current packet and saved decisions before choosing an action.
 

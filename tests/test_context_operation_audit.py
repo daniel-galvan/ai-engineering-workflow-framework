@@ -1718,6 +1718,31 @@ class ContextOperationAudit(unittest.TestCase):
         self.assertIn(error, audit([*commands, f"cat {shlex.quote(str(archive / 'secret.md'))}"], printed))
         self.assertIn(error, audit(commands[1:], printed))
 
+    def test_current_recovery_pointer_in_python_output_is_not_an_archive_read(self):
+        packet_path = self.root / "finalization_packet.json"
+        packet = json.loads(packet_path.read_text())
+        archive = str(self.root / "archive" / "old")
+        packet["recovery"] = {"Prior run ID": "old", "Prior artifacts": archive}
+        packet_path.write_text(json.dumps(packet))
+        program = (f"import json\nx=json.load(open({str(packet_path)!r}))\n"
+                   "for k in ('identity','recovery'): print(k,x[k])\n"
+                   "for r in x['evidence']:\n if tuple(r.values())[0] in ('E-1','E-2'): print(r)\n")
+        output = "recovery " + str(packet["recovery"]) + "\n"
+
+        def audit(code, printed):
+            trace = self.instruction_read_trace()
+            command = "python3 - <<'PY'\n" + code + "PY"
+            call = 'await tools.exec_command(' + json.dumps({"cmd": command}) + ')'
+            trace["tool_trace"].extend(self.paired(call, printed))
+            return runtime.trace_errors(trace)
+
+        self.assertEqual(audit(program, output), [])
+        for code, printed in ((program, output.replace(archive, archive + "/other")),
+                              (program, output + archive + "/notes.md"),
+                              (program + "print(open(x['recovery']['Prior artifacts']).read())\n", output),
+                              (program + f"print(open('{archive}/notes.md').read())\n", output)):
+            self.assertIn("forbidden_context_reference:archived_artifact", audit(code, printed))
+
     def test_pretty_current_packet_metadata_keeps_actual_archive_reads_blocked(self):
         packet_path = self.root / "finalization_packet.json"
         packet = json.loads(packet_path.read_text())
