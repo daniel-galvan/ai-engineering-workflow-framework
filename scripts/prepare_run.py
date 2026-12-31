@@ -686,6 +686,9 @@ def _write_activation_packets(
                 "or roll its timestamp back to the spawn."
             )),
         }
+        if (manifest["lifecycle"] == "planning" and manifest["playbook"] in {"feature_delivery", "techops_issue_remediation"}
+                and agent in {"solution_architect", "reviewer", "documenter"}):
+            packet["developer_instructions"] += "\n\n" + guidance(execution_contract, "### Planning validation cases")
         if agent == "documenter" and manifest["lifecycle"] == "planning":
             packet["developer_instructions"] += "\n\n" + guidance(execution_contract, "### Planning handoff")
             if manifest["playbook"] == "feature_delivery" and (packet["worker_contract"] or {}).get("implementation_plan"):

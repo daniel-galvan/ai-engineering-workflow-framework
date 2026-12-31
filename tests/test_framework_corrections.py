@@ -12,6 +12,7 @@ from unittest.mock import patch
 
 from scripts import finalize_work_record as finalizer
 from scripts import prepare_run as prepare
+from scripts import refresh_plugin
 from scripts import run_preflight as preflight
 from scripts import validate_worker_runtime as runtime
 from scripts.merge_techops_result import merge_result
@@ -42,6 +43,27 @@ class FrameworkCorrections(unittest.TestCase):
             **dict.fromkeys(template["worker_results"][0], "Recorded"),
             "Worker": "feature-context", "Outcome": "complete"}, "evidence": [self.evidence]}
         self.source = Path(self.run["worker_contracts"]["current_state_investigator"]["result"])
+
+    def test_plugin_refresh_defers_until_all_cached_runs_have_verified_publications(self):
+        shared = self.repository / ".thoughts" / "ITEM-2" / "run"
+        shared.mkdir(parents=True)
+        for index, root in enumerate((self.root, shared)):
+            package = self.repository / refresh_plugin.MARKETPLACE / refresh_plugin.PLUGIN / str(index)
+            (root / "role_bindings.json").write_text(json.dumps({"framework_package": {"root": str(package)}}))
+        (shared / "runtime_closure.json").write_text("{}")
+        with patch.object(sys, "argv", ["refresh_plugin.py", str(self.repository)]), \
+             patch.object(refresh_plugin.subprocess, "call", return_value=0) as install, \
+             patch.object(refresh_plugin, "closed_run_id", side_effect=lambda r: "closed" if r == self.root else None), \
+             patch.object(sys, "stderr") as stderr:
+            with self.assertRaises(SystemExit) as blocked:
+                refresh_plugin.main()
+            self.assertEqual(blocked.exception.code, 2)
+            self.assertIn("Refresh deferred", str(stderr.write.call_args_list))
+            install.assert_not_called()
+            with patch.object(refresh_plugin, "closed_run_id", return_value="closed"):
+                self.assertEqual(refresh_plugin.main(), 0)
+                install.assert_called_once_with(["codex", "plugin", "add",
+                                                 "ai-engineering-workflows@ai-engineering-workflow-framework"])
 
     def merge(self):
         trace, _ = stage_worker_response(self.run, "current_state_investigator", self.result)

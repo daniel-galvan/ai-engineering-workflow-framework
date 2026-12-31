@@ -389,6 +389,51 @@ def _candidate_worker_started(root: Path, packet: dict) -> bool:
     return False
 
 
+def design_dependency_errors(root: Path, bindings: dict) -> list[str]:
+    """Check the same accepted inputs on initial design, revision and planning recovery."""
+    playbook = bindings.get("playbook")
+    if bindings.get("lifecycle") != "planning" or playbook not in {"feature_delivery", "techops_issue_remediation"}:
+        return []
+    try:
+        from planning_contracts import _worker_runtime_audit_errors, techops_design_gate_errors
+        from merge_techops_result import merged_result_errors
+    except ModuleNotFoundError:
+        from scripts.planning_contracts import _worker_runtime_audit_errors, techops_design_gate_errors
+        from scripts.merge_techops_result import merged_result_errors
+
+    path = root / "finalization_packet.json"
+    packet = json.loads(path.read_text())
+    deep = packet["identity"].get("Requested profile") == "deep"
+    if playbook == "feature_delivery":
+        required = {"feature-context", "impact-analysis"}
+        receipts = root / "activation_receipts.json"
+        selected = json.loads(receipts.read_text()).values() if receipts.is_file() else ()
+        if (deep or any(row.get("agent") == "repository_integrator" and row.get("run_id") == bindings["run_id"]
+                        for row in selected)
+                or any(row.get("Worker") == "repository-integration"
+                       for key in ("workers", "worker_results", "runtime_audits") for row in packet.get(key, []))):
+            required.add("repository-integration")
+        for key in ("workers", "worker_results"):
+            incomplete = [worker for worker in sorted(required)
+                          if [row.get("Outcome") for row in packet.get(key, []) if row.get("Worker") == worker]
+                          != ["complete"]]
+            if incomplete:
+                return ["feature_design_prerequisites_incomplete:" + ",".join(incomplete)]
+    else:
+        errors = techops_design_gate_errors(packet)
+        if errors:
+            return errors
+        required = {"issue-evidence", "failure-path"}
+        if deep or packet["integration_decision"]["decision"] == "required":
+            required.add("repository-integration")
+
+    dependencies = {**packet, "terminal_observations": []}
+    for key in ("worker_results", "runtime_audits"):
+        dependencies[key] = [row for row in packet.get(key, []) if row.get("Worker") in required]
+    return (merged_result_errors(dependencies, bindings, root)
+            + _worker_runtime_audit_errors(dependencies, path, required))
+
+
 def delivery_dependency_errors(root: Path, agent: str, bindings: dict) -> list[str]:
     """Require coordinator-accepted upstream results before starting a delivery worker."""
     if bindings.get("lifecycle") != "remediation" or agent not in {"reviewer", "tester"}:
@@ -638,37 +683,9 @@ def activation_packet_errors(path: Path, expected_agent: str, expected_sha256: s
             errors.append("delivery_dependency_bindings_invalid")
     if expected_agent == "solution_architect" and bindings_path.is_file():
         try:
-            bindings = json.loads(bindings_path.read_text())
-            if bindings.get("playbook") == "techops_issue_remediation" and bindings.get("lifecycle") == "planning":
-                try:
-                    from planning_contracts import techops_design_gate_errors
-                except ModuleNotFoundError:
-                    from scripts.planning_contracts import techops_design_gate_errors
-                current = json.loads((path.parent / "finalization_packet.json").read_text())
-                gate_errors = techops_design_gate_errors(current)
-                errors.extend(gate_errors)
-                if not gate_errors:
-                    try:
-                        from merge_techops_result import merged_result_errors
-                        from planning_contracts import _worker_runtime_audit_errors
-                    except ModuleNotFoundError:
-                        from scripts.merge_techops_result import merged_result_errors
-                        from scripts.planning_contracts import _worker_runtime_audit_errors
-                    required = {"issue-evidence", "failure-path"}
-                    if (current["integration_decision"]["decision"] == "required"
-                            or current["identity"].get("Requested profile") == "deep"):
-                        required.add("repository-integration")
-                    dependencies = {**current,
-                                    "worker_results": [row for row in current.get("worker_results", [])
-                                                       if row.get("Worker") in required],
-                                    "runtime_audits": [row for row in current.get("runtime_audits", [])
-                                                       if row.get("Worker") in required],
-                                    "terminal_observations": []}
-                    errors.extend(merged_result_errors(dependencies, bindings, path.parent))
-                    errors.extend(_worker_runtime_audit_errors(
-                        dependencies, path.parent / "finalization_packet.json", required))
-        except (OSError, ValueError, TypeError, AttributeError):
-            errors.append("techops_design_gate_invalid")
+            errors.extend(design_dependency_errors(path.parent, json.loads(bindings_path.read_text())))
+        except (OSError, ValueError, TypeError, KeyError, AttributeError):
+            errors.append("planning_design_gate_invalid")
     if expected_agent == "documenter" and bindings_path.is_file():
         handoff_packet_path = recovery_packet_path or path.parent / "finalization_packet.json"
         try:

@@ -169,6 +169,7 @@ dependencies; a storage-only prerequisite does not establish that the Story's re
 # 4. Test and Validation Plan
 
 Use the shared [Test Scope](../contracts/workflow_execution.md#test-scope) rule to choose and justify validation.
+Reconcile [planning validation cases](../contracts/workflow_execution.md#planning-validation-cases) in this table.
 
 | Level | Test or check | Expected result | Owner | Availability / result |
 | --- | --- | --- | --- | --- |

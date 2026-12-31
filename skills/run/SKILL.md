@@ -1513,7 +1513,8 @@ runtime-closure artifact status, and removal of obsolete finalization steps from
 
 ### Finalization recovery
 
-Pin the preflight-resolved packaged framework root for the entire run. If it disappears or changes, stop with
+Pin the preflight-resolved packaged framework root through verified publication. Defer
+[plugin updates](../../SETUP.md#install-or-update) until closure. If the package disappears or changes, stop with
 `plugin_revision_mismatch`; use explicitly authorized recovery to prepare against a refreshed package. Historical
 dispatch receipts retain their original binding; do not edit old dispatch files or manually rewrite role bindings.
 
@@ -1602,6 +1603,7 @@ if none applies. Every post-preparation exit must produce either the successful 
 
 ### Coordination timing
 
+Follow [Continuous Worker Progress](../../contracts/workflow_execution.md#continuous-worker-progress) for updates.
 After each fan-in, check elapsed coordination time and proceed to the next eligible stage. Issue evidence can enable
 independent integration work; record the actual dependency when it must wait. Time spent preparing handoff is part
 of the run, and does not justify ending without terminal reporting.

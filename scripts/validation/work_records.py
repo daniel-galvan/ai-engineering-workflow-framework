@@ -322,7 +322,7 @@ def _validate_work_record(path: Path, require_terminal: bool = False, *, allow_u
             return ""
     plan_path = path.parent / "implementation_plan.md"
     if snapshot and identity.get("Lifecycle") == "planning" and plan_path.is_file():
-        for error in plan_reference_errors(plan_path.read_text(), snapshot):
+        for error in plan_reference_errors(plan_path.read_text(), snapshot, path.parent):
             fail(f"{path}: {error}")
     for error in reasoning_record_errors(text):
         fail(f"{path}: {error}")

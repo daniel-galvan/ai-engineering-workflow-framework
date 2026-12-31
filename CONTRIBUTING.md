@@ -57,8 +57,8 @@ Because the plugin packages this repository, every tracked content change affect
    cache-busting suffix before packaging or installing the changed snapshot;
 3. run the framework validator and preflight self-test; they reject changed package content that reuses a plugin build
    identity;
-4. pass the focused lifecycle gate below before reinstalling the plugin. Use live runs to verify provider integration;
-   a fresh user ticket must not be the first test of shared startup, closure, recovery, or subsequent-run behavior.
+4. pass the focused lifecycle gate below before the [guarded update](SETUP.md#install-or-update).
+   Verify provider integration in live runs. Test startup, closure, recovery and subsequent runs before a user ticket.
 
 Do not change framework document versions merely because the plugin cache-buster changed.
 

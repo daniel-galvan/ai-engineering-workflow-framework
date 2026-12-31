@@ -336,6 +336,8 @@ default. Preserve its Input ID and selected-source provenance in the continuity 
 When an input identifies a document section, review that section and its relevant visual content. Images elsewhere on
 the page do not by themselves make the selected section unreviewed. Record the section reviewed and any material
 uncertainty. Review independently supplied or relevant images and report the scope actually reviewed.
+Record why each relevant source or attachment group was included or excluded in the existing selection notes.
+On recovery, explain any scope change. Group equivalent exclusions and link the inventory instead of copying it.
 
 ## Input Delivery and Consumption Gate
 
@@ -444,6 +446,10 @@ The Coordinator returns in-scope gaps to the design owner for a focused revision
 Check the changed paths and their acceptance cases. Continue while findings close or evidence identifies a distinct
 uncovered path. If findings repeat without progress or a required decision remains, record the unresolved issues,
 withhold readiness and follow the playbook's partial or blocked handoff. Never ask the Documenter to fix the design.
+
+For a revision or replacement, identify the failed check and the conclusions it affects. Reuse verified current-run
+evidence and unchanged decisions. Revisit only changed inputs, invalidated conclusions and their dependent checks.
+A rejected response cannot establish a fact or replace an accepted result.
 
 On re-review, close your own resolved review actions with the same IDs and cite the new evidence. Leave future
 implementation and validation work open. Follow the [ownership rules](claims.md) for corrections to accepted rows.
@@ -600,7 +606,8 @@ onto this contract; they do not change the shared worker or workflow states.
 
 Before assigning scope or ownership, read the parent when one is identified and accessible, and check available
 related-work references for overlap or dependencies. When a related-work question can change the outcome, use bounded
-discovery and inspect current details of plausible matches. Record search scope, selected sources and limitations;
+discovery and inspect current details of plausible matches. Follow [Scoped Document Review](#scoped-document-review).
+Record search scope, selected sources and limitations;
 no matches in a filtered search does not establish that the whole collection is empty. When a sufficient scoped search
 finds no relevant matches, continue without inventing a dependency. If missing coverage could change the outcome,
 preserve the uncertainty rather than claim absence. A complete related-item inventory is required only when the question
@@ -1244,6 +1251,9 @@ workers to reassess the change before implementation resumes.
 
 ## Continuous Worker Progress
 
+Report changes in evidence, decisions, risk, blockers or deliverables. Combine related updates. Keep unchanged polls,
+routine retries and worker bookkeeping in the run record unless the user asks for status or a delay changes the plan.
+
 While a remediation delivery graph is active, an `in_progress`, `running`, or `awaiting_dependency` status is an
 intermediate status, not a handoff and not a request for user action. The Coordinator MUST continue polling active
 workers. After an Implementer result passes the runtime guard and is merged, the Coordinator MUST advance the same run
@@ -1367,7 +1377,9 @@ Genuine safety failures retain their stop and recovery requirements.
 
 Every run records its provider run ID when available. Evaluation identity, role-policy baseline, detailed
 provider-action history, and timing are required only when the request explicitly declares an evaluation or benchmark
-run.
+run. For comparisons, report first-pass publication, elapsed time through verified handoff, retries by cause and
+accepted cases retained out of those applicable together. Count recovery separately from a first-pass success.
+Use the existing receipts and validation tables. Mark missing measurements unavailable.
 
 `Start` creates a new run from the current inputs. Before replacing the canonical artifact root, it MUST preserve
 all prior attempt files under `.thoughts/<WORK-ITEM-ID>/archive/<RUN-ID>/` (existing flat items use `runs/`), including
@@ -1688,11 +1700,21 @@ the Documenter's own `handoff` result to remain pending. After publication, the 
 Once the final Documenter is activated, it is the sole writer for its assigned non-record artifacts and packet. The
 Coordinator invokes the renderer but MUST NOT edit the packet or rendered record.
 
+### Planning validation cases
+
+For material regression cases, use the design’s `## Validation` table with columns `Case ID`,
+`Starting state and input` and `Expected result`. Use one stable ID per row, such as `V1` or `V1a`.
+Reviewers return missing cases to the design owner. When a case changes, record the evidence or decision
+that supersedes it. Use only current or explicitly supplied material.
+In the plan, cite each ID individually in a test table under `# 4. Test and Validation Plan`. Name rollout-only cases
+in their rehearsal step as well. Compare the behavior behind each ID, including adverse outcomes and event order.
+An ID match alone cannot establish coverage.
+
 ### Planning handoff
 
 When writing a plan, open with the proposed change, its effect and the next decision. Keep technical detail below.
-Carry each accepted safety case into the relevant test or acceptance criteria with its
-starting state, trigger and expected result. Check these against the final review before delivery.
+Compare the final validation table with the accepted design and review. Keep each safety case's
+starting state, trigger and expected result. Return missing behavior to the design owner before delivery.
 Link supporting detail instead of repeating it across sections. Use only current Evidence IDs in `Evidence refs`.
 Flag stale actions for their owner to reconcile before publication. Preserve accepted worker rows.
 
@@ -2028,6 +2050,8 @@ narrow assignments but cannot replace current-run worker results or audits. Comp
 Use the accepted findings carried into the new run's `finalization_packet.json`. Include the relevant findings and
 their evidence IDs in the current worker assignment. Historical worker results and archive paths belong to run history.
 Workers recheck applicability and investigate changed inputs or concrete gaps using current sources.
+If inputs still apply, confirm them in the new result. If activation is premature, finish the missing work and retry
+the same stage. Preserve accepted results under [Worker Response Corrections](#worker-response-corrections).
 Recovery archives use `archive_manifest.json`: each original relative path maps to a SHA256-verified snapshot.
 Distinct bytes are stored once in `runs/_objects/`; the packet, work record, failure receipt, and closure remain
 readable in the prior run folder, along with the published work-record snapshot. Use the manifest to resolve other files

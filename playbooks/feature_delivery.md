@@ -535,7 +535,9 @@ When created, the plan must include:
 ### Requested ticket breakdown
 
 When the user requests an Epic and child tickets, include the recommendation in the implementation plan itself.
-Name the Epic and parent. Give each child a short scope, acceptance checks, dependencies and safe deployment order.
+Use one table with a row per child, its scope, acceptance checks, dependencies and safe deployment order.
+Distinguish a planning Epic from the implementation Epic. Confirm parent, owner and overlapping work before creating
+tickets. Label proposals clearly and leave unresolved ownership visible.
 Explain any changes to proposed tickets. Link detailed cases from the plan where useful.
 
 ## Gates

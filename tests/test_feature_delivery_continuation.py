@@ -62,6 +62,51 @@ class FeatureDeliveryContinuation(unittest.TestCase):
                         else:
                             self.assertTrue(any(error.startswith("feature_asset_gate_invalid:") for error in errors))
 
+    def test_design_requires_current_analysis_on_start_recovery_and_revision(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "plan.md").write_text("supplied guidance\n")
+            run = preparation.prepare_run(root, "ITEM-DESIGN", "feature_delivery", None, False,
+                                          input_manifest=self.inputs(root))
+            path = Path(run["finalization_packet"])
+            bundle = run["activation_packet_bundle"]
+            packet = json.loads(path.read_text())
+            rows = [{"Worker": name, "Outcome": "complete"} for name in
+                    ("feature-context", "impact-analysis", "repository-integration", "feature-design")]
+            packet["workers"] = rows[:1]
+            packet["worker_results"] = rows[:1]
+
+            def check():
+                path.write_text(json.dumps(packet))
+                with patch("scripts.asset_manifest.asset_gate_errors", return_value=[]):
+                    return runtime.activation_packet_errors(Path(bundle["path"]), "solution_architect", bundle["sha256"])
+
+            self.assertTrue(any(error.startswith("feature_design_prerequisites_incomplete:impact-analysis")
+                                for error in check()))
+            packet["recovery"] = {"Prior run ID": "ITEM-DESIGN-old"}
+            packet["workers"] = rows[:2]
+            packet["worker_results"] = rows[:2]
+            bindings = json.loads((path.parent / "role_bindings.json").read_text())
+            packet["identity"]["Requested profile"] = "deep"
+            self.assertIn("feature_design_prerequisites_incomplete:repository-integration", check())
+            packet["identity"]["Requested profile"] = "standard"
+            self.assertIn("worker_runtime_audits_incomplete", check())
+            receipts = {"integration.txt": {"agent": "repository_integrator", "run_id": bindings["run_id"]}}
+            (path.parent / "activation_receipts.json").write_text(json.dumps(receipts))
+            self.assertIn("feature_design_prerequisites_incomplete:repository-integration", check())
+            packet["workers"] = packet["worker_results"] = rows
+            packet["runtime_audits"] = rows
+            rows[2]["Outcome"] = "blocked"
+            self.assertIn("feature_design_prerequisites_incomplete:repository-integration", check())
+            rows[2]["Outcome"] = "complete"
+            with patch("scripts.merge_techops_result.merged_result_errors", return_value=[]), \
+                 patch("scripts.planning_contracts._worker_runtime_audit_errors",
+                       return_value=["worker_trace_stale:impact-analysis"]) as audit:
+                self.assertIn("worker_trace_stale:impact-analysis", check())
+                self.assertEqual(audit.call_args.args[2], {row["Worker"] for row in rows[:3]})
+                self.assertEqual(audit.call_args.args[0]["runtime_audits"], rows[:3])
+                self.assertEqual(json.loads(path.read_text()), packet)
+
     def inputs(self, root):
         source = root / "inputs.json"
         source.write_text(json.dumps({"inputs": [{

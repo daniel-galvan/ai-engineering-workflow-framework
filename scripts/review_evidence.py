@@ -13,10 +13,10 @@ from pathlib import Path
 
 try:
     from validation.common import REFERENCE_ID, URL_REFERENCE
-    from validation.markdown import _fence_state, table_cells
+    from validation.markdown import _fence_state, markdown_table, table_cells
 except ModuleNotFoundError:
     from scripts.validation.common import REFERENCE_ID, URL_REFERENCE
-    from scripts.validation.markdown import _fence_state, table_cells
+    from scripts.validation.markdown import _fence_state, markdown_table, table_cells
 
 
 PLAN_COLUMNS = (
@@ -89,7 +89,34 @@ def applicability_errors(text: str, *, require_ready: bool = True) -> list[str]:
     return errors
 
 
-def plan_reference_errors(text: str, packet: dict) -> list[str]:
+def validation_case_errors(plan: str, design: str) -> list[str]:
+    """Match declared design cases to test rows. Reviewers check the meaning of each assertion."""
+    section = _section(design, "## Validation")
+    if not re.search(r"^\|\s*Case ID\s*\|", section, re.M):
+        return []  # Legacy designs and plans without named cases.
+    rows = markdown_table(design, "## Validation")
+    if not rows or any(not row.get(key, "").strip() for row in rows
+                       for key in ("Case ID", "Starting state and input", "Expected result")):
+        return ["design validation requires populated Case ID, Starting state and input, Expected result columns"]
+    ids = [row["Case ID"].strip("` ") for row in rows]
+    token = re.compile(r"[A-Za-z0-9_]+(?:[.-][A-Za-z0-9_]+)*")
+    if not all(token.fullmatch(case) for case in ids) or len(set(ids)) != len(ids):
+        return ["design validation requires one distinct ID per case, such as V1 or V1a"]
+    covered = set()
+    in_tests = False
+    fence = None
+    for line in plan.splitlines():
+        fence, marker = _fence_state(line, fence)
+        if fence or marker:
+            continue
+        if re.match(r"^#{1,2} ", line):
+            in_tests = line.lstrip("# ").strip() == "4. Test and Validation Plan"
+        elif in_tests and line.strip().startswith("|"):
+            covered.update(token.findall(URL_REFERENCE.sub("", line)))
+    return [f"implementation_plan.md missing validation row for {case}" for case in ids if case not in covered]
+
+
+def plan_reference_errors(text: str, packet: dict, root: Path | None = None) -> list[str]:
     """Resolve plan citations against the planning run that owns the evidence."""
     if not isinstance(packet, dict) or not isinstance(packet.get("evidence"), list):
         return ["Missing or invalid planning evidence table"]
@@ -115,6 +142,14 @@ def plan_reference_errors(text: str, packet: dict) -> list[str]:
                 errors.append(f"implementation_plan.md:{number} use an Evidence ID in Evidence refs instead of {ref}")
             else:
                 errors.append(f"implementation_plan.md:{number} references missing evidence {ref}")
+    if root is not None:
+        for row in packet.get("worker_results", []):
+            if not isinstance(row, dict) or row.get("Outcome") != "complete":
+                continue
+            if row.get("Worker") in {"feature-design", "fix-design"}:
+                design = root / (row["Worker"].replace("-", "_") + ".md")
+                if design.is_file() and not design.is_symlink():
+                    errors.extend(validation_case_errors(text, design.read_text()))
     return errors
 
 
@@ -608,7 +643,7 @@ if __name__ == "__main__":
                     if not isinstance(owner, dict) or not isinstance(owner.get("identity", {}), dict):
                         raise ValueError("Invalid planning packet")
                     if owner.get("identity", {}).get("Lifecycle") == "planning":
-                        errors.extend(plan_reference_errors(plan.read_text() if args.packet else value, owner))
+                        errors.extend(plan_reference_errors(plan.read_text() if args.packet else value, owner, path.parent))
         except (OSError, ValueError) as error:
             errors = [str(error)]
         print(json.dumps({"status": "failed" if errors else "passed", "errors": errors}))

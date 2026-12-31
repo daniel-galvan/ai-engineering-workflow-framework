@@ -13,7 +13,7 @@ from unittest.mock import patch
 
 from scripts.review_evidence import (
     PLAN_FIXTURE, REVIEW_FIXTURE, applicability_errors, plan_design_errors, plan_review_coverage_errors,
-    review_candidate_metadata_errors,
+    review_candidate_metadata_errors, validation_case_errors,
 )
 from scripts.validate_worker_runtime import _defer_downstream_rejection, delivery_dependency_errors, delivery_start_errors
 from scripts.review_evidence import delivery_evidence_fixture
@@ -49,6 +49,20 @@ class DeliveryDesignGuards(unittest.TestCase):
 
     def errors(self, status="running", handle="/root/implement"):
         return delivery_start_errors(self.path, handle, status)
+
+    def test_accepted_cases_need_individual_references_in_the_validation_table(self):
+        design = ("## Validation\n\n| Case ID | Starting state and input | Expected result |\n"
+                  "| --- | --- | --- |\n| V1 | Pause before save | Apply change |\n"
+                  "| V1a | Pause after save | Keep outcome |\n")
+        plan = ("| Scope | V1 |\n# 4. Test and Validation Plan\n\n"
+                "```text\n| skipped example | V1 |\n```\n"
+                "| Case | Result |\n| --- | --- |\n| V1a | Keep outcome |\n"
+                "# 5. Ordered Execution Plan\n| Later | V1 |\n")
+        self.assertEqual(validation_case_errors(plan, design), ["implementation_plan.md missing validation row for V1"])
+        self.assertEqual(validation_case_errors(plan.replace("| V1a |", "| V1, V1a |"), design), [])
+        self.assertTrue(validation_case_errors(plan, design.replace("V1a", "V1")))
+        self.assertTrue(validation_case_errors(plan, design.replace("Apply change", "")))
+        self.assertEqual(validation_case_errors(plan, "## Validation\nLegacy narrative"), [])
 
     def test_design_requires_existing_flow_comparison_and_non_placeholder_evidence(self):
         self.assertEqual(applicability_errors(PLAN_FIXTURE), [])

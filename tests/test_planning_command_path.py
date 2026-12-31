@@ -879,6 +879,10 @@ class PlanningCommandPath(unittest.TestCase):
                                 reviewed_before_plan=False, unresolved_asset_ids=["ASSET-001"])
                     response = {"output": "# Current counter planning\n" + evidence["Summary"] + "\n",
                                 "result": result}
+                    if role == "solution_architect":
+                        self.assertIn("### Planning validation cases", activation.read_text())
+                        response["output"] += ("\n## Validation\n\n| Case ID | Starting state and input | Expected result |\n"
+                                               "| --- | --- | --- |\n| V1 | Increment zero | Return one |\n")
                     if playbook == "feature_delivery" and role == "solution_architect":
                         response["output"] += ("\n## Asset Baseline\n\nasset_manifest.json\n\n"
                             "| Asset ID | Evidence refs | Observation | Planning consequence |\n"
@@ -1011,6 +1015,11 @@ class PlanningCommandPath(unittest.TestCase):
                         "# Complete Solution\n" + render_table(SOLUTION_COLUMNS, ["Counter function and regression fixture", "Increment all supported numeric values",
                             "planned", "E-FD-001; product tests not executed in planning", "Implementer adds positive, zero and negative cases",
                             "required_for_completion"]))
+                    missing = command("review_evidence.py", "--plan", plan, expected=1)
+                    self.assertIn("missing validation row for V1", missing)
+                    with plan.open("a") as stream:
+                        stream.write("\n# 4. Test and Validation Plan\n\n| Case | Input | Expected result |\n"
+                                     "| --- | --- | --- |\n| V1 | Increment zero | Return one |\n")
                     packet["durable_artifacts"].extend([{"Artifact": "Implementation plan", "Path": str(plan), "Status": "Draft",
                         "Purpose": "Unapproved implementation proposal"}, {"Artifact": "Work record", "Path": str(root / "work_record.md"),
                         "Status": "Prepared", "Purpose": "Packaged finalizer-owned terminal report"}])

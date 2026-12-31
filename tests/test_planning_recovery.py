@@ -119,10 +119,16 @@ class PlanningRecovery(unittest.TestCase):
             self.assertNotIn('plus asset_manifest', impact['result_instructions'])
             self.assertIn('trace the assigned repository', packets['repository_integrator']['worker_contract']['instructions'])
             self.assertIn('Preserve exact required headings', packets['documenter']['developer_instructions'])
+            for role in ("solution_architect", "reviewer", "documenter"):
+                guidance = packets[role]["developer_instructions"]
+                self.assertIn("### Planning validation cases", guidance)
+                self.assertIn("Reuse verified current-run", guidance)
+            self.assertIn("Distinguish a planning Epic", packets["documenter"]["developer_instructions"])
             self.assertIn('selected related-work evidence', packets['solution_architect']['developer_instructions'])
             instructions = packets['current_state_investigator']['developer_instructions']
             self.assertIn('use bounded discovery and inspect plausible matches', instructions)
             self.assertIn('same relevance, completeness and freshness requirements', instructions)
+            self.assertIn("attachment group was included or excluded", instructions)
             self.assertIn('filtered search with no matches does not prove the whole collection empty', instructions)
         after = json.loads((self.artifacts / 'run_inputs.json').read_text())
         self.assertEqual({row['Input ID']: row for row in after['inputs']},

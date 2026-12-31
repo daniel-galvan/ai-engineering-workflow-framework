@@ -100,9 +100,19 @@ path into the prompt. Preserve the caller's approval policy and review routing, 
 
 The plugin uses the framework snapshot bundled with its installed version. After any tracked repository content change,
 update the cache-busting suffix in `.codex-plugin/plugin.json` before packaging or installing the snapshot. Run the
-framework validator and preflight self-test, then rerun the `codex plugin add` command above. Reusing build metadata
-fails validation or preflight with `plugin_build_identity_reused`. Start a new task to load the updated package. Record
-the installed plugin name/version in plugin-backed work records.
+framework validator and preflight self-test. Reusing build metadata fails with `plugin_build_identity_reused`.
+
+For updates, use the guarded command below. Supply every main execution checkout containing `.thoughts` for this
+installation. Avoid starting new runs during the update. Add `--check-only` to inspect receipts without installing.
+
+```bash
+python3 "$FRAMEWORK_DIR/scripts/refresh_plugin.py" /path/to/main-checkout /path/to/another-checkout
+```
+
+Codex can prune a pinned package during installation. The command defers refresh until local terminal publication
+receipts verify for every open plugin run in the supplied checkouts. Resolve any reported run before retrying.
+Direct plugin updates and unlisted checkouts bypass this guard. Start a new task to load the updated package.
+Record the installed plugin name/version in plugin-backed work records.
 The launcher performs a package/revision/clean-status preflight before loading the catalog or playbook. Do not paste a
 versioned plugin-cache `SKILL.md` path into a plugin run; the active installed skill is authoritative. If an explicit
 old or different plugin path is supplied, the run stops immediately with `plugin_revision_mismatch`.
